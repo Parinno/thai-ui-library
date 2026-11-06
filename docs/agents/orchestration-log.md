@@ -90,3 +90,13 @@
 - Local commit: daily-capture scaffold (was untracked).
 - /clear main terminal; spawn parallel worktrees for frontier tickets (rate-aware).
 - No Parin ping.
+
+## 2026-11-06 — #14 capture steps (AFK)
+- Done, all 6 ACs, on top of the #13 skeleton (`src/page-capturer.mjs`, `src/run-orchestrator.mjs`). `scripts/capture-batch.mjs` untouched.
+- Capture order: load → consent pass (CMP selectors → accept-text buttons → close-text buttons → close icons → Escape) → hide floating fixed (never the header or one holding >50% of page text) → scroll-through → consent pass again → screenshot capped 30,000/15,000 CSS px.
+- Outcome per page-width: `ok` / `degraded` (consent not cleared, `height capped at N px`, `N image(s) missing`) / `blocked` (HTTP 403/429, captcha text) / `error`. Blocked and error get one retry after the delay. Run report (`run.report` + CLI stdout) has `outcomes` counts and `problems` [{domain, url, viewport, outcome, reasons}]; it replaces #13's `failures`.
+- Tests: `tests/capture-steps.test.mjs`, 7 new tests with 12 fixture sites; the suite is 12/12. Each new gate was mutation-checked and failed when its step was removed: consent clicks, hide-fixed, the 50% rule, scroll-through, the retry, the height-cap reason, and sequential viewports for politeness.
+- Real smoke: finnomena.com → `ok` on both widths, 6 Screens; consent banner and chat bubble gone (checked by eye).
+- Decisions for Parin to check: (1) "consent not cleared" = a consent banner was still showing after a click pass. Hide-fixed then hides it, so the image is clean but the page-width is `degraded`. (2) Close icons now also apply to consent banners (Capture 20 skipped them). (3) Politeness is per-run sequential: one page at a time overall, which covers per-host.
+- Infra found: worktrees share one Postgres container, so parallel `npm test` runs dropped each other's `thai_ui_test`. Fixed: the test DB name now carries a hash of the checkout path. Still open: `npm run db:up` fails in a worktree because compose names the project after the folder and port 54329 is taken. I ran `node --test` directly against the running `thai-ui-library-db-1`. Fix (not done): set `name: thai-ui-library` in the compose file.
+- Local commits only, no push. Waiting for Orca Bro.
