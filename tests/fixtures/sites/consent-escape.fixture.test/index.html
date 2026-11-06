@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escape-only consent</title>
+<style>body { margin: 0 } main { height: 1200px; background: #e8eef7 } .banner { position: fixed; left: 0; right: 0; bottom: 0; padding: 24px; background: #222; color: #fff }</style>
+</head>
+<body>
+<main>หน้าแรก</main>
+<div class="banner" id="banner">เว็บไซต์นี้ใช้คุกกี้</div>
+<script>document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.getElementById('banner').remove() })</script>
+</body>
+</html>

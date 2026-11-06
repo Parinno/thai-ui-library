@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lazy image</title>
+<style>body { margin: 0 } main { height: 1200px; background: #e8eef7 } .banner { position: fixed; left: 0; right: 0; bottom: 0; padding: 24px; background: #222; color: #fff }</style>
+</head>
+<body>
+<main>หน้าแรก</main>
+<img class="lazy" data-src="red.png" width="300" height="300" style="display: block; margin-top: 600px">
+<script>new IntersectionObserver((entries, observer) => { for (const e of entries) if (e.isIntersecting) { e.target.src = e.target.dataset.src; observer.unobserve(e.target) } }).observe(document.querySelector('.lazy'))</script>
+</body>
+</html>

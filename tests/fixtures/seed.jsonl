@@ -1,3 +1,15 @@
 {"url":"http://short.fixture.test/","source":"seed"}
 {"url":"http://long.fixture.test/","source":"seed"}
 {"url":"http://mixed.fixture.test/","source":"seed"}
+{"url":"http://consent-onetrust.fixture.test/","source":"seed"}
+{"url":"http://consent-cookieyes.fixture.test/","source":"seed"}
+{"url":"http://consent-thai-button.fixture.test/","source":"seed"}
+{"url":"http://consent-close-icon.fixture.test/","source":"seed"}
+{"url":"http://consent-escape.fixture.test/","source":"seed"}
+{"url":"http://chat-bubble.fixture.test/","source":"seed"}
+{"url":"http://app-shell.fixture.test/","source":"seed"}
+{"url":"http://lazy-image.fixture.test/","source":"seed"}
+{"url":"http://lazy-missing.fixture.test/","source":"seed"}
+{"url":"http://captcha.fixture.test/","source":"seed"}
+{"url":"http://forbidden.fixture.test/","source":"seed"}
+{"url":"http://slow.fixture.test/","source":"seed"}
