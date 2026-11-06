@@ -1,0 +1,15 @@
+{
+  "name": "thai-ui-library",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db:up": "docker compose up -d --wait && node db/apply-schema.mjs",
+    "run": "node scripts/run.mjs",
+    "test": "npm run db:up && node --test --test-concurrency=1 tests/*.test.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.16.0",
+    "playwright": "^1.65.0",
+    "sharp": "^0.34.0"
+  }
+}

@@ -1,0 +1,10 @@
+# thai-ui-library
+
+# Capture binaries live outside git; keep manifests/scripts only
+/data/seed/crux/
+*.jpg
+*.jpeg
+*.png
+*.webp
+node_modules/
+.playwright-mcp/
