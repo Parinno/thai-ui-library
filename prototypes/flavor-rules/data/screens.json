@@ -1,0 +1,3161 @@
+[
+ {
+  "id": "bblam.co.th__account__desktop__t0",
+  "site": "bblam.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.bblam.co.th/asset/BFT/",
+  "title": "BF Fund Trading ซื้อ ขาย สับเปลี่ยน หน่วยลงทุน"
+ },
+ {
+  "id": "bblam.co.th__account__desktop__t1",
+  "site": "bblam.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.bblam.co.th/asset/BFT/",
+  "title": "BF Fund Trading ซื้อ ขาย สับเปลี่ยน หน่วยลงทุน"
+ },
+ {
+  "id": "bblam.co.th__account__desktop__t2",
+  "site": "bblam.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.bblam.co.th/asset/BFT/",
+  "title": "BF Fund Trading ซื้อ ขาย สับเปลี่ยน หน่วยลงทุน"
+ },
+ {
+  "id": "bblam.co.th__account__mobile__t0",
+  "site": "bblam.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.bblam.co.th/asset/BFT/",
+  "title": "BF Fund Trading ซื้อ ขาย สับเปลี่ยน หน่วยลงทุน"
+ },
+ {
+  "id": "bblam.co.th__account__mobile__t1",
+  "site": "bblam.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.bblam.co.th/asset/BFT/",
+  "title": "BF Fund Trading ซื้อ ขาย สับเปลี่ยน หน่วยลงทุน"
+ },
+ {
+  "id": "bblam.co.th__account__mobile__t2",
+  "site": "bblam.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.bblam.co.th/asset/BFT/",
+  "title": "BF Fund Trading ซื้อ ขาย สับเปลี่ยน หน่วยลงทุน"
+ },
+ {
+  "id": "bblam.co.th__fund__desktop__t0",
+  "site": "bblam.co.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.bblam.co.th/products/mutual-funds",
+  "title": "กองทุนรวม :: BBL Asset Management Co.,Ltd."
+ },
+ {
+  "id": "bblam.co.th__fund__mobile__t0",
+  "site": "bblam.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.bblam.co.th/products/mutual-funds",
+  "title": "กองทุนรวม :: BBL Asset Management Co.,Ltd."
+ },
+ {
+  "id": "bblam.co.th__fund__mobile__t1",
+  "site": "bblam.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.bblam.co.th/products/mutual-funds",
+  "title": "กองทุนรวม :: BBL Asset Management Co.,Ltd."
+ },
+ {
+  "id": "bblam.co.th__fund__mobile__t2",
+  "site": "bblam.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.bblam.co.th/products/mutual-funds",
+  "title": "กองทุนรวม :: BBL Asset Management Co.,Ltd."
+ },
+ {
+  "id": "bblam.co.th__home__desktop__t0",
+  "site": "bblam.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.bblam.co.th/",
+  "title": "BBL Asset Management Co.,Ltd"
+ },
+ {
+  "id": "bblam.co.th__home__desktop__t1",
+  "site": "bblam.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.bblam.co.th/",
+  "title": "BBL Asset Management Co.,Ltd"
+ },
+ {
+  "id": "bblam.co.th__home__desktop__t2",
+  "site": "bblam.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.bblam.co.th/",
+  "title": "BBL Asset Management Co.,Ltd"
+ },
+ {
+  "id": "bblam.co.th__home__desktop__t3",
+  "site": "bblam.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 3,
+  "url": "https://www.bblam.co.th/",
+  "title": "BBL Asset Management Co.,Ltd"
+ },
+ {
+  "id": "bblam.co.th__home__mobile__t0",
+  "site": "bblam.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.bblam.co.th/",
+  "title": "BBL Asset Management Co.,Ltd"
+ },
+ {
+  "id": "bblam.co.th__home__mobile__t1",
+  "site": "bblam.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.bblam.co.th/",
+  "title": "BBL Asset Management Co.,Ltd"
+ },
+ {
+  "id": "bblam.co.th__home__mobile__t2",
+  "site": "bblam.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.bblam.co.th/",
+  "title": "BBL Asset Management Co.,Ltd"
+ },
+ {
+  "id": "bblam.co.th__home__mobile__t3",
+  "site": "bblam.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.bblam.co.th/",
+  "title": "BBL Asset Management Co.,Ltd"
+ },
+ {
+  "id": "bblam.co.th__home__mobile__t4",
+  "site": "bblam.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.bblam.co.th/",
+  "title": "BBL Asset Management Co.,Ltd"
+ },
+ {
+  "id": "bblam.co.th__home__mobile__t5",
+  "site": "bblam.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.bblam.co.th/",
+  "title": "BBL Asset Management Co.,Ltd"
+ },
+ {
+  "id": "bualuang.co.th__account__desktop__t0",
+  "site": "bualuang.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.bualuang.co.th/about/about-bls",
+  "title": "เกี่ยวกับ BLS - หลักทรัพย์บัวหลวง"
+ },
+ {
+  "id": "bualuang.co.th__account__desktop__t1",
+  "site": "bualuang.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.bualuang.co.th/about/about-bls",
+  "title": "เกี่ยวกับ BLS - หลักทรัพย์บัวหลวง"
+ },
+ {
+  "id": "bualuang.co.th__account__mobile__t0",
+  "site": "bualuang.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.bualuang.co.th/about/about-bls",
+  "title": "เกี่ยวกับ BLS - หลักทรัพย์บัวหลวง"
+ },
+ {
+  "id": "bualuang.co.th__account__mobile__t1",
+  "site": "bualuang.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.bualuang.co.th/about/about-bls",
+  "title": "เกี่ยวกับ BLS - หลักทรัพย์บัวหลวง"
+ },
+ {
+  "id": "bualuang.co.th__account__mobile__t2",
+  "site": "bualuang.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.bualuang.co.th/about/about-bls",
+  "title": "เกี่ยวกับ BLS - หลักทรัพย์บัวหลวง"
+ },
+ {
+  "id": "bualuang.co.th__fund__desktop__t0",
+  "site": "bualuang.co.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.bualuang.co.th/financial-service/product-stock",
+  "title": "แค่ลงทุนในหุ้น..ก็ได้เป็นเจ้าของบริษัทชั้นนำระดับประเทศ - หลักทรัพย์บัวหลวง"
+ },
+ {
+  "id": "bualuang.co.th__fund__desktop__t1",
+  "site": "bualuang.co.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.bualuang.co.th/financial-service/product-stock",
+  "title": "แค่ลงทุนในหุ้น..ก็ได้เป็นเจ้าของบริษัทชั้นนำระดับประเทศ - หลักทรัพย์บัวหลวง"
+ },
+ {
+  "id": "bualuang.co.th__fund__mobile__t0",
+  "site": "bualuang.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.bualuang.co.th/financial-service/product-stock",
+  "title": "แค่ลงทุนในหุ้น..ก็ได้เป็นเจ้าของบริษัทชั้นนำระดับประเทศ - หลักทรัพย์บัวหลวง"
+ },
+ {
+  "id": "bualuang.co.th__fund__mobile__t1",
+  "site": "bualuang.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.bualuang.co.th/financial-service/product-stock",
+  "title": "แค่ลงทุนในหุ้น..ก็ได้เป็นเจ้าของบริษัทชั้นนำระดับประเทศ - หลักทรัพย์บัวหลวง"
+ },
+ {
+  "id": "bualuang.co.th__fund__mobile__t2",
+  "site": "bualuang.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.bualuang.co.th/financial-service/product-stock",
+  "title": "แค่ลงทุนในหุ้น..ก็ได้เป็นเจ้าของบริษัทชั้นนำระดับประเทศ - หลักทรัพย์บัวหลวง"
+ },
+ {
+  "id": "bualuang.co.th__fund__mobile__t3",
+  "site": "bualuang.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.bualuang.co.th/financial-service/product-stock",
+  "title": "แค่ลงทุนในหุ้น..ก็ได้เป็นเจ้าของบริษัทชั้นนำระดับประเทศ - หลักทรัพย์บัวหลวง"
+ },
+ {
+  "id": "bualuang.co.th__home__desktop__t0",
+  "site": "bualuang.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.bualuang.co.th/",
+  "title": "หน้าแรก - หลักทรัพย์บัวหลวง"
+ },
+ {
+  "id": "bualuang.co.th__home__desktop__t1",
+  "site": "bualuang.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.bualuang.co.th/",
+  "title": "หน้าแรก - หลักทรัพย์บัวหลวง"
+ },
+ {
+  "id": "bualuang.co.th__home__mobile__t0",
+  "site": "bualuang.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.bualuang.co.th/",
+  "title": "หน้าแรก - หลักทรัพย์บัวหลวง"
+ },
+ {
+  "id": "bualuang.co.th__home__mobile__t1",
+  "site": "bualuang.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.bualuang.co.th/",
+  "title": "หน้าแรก - หลักทรัพย์บัวหลวง"
+ },
+ {
+  "id": "bualuang.co.th__home__mobile__t2",
+  "site": "bualuang.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.bualuang.co.th/",
+  "title": "หน้าแรก - หลักทรัพย์บัวหลวง"
+ },
+ {
+  "id": "bualuang.co.th__home__mobile__t3",
+  "site": "bualuang.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.bualuang.co.th/",
+  "title": "หน้าแรก - หลักทรัพย์บัวหลวง"
+ },
+ {
+  "id": "dime.co.th__account__desktop__t0",
+  "site": "dime.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://dime.co.th/about-us",
+  "title": "เกี่ยวกับเรา - KKP Dime บริษัทในกลุ่มธุรกิจการเงินเกียรตินาคินภัทร"
+ },
+ {
+  "id": "dime.co.th__account__desktop__t1",
+  "site": "dime.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://dime.co.th/about-us",
+  "title": "เกี่ยวกับเรา - KKP Dime บริษัทในกลุ่มธุรกิจการเงินเกียรตินาคินภัทร"
+ },
+ {
+  "id": "dime.co.th__account__desktop__t2",
+  "site": "dime.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://dime.co.th/about-us",
+  "title": "เกี่ยวกับเรา - KKP Dime บริษัทในกลุ่มธุรกิจการเงินเกียรตินาคินภัทร"
+ },
+ {
+  "id": "dime.co.th__account__mobile__t0",
+  "site": "dime.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://dime.co.th/about-us",
+  "title": "เกี่ยวกับเรา - KKP Dime บริษัทในกลุ่มธุรกิจการเงินเกียรตินาคินภัทร"
+ },
+ {
+  "id": "dime.co.th__account__mobile__t1",
+  "site": "dime.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://dime.co.th/about-us",
+  "title": "เกี่ยวกับเรา - KKP Dime บริษัทในกลุ่มธุรกิจการเงินเกียรตินาคินภัทร"
+ },
+ {
+  "id": "dime.co.th__account__mobile__t2",
+  "site": "dime.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://dime.co.th/about-us",
+  "title": "เกี่ยวกับเรา - KKP Dime บริษัทในกลุ่มธุรกิจการเงินเกียรตินาคินภัทร"
+ },
+ {
+  "id": "dime.co.th__account__mobile__t3",
+  "site": "dime.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://dime.co.th/about-us",
+  "title": "เกี่ยวกับเรา - KKP Dime บริษัทในกลุ่มธุรกิจการเงินเกียรตินาคินภัทร"
+ },
+ {
+  "id": "dime.co.th__account__mobile__t4",
+  "site": "dime.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://dime.co.th/about-us",
+  "title": "เกี่ยวกับเรา - KKP Dime บริษัทในกลุ่มธุรกิจการเงินเกียรตินาคินภัทร"
+ },
+ {
+  "id": "dime.co.th__account__mobile__t5",
+  "site": "dime.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://dime.co.th/about-us",
+  "title": "เกี่ยวกับเรา - KKP Dime บริษัทในกลุ่มธุรกิจการเงินเกียรตินาคินภัทร"
+ },
+ {
+  "id": "dime.co.th__fund__desktop__t0",
+  "site": "dime.co.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://dime.co.th/invest/stock-us",
+  "title": "หุ้นสหรัฐอเมริกา หุ้นต่างประเทศ - Dime!"
+ },
+ {
+  "id": "dime.co.th__fund__desktop__t1",
+  "site": "dime.co.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://dime.co.th/invest/stock-us",
+  "title": "หุ้นสหรัฐอเมริกา หุ้นต่างประเทศ - Dime!"
+ },
+ {
+  "id": "dime.co.th__fund__desktop__t2",
+  "site": "dime.co.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://dime.co.th/invest/stock-us",
+  "title": "หุ้นสหรัฐอเมริกา หุ้นต่างประเทศ - Dime!"
+ },
+ {
+  "id": "dime.co.th__fund__mobile__t0",
+  "site": "dime.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://dime.co.th/invest/stock-us",
+  "title": "หุ้นสหรัฐอเมริกา หุ้นต่างประเทศ - Dime!"
+ },
+ {
+  "id": "dime.co.th__fund__mobile__t1",
+  "site": "dime.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://dime.co.th/invest/stock-us",
+  "title": "หุ้นสหรัฐอเมริกา หุ้นต่างประเทศ - Dime!"
+ },
+ {
+  "id": "dime.co.th__fund__mobile__t2",
+  "site": "dime.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://dime.co.th/invest/stock-us",
+  "title": "หุ้นสหรัฐอเมริกา หุ้นต่างประเทศ - Dime!"
+ },
+ {
+  "id": "dime.co.th__fund__mobile__t3",
+  "site": "dime.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://dime.co.th/invest/stock-us",
+  "title": "หุ้นสหรัฐอเมริกา หุ้นต่างประเทศ - Dime!"
+ },
+ {
+  "id": "dime.co.th__fund__mobile__t4",
+  "site": "dime.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://dime.co.th/invest/stock-us",
+  "title": "หุ้นสหรัฐอเมริกา หุ้นต่างประเทศ - Dime!"
+ },
+ {
+  "id": "dime.co.th__fund__mobile__t5",
+  "site": "dime.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://dime.co.th/invest/stock-us",
+  "title": "หุ้นสหรัฐอเมริกา หุ้นต่างประเทศ - Dime!"
+ },
+ {
+  "id": "dime.co.th__home__desktop__t0",
+  "site": "dime.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://dime.co.th/",
+  "title": "ออม ลงทุน ใช้จ่าย ประกัน ครบเครื่องเรื่องเงินที่ Dime!"
+ },
+ {
+  "id": "dime.co.th__home__desktop__t1",
+  "site": "dime.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://dime.co.th/",
+  "title": "ออม ลงทุน ใช้จ่าย ประกัน ครบเครื่องเรื่องเงินที่ Dime!"
+ },
+ {
+  "id": "dime.co.th__home__desktop__t2",
+  "site": "dime.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://dime.co.th/",
+  "title": "ออม ลงทุน ใช้จ่าย ประกัน ครบเครื่องเรื่องเงินที่ Dime!"
+ },
+ {
+  "id": "dime.co.th__home__mobile__t0",
+  "site": "dime.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://dime.co.th/",
+  "title": "ออม ลงทุน ใช้จ่าย ประกัน ครบเครื่องเรื่องเงินที่ Dime!"
+ },
+ {
+  "id": "dime.co.th__home__mobile__t1",
+  "site": "dime.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://dime.co.th/",
+  "title": "ออม ลงทุน ใช้จ่าย ประกัน ครบเครื่องเรื่องเงินที่ Dime!"
+ },
+ {
+  "id": "dime.co.th__home__mobile__t2",
+  "site": "dime.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://dime.co.th/",
+  "title": "ออม ลงทุน ใช้จ่าย ประกัน ครบเครื่องเรื่องเงินที่ Dime!"
+ },
+ {
+  "id": "dime.co.th__home__mobile__t3",
+  "site": "dime.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://dime.co.th/",
+  "title": "ออม ลงทุน ใช้จ่าย ประกัน ครบเครื่องเรื่องเงินที่ Dime!"
+ },
+ {
+  "id": "dime.co.th__home__mobile__t4",
+  "site": "dime.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://dime.co.th/",
+  "title": "ออม ลงทุน ใช้จ่าย ประกัน ครบเครื่องเรื่องเงินที่ Dime!"
+ },
+ {
+  "id": "dime.co.th__home__mobile__t5",
+  "site": "dime.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://dime.co.th/",
+  "title": "ออม ลงทุน ใช้จ่าย ประกัน ครบเครื่องเรื่องเงินที่ Dime!"
+ },
+ {
+  "id": "finnomena.com__account__desktop__t0",
+  "site": "finnomena.com",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.finnomena.com/finnomenafunds/tax-saving-funds-2026/",
+  "title": "Finnomena Tax Tactic 2026 - Pick Yout Next Move เติม-ปรับ-ขยับพอร์ต จัดทัพพอร์ตภาษีปี 2026 - Finnomena"
+ },
+ {
+  "id": "finnomena.com__account__desktop__t1",
+  "site": "finnomena.com",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.finnomena.com/finnomenafunds/tax-saving-funds-2026/",
+  "title": "Finnomena Tax Tactic 2026 - Pick Yout Next Move เติม-ปรับ-ขยับพอร์ต จัดทัพพอร์ตภาษีปี 2026 - Finnomena"
+ },
+ {
+  "id": "finnomena.com__account__desktop__t2",
+  "site": "finnomena.com",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.finnomena.com/finnomenafunds/tax-saving-funds-2026/",
+  "title": "Finnomena Tax Tactic 2026 - Pick Yout Next Move เติม-ปรับ-ขยับพอร์ต จัดทัพพอร์ตภาษีปี 2026 - Finnomena"
+ },
+ {
+  "id": "finnomena.com__account__mobile__t0",
+  "site": "finnomena.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.finnomena.com/finnomenafunds/tax-saving-funds-2026/",
+  "title": "Finnomena Tax Tactic 2026 - Pick Yout Next Move เติม-ปรับ-ขยับพอร์ต จัดทัพพอร์ตภาษีปี 2026 - Finnomena"
+ },
+ {
+  "id": "finnomena.com__account__mobile__t1",
+  "site": "finnomena.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.finnomena.com/finnomenafunds/tax-saving-funds-2026/",
+  "title": "Finnomena Tax Tactic 2026 - Pick Yout Next Move เติม-ปรับ-ขยับพอร์ต จัดทัพพอร์ตภาษีปี 2026 - Finnomena"
+ },
+ {
+  "id": "finnomena.com__account__mobile__t2",
+  "site": "finnomena.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.finnomena.com/finnomenafunds/tax-saving-funds-2026/",
+  "title": "Finnomena Tax Tactic 2026 - Pick Yout Next Move เติม-ปรับ-ขยับพอร์ต จัดทัพพอร์ตภาษีปี 2026 - Finnomena"
+ },
+ {
+  "id": "finnomena.com__account__mobile__t3",
+  "site": "finnomena.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.finnomena.com/finnomenafunds/tax-saving-funds-2026/",
+  "title": "Finnomena Tax Tactic 2026 - Pick Yout Next Move เติม-ปรับ-ขยับพอร์ต จัดทัพพอร์ตภาษีปี 2026 - Finnomena"
+ },
+ {
+  "id": "finnomena.com__account__mobile__t4",
+  "site": "finnomena.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.finnomena.com/finnomenafunds/tax-saving-funds-2026/",
+  "title": "Finnomena Tax Tactic 2026 - Pick Yout Next Move เติม-ปรับ-ขยับพอร์ต จัดทัพพอร์ตภาษีปี 2026 - Finnomena"
+ },
+ {
+  "id": "finnomena.com__account__mobile__t5",
+  "site": "finnomena.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.finnomena.com/finnomenafunds/tax-saving-funds-2026/",
+  "title": "Finnomena Tax Tactic 2026 - Pick Yout Next Move เติม-ปรับ-ขยับพอร์ต จัดทัพพอร์ตภาษีปี 2026 - Finnomena"
+ },
+ {
+  "id": "finnomena.com__fund__desktop__t0",
+  "site": "finnomena.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.finnomena.com/finnomenafunds/funds-call-2026/?utm_source=MultipleBanner&utm_medium=finnomnacms",
+  "title": "สรุปกองทุนแนะนำ โอกาสทยอยสะสม รับจุดเปลี่ยน Mid-Term Election [อัปเดตมุมมอง 2 พ.ย. 2026] - Finnomena"
+ },
+ {
+  "id": "finnomena.com__fund__desktop__t1",
+  "site": "finnomena.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.finnomena.com/finnomenafunds/funds-call-2026/?utm_source=MultipleBanner&utm_medium=finnomnacms",
+  "title": "สรุปกองทุนแนะนำ โอกาสทยอยสะสม รับจุดเปลี่ยน Mid-Term Election [อัปเดตมุมมอง 2 พ.ย. 2026] - Finnomena"
+ },
+ {
+  "id": "finnomena.com__fund__desktop__t2",
+  "site": "finnomena.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.finnomena.com/finnomenafunds/funds-call-2026/?utm_source=MultipleBanner&utm_medium=finnomnacms",
+  "title": "สรุปกองทุนแนะนำ โอกาสทยอยสะสม รับจุดเปลี่ยน Mid-Term Election [อัปเดตมุมมอง 2 พ.ย. 2026] - Finnomena"
+ },
+ {
+  "id": "finnomena.com__fund__mobile__t0",
+  "site": "finnomena.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.finnomena.com/finnomenafunds/funds-call-2026/?utm_source=MultipleBanner&utm_medium=finnomnacms",
+  "title": "สรุปกองทุนแนะนำ โอกาสทยอยสะสม รับจุดเปลี่ยน Mid-Term Election [อัปเดตมุมมอง 2 พ.ย. 2026] - Finnomena"
+ },
+ {
+  "id": "finnomena.com__fund__mobile__t1",
+  "site": "finnomena.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.finnomena.com/finnomenafunds/funds-call-2026/?utm_source=MultipleBanner&utm_medium=finnomnacms",
+  "title": "สรุปกองทุนแนะนำ โอกาสทยอยสะสม รับจุดเปลี่ยน Mid-Term Election [อัปเดตมุมมอง 2 พ.ย. 2026] - Finnomena"
+ },
+ {
+  "id": "finnomena.com__fund__mobile__t2",
+  "site": "finnomena.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.finnomena.com/finnomenafunds/funds-call-2026/?utm_source=MultipleBanner&utm_medium=finnomnacms",
+  "title": "สรุปกองทุนแนะนำ โอกาสทยอยสะสม รับจุดเปลี่ยน Mid-Term Election [อัปเดตมุมมอง 2 พ.ย. 2026] - Finnomena"
+ },
+ {
+  "id": "finnomena.com__fund__mobile__t3",
+  "site": "finnomena.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.finnomena.com/finnomenafunds/funds-call-2026/?utm_source=MultipleBanner&utm_medium=finnomnacms",
+  "title": "สรุปกองทุนแนะนำ โอกาสทยอยสะสม รับจุดเปลี่ยน Mid-Term Election [อัปเดตมุมมอง 2 พ.ย. 2026] - Finnomena"
+ },
+ {
+  "id": "finnomena.com__fund__mobile__t4",
+  "site": "finnomena.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.finnomena.com/finnomenafunds/funds-call-2026/?utm_source=MultipleBanner&utm_medium=finnomnacms",
+  "title": "สรุปกองทุนแนะนำ โอกาสทยอยสะสม รับจุดเปลี่ยน Mid-Term Election [อัปเดตมุมมอง 2 พ.ย. 2026] - Finnomena"
+ },
+ {
+  "id": "finnomena.com__fund__mobile__t5",
+  "site": "finnomena.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.finnomena.com/finnomenafunds/funds-call-2026/?utm_source=MultipleBanner&utm_medium=finnomnacms",
+  "title": "สรุปกองทุนแนะนำ โอกาสทยอยสะสม รับจุดเปลี่ยน Mid-Term Election [อัปเดตมุมมอง 2 พ.ย. 2026] - Finnomena"
+ },
+ {
+  "id": "finnomena.com__home__desktop__t0",
+  "site": "finnomena.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.finnomena.com/",
+  "title": "Finnomena - ซื้อขายกองทุนรวม พร้อมแหล่งความรู้การลงทุน"
+ },
+ {
+  "id": "finnomena.com__home__desktop__t1",
+  "site": "finnomena.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.finnomena.com/",
+  "title": "Finnomena - ซื้อขายกองทุนรวม พร้อมแหล่งความรู้การลงทุน"
+ },
+ {
+  "id": "finnomena.com__home__desktop__t2",
+  "site": "finnomena.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.finnomena.com/",
+  "title": "Finnomena - ซื้อขายกองทุนรวม พร้อมแหล่งความรู้การลงทุน"
+ },
+ {
+  "id": "finnomena.com__home__mobile__t0",
+  "site": "finnomena.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.finnomena.com/",
+  "title": "Finnomena - ซื้อขายกองทุนรวม พร้อมแหล่งความรู้การลงทุน"
+ },
+ {
+  "id": "finnomena.com__home__mobile__t1",
+  "site": "finnomena.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.finnomena.com/",
+  "title": "Finnomena - ซื้อขายกองทุนรวม พร้อมแหล่งความรู้การลงทุน"
+ },
+ {
+  "id": "finnomena.com__home__mobile__t2",
+  "site": "finnomena.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.finnomena.com/",
+  "title": "Finnomena - ซื้อขายกองทุนรวม พร้อมแหล่งความรู้การลงทุน"
+ },
+ {
+  "id": "finnomena.com__home__mobile__t3",
+  "site": "finnomena.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.finnomena.com/",
+  "title": "Finnomena - ซื้อขายกองทุนรวม พร้อมแหล่งความรู้การลงทุน"
+ },
+ {
+  "id": "finnomena.com__home__mobile__t4",
+  "site": "finnomena.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.finnomena.com/",
+  "title": "Finnomena - ซื้อขายกองทุนรวม พร้อมแหล่งความรู้การลงทุน"
+ },
+ {
+  "id": "finnomena.com__home__mobile__t5",
+  "site": "finnomena.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.finnomena.com/",
+  "title": "Finnomena - ซื้อขายกองทุนรวม พร้อมแหล่งความรู้การลงทุน"
+ },
+ {
+  "id": "innovestx.co.th__account__desktop__t0",
+  "site": "innovestx.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.innovestx.co.th/th/about-us",
+  "title": "เกี่ยวกับเรา | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__account__desktop__t1",
+  "site": "innovestx.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.innovestx.co.th/th/about-us",
+  "title": "เกี่ยวกับเรา | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__account__desktop__t2",
+  "site": "innovestx.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.innovestx.co.th/th/about-us",
+  "title": "เกี่ยวกับเรา | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__account__mobile__t0",
+  "site": "innovestx.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.innovestx.co.th/th/about-us",
+  "title": "เกี่ยวกับเรา | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__account__mobile__t1",
+  "site": "innovestx.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.innovestx.co.th/th/about-us",
+  "title": "เกี่ยวกับเรา | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__account__mobile__t2",
+  "site": "innovestx.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.innovestx.co.th/th/about-us",
+  "title": "เกี่ยวกับเรา | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__account__mobile__t3",
+  "site": "innovestx.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.innovestx.co.th/th/about-us",
+  "title": "เกี่ยวกับเรา | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__account__mobile__t4",
+  "site": "innovestx.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.innovestx.co.th/th/about-us",
+  "title": "เกี่ยวกับเรา | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__account__mobile__t5",
+  "site": "innovestx.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.innovestx.co.th/th/about-us",
+  "title": "เกี่ยวกับเรา | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__fund__desktop__t0",
+  "site": "innovestx.co.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.innovestx.co.th/th/products/thai-stock",
+  "title": "เปิดพอร์ตหุ้นไทย | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__fund__desktop__t1",
+  "site": "innovestx.co.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.innovestx.co.th/th/products/thai-stock",
+  "title": "เปิดพอร์ตหุ้นไทย | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__fund__desktop__t2",
+  "site": "innovestx.co.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.innovestx.co.th/th/products/thai-stock",
+  "title": "เปิดพอร์ตหุ้นไทย | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__fund__desktop__t3",
+  "site": "innovestx.co.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 3,
+  "url": "https://www.innovestx.co.th/th/products/thai-stock",
+  "title": "เปิดพอร์ตหุ้นไทย | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__fund__mobile__t0",
+  "site": "innovestx.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.innovestx.co.th/th/products/thai-stock",
+  "title": "เปิดพอร์ตหุ้นไทย | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__fund__mobile__t1",
+  "site": "innovestx.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.innovestx.co.th/th/products/thai-stock",
+  "title": "เปิดพอร์ตหุ้นไทย | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__fund__mobile__t2",
+  "site": "innovestx.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.innovestx.co.th/th/products/thai-stock",
+  "title": "เปิดพอร์ตหุ้นไทย | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__fund__mobile__t3",
+  "site": "innovestx.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.innovestx.co.th/th/products/thai-stock",
+  "title": "เปิดพอร์ตหุ้นไทย | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__fund__mobile__t4",
+  "site": "innovestx.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.innovestx.co.th/th/products/thai-stock",
+  "title": "เปิดพอร์ตหุ้นไทย | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__fund__mobile__t5",
+  "site": "innovestx.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.innovestx.co.th/th/products/thai-stock",
+  "title": "เปิดพอร์ตหุ้นไทย | InnovestX"
+ },
+ {
+  "id": "innovestx.co.th__home__desktop__t0",
+  "site": "innovestx.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.innovestx.co.th/th",
+  "title": "InnovestX | เปิดพอร์ตลงทุนออนไลน์ ซื้อขายสินทรัพย์ได้ทั่วโลก"
+ },
+ {
+  "id": "innovestx.co.th__home__desktop__t1",
+  "site": "innovestx.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.innovestx.co.th/th",
+  "title": "InnovestX | เปิดพอร์ตลงทุนออนไลน์ ซื้อขายสินทรัพย์ได้ทั่วโลก"
+ },
+ {
+  "id": "innovestx.co.th__home__desktop__t2",
+  "site": "innovestx.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.innovestx.co.th/th",
+  "title": "InnovestX | เปิดพอร์ตลงทุนออนไลน์ ซื้อขายสินทรัพย์ได้ทั่วโลก"
+ },
+ {
+  "id": "innovestx.co.th__home__desktop__t3",
+  "site": "innovestx.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 3,
+  "url": "https://www.innovestx.co.th/th",
+  "title": "InnovestX | เปิดพอร์ตลงทุนออนไลน์ ซื้อขายสินทรัพย์ได้ทั่วโลก"
+ },
+ {
+  "id": "innovestx.co.th__home__mobile__t0",
+  "site": "innovestx.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.innovestx.co.th/th",
+  "title": "InnovestX | เปิดพอร์ตลงทุนออนไลน์ ซื้อขายสินทรัพย์ได้ทั่วโลก"
+ },
+ {
+  "id": "innovestx.co.th__home__mobile__t1",
+  "site": "innovestx.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.innovestx.co.th/th",
+  "title": "InnovestX | เปิดพอร์ตลงทุนออนไลน์ ซื้อขายสินทรัพย์ได้ทั่วโลก"
+ },
+ {
+  "id": "innovestx.co.th__home__mobile__t2",
+  "site": "innovestx.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.innovestx.co.th/th",
+  "title": "InnovestX | เปิดพอร์ตลงทุนออนไลน์ ซื้อขายสินทรัพย์ได้ทั่วโลก"
+ },
+ {
+  "id": "innovestx.co.th__home__mobile__t3",
+  "site": "innovestx.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.innovestx.co.th/th",
+  "title": "InnovestX | เปิดพอร์ตลงทุนออนไลน์ ซื้อขายสินทรัพย์ได้ทั่วโลก"
+ },
+ {
+  "id": "innovestx.co.th__home__mobile__t4",
+  "site": "innovestx.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.innovestx.co.th/th",
+  "title": "InnovestX | เปิดพอร์ตลงทุนออนไลน์ ซื้อขายสินทรัพย์ได้ทั่วโลก"
+ },
+ {
+  "id": "innovestx.co.th__home__mobile__t5",
+  "site": "innovestx.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.innovestx.co.th/th",
+  "title": "InnovestX | เปิดพอร์ตลงทุนออนไลน์ ซื้อขายสินทรัพย์ได้ทั่วโลก"
+ },
+ {
+  "id": "jitta.com__account__desktop__t0",
+  "site": "jitta.com",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://accounts.jitta.com/signup?applicationName=jittadotcoms&redirectUrl=/home",
+  "title": "Sign up | Jitta Accounts"
+ },
+ {
+  "id": "jitta.com__account__mobile__t0",
+  "site": "jitta.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://accounts.jitta.com/signup?applicationName=jittadotcoms&redirectUrl=/home",
+  "title": "Sign up | Jitta Accounts"
+ },
+ {
+  "id": "jitta.com__home__desktop__t0",
+  "site": "jitta.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.jitta.com/th",
+  "title": "จิตตะ: แพลตฟอร์มวิเคราะห์หุ้นเพื่อการลงทุนเน้นคุณค่าของทุกคน"
+ },
+ {
+  "id": "jitta.com__home__desktop__t1",
+  "site": "jitta.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.jitta.com/th",
+  "title": "จิตตะ: แพลตฟอร์มวิเคราะห์หุ้นเพื่อการลงทุนเน้นคุณค่าของทุกคน"
+ },
+ {
+  "id": "jitta.com__home__desktop__t2",
+  "site": "jitta.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.jitta.com/th",
+  "title": "จิตตะ: แพลตฟอร์มวิเคราะห์หุ้นเพื่อการลงทุนเน้นคุณค่าของทุกคน"
+ },
+ {
+  "id": "jitta.com__home__desktop__t3",
+  "site": "jitta.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 3,
+  "url": "https://www.jitta.com/th",
+  "title": "จิตตะ: แพลตฟอร์มวิเคราะห์หุ้นเพื่อการลงทุนเน้นคุณค่าของทุกคน"
+ },
+ {
+  "id": "jitta.com__home__mobile__t0",
+  "site": "jitta.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.jitta.com/th",
+  "title": "จิตตะ: แพลตฟอร์มวิเคราะห์หุ้นเพื่อการลงทุนเน้นคุณค่าของทุกคน"
+ },
+ {
+  "id": "jitta.com__home__mobile__t1",
+  "site": "jitta.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.jitta.com/th",
+  "title": "จิตตะ: แพลตฟอร์มวิเคราะห์หุ้นเพื่อการลงทุนเน้นคุณค่าของทุกคน"
+ },
+ {
+  "id": "jitta.com__home__mobile__t2",
+  "site": "jitta.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.jitta.com/th",
+  "title": "จิตตะ: แพลตฟอร์มวิเคราะห์หุ้นเพื่อการลงทุนเน้นคุณค่าของทุกคน"
+ },
+ {
+  "id": "jitta.com__home__mobile__t3",
+  "site": "jitta.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.jitta.com/th",
+  "title": "จิตตะ: แพลตฟอร์มวิเคราะห์หุ้นเพื่อการลงทุนเน้นคุณค่าของทุกคน"
+ },
+ {
+  "id": "jitta.com__home__mobile__t4",
+  "site": "jitta.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.jitta.com/th",
+  "title": "จิตตะ: แพลตฟอร์มวิเคราะห์หุ้นเพื่อการลงทุนเน้นคุณค่าของทุกคน"
+ },
+ {
+  "id": "jitta.com__home__mobile__t5",
+  "site": "jitta.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.jitta.com/th",
+  "title": "จิตตะ: แพลตฟอร์มวิเคราะห์หุ้นเพื่อการลงทุนเน้นคุณค่าของทุกคน"
+ },
+ {
+  "id": "kaohoon.com__account__desktop__t0",
+  "site": "kaohoon.com",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.kaohoon.com/summary/closedmarket",
+  "title": "ข้อมูลปิดตลาด - ข่าวหุ้นธุรกิจออนไลน์"
+ },
+ {
+  "id": "kaohoon.com__account__mobile__t0",
+  "site": "kaohoon.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.kaohoon.com/summary/closedmarket",
+  "title": "ข้อมูลปิดตลาด - ข่าวหุ้นธุรกิจออนไลน์"
+ },
+ {
+  "id": "kaohoon.com__account__mobile__t1",
+  "site": "kaohoon.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.kaohoon.com/summary/closedmarket",
+  "title": "ข้อมูลปิดตลาด - ข่าวหุ้นธุรกิจออนไลน์"
+ },
+ {
+  "id": "kaohoon.com__account__mobile__t2",
+  "site": "kaohoon.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.kaohoon.com/summary/closedmarket",
+  "title": "ข้อมูลปิดตลาด - ข่าวหุ้นธุรกิจออนไลน์"
+ },
+ {
+  "id": "kaohoon.com__account__mobile__t3",
+  "site": "kaohoon.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.kaohoon.com/summary/closedmarket",
+  "title": "ข้อมูลปิดตลาด - ข่าวหุ้นธุรกิจออนไลน์"
+ },
+ {
+  "id": "kaohoon.com__fund__desktop__t0",
+  "site": "kaohoon.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.kaohoon.com/news/878750",
+  "title": "กรมการค้าต่างประเทศ–สสว. ชวน SMEs สมัครโครงการขยายตลาดจีน–อินโด"
+ },
+ {
+  "id": "kaohoon.com__fund__desktop__t1",
+  "site": "kaohoon.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.kaohoon.com/news/878750",
+  "title": "กรมการค้าต่างประเทศ–สสว. ชวน SMEs สมัครโครงการขยายตลาดจีน–อินโด"
+ },
+ {
+  "id": "kaohoon.com__fund__mobile__t0",
+  "site": "kaohoon.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.kaohoon.com/news/878750",
+  "title": "กรมการค้าต่างประเทศ–สสว. ชวน SMEs สมัครโครงการขยายตลาดจีน–อินโด"
+ },
+ {
+  "id": "kaohoon.com__fund__mobile__t1",
+  "site": "kaohoon.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.kaohoon.com/news/878750",
+  "title": "กรมการค้าต่างประเทศ–สสว. ชวน SMEs สมัครโครงการขยายตลาดจีน–อินโด"
+ },
+ {
+  "id": "kaohoon.com__fund__mobile__t2",
+  "site": "kaohoon.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.kaohoon.com/news/878750",
+  "title": "กรมการค้าต่างประเทศ–สสว. ชวน SMEs สมัครโครงการขยายตลาดจีน–อินโด"
+ },
+ {
+  "id": "kaohoon.com__fund__mobile__t3",
+  "site": "kaohoon.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.kaohoon.com/news/878750",
+  "title": "กรมการค้าต่างประเทศ–สสว. ชวน SMEs สมัครโครงการขยายตลาดจีน–อินโด"
+ },
+ {
+  "id": "kaohoon.com__fund__mobile__t4",
+  "site": "kaohoon.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.kaohoon.com/news/878750",
+  "title": "กรมการค้าต่างประเทศ–สสว. ชวน SMEs สมัครโครงการขยายตลาดจีน–อินโด"
+ },
+ {
+  "id": "kaohoon.com__home__desktop__t0",
+  "site": "kaohoon.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.kaohoon.com/",
+  "title": "Kaohoon - ข่าวหุ้นธุรกิจออนไลน์"
+ },
+ {
+  "id": "kaohoon.com__home__desktop__t1",
+  "site": "kaohoon.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.kaohoon.com/",
+  "title": "Kaohoon - ข่าวหุ้นธุรกิจออนไลน์"
+ },
+ {
+  "id": "kaohoon.com__home__desktop__t2",
+  "site": "kaohoon.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.kaohoon.com/",
+  "title": "Kaohoon - ข่าวหุ้นธุรกิจออนไลน์"
+ },
+ {
+  "id": "kaohoon.com__home__desktop__t3",
+  "site": "kaohoon.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 3,
+  "url": "https://www.kaohoon.com/",
+  "title": "Kaohoon - ข่าวหุ้นธุรกิจออนไลน์"
+ },
+ {
+  "id": "kaohoon.com__home__mobile__t0",
+  "site": "kaohoon.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.kaohoon.com/",
+  "title": "Kaohoon - ข่าวหุ้นธุรกิจออนไลน์"
+ },
+ {
+  "id": "kaohoon.com__home__mobile__t1",
+  "site": "kaohoon.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.kaohoon.com/",
+  "title": "Kaohoon - ข่าวหุ้นธุรกิจออนไลน์"
+ },
+ {
+  "id": "kaohoon.com__home__mobile__t2",
+  "site": "kaohoon.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.kaohoon.com/",
+  "title": "Kaohoon - ข่าวหุ้นธุรกิจออนไลน์"
+ },
+ {
+  "id": "kaohoon.com__home__mobile__t3",
+  "site": "kaohoon.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.kaohoon.com/",
+  "title": "Kaohoon - ข่าวหุ้นธุรกิจออนไลน์"
+ },
+ {
+  "id": "kaohoon.com__home__mobile__t4",
+  "site": "kaohoon.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.kaohoon.com/",
+  "title": "Kaohoon - ข่าวหุ้นธุรกิจออนไลน์"
+ },
+ {
+  "id": "kaohoon.com__home__mobile__t5",
+  "site": "kaohoon.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.kaohoon.com/",
+  "title": "Kaohoon - ข่าวหุ้นธุรกิจออนไลน์"
+ },
+ {
+  "id": "kasikornasset.com__account__desktop__t0",
+  "site": "kasikornasset.com",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.kasikornasset.com/th/market-update/Pages/Hot-Topic-20250703-What-to-know-about-Trump-trade-deal-with-Vietnam.aspx",
+  "title": "เมื่อทรัมป์ดีลเวียดนามสำเร็จ นี่คือข่าวดีหรือไม่? - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__account__mobile__t0",
+  "site": "kasikornasset.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.kasikornasset.com/th/market-update/Pages/Hot-Topic-20250703-What-to-know-about-Trump-trade-deal-with-Vietnam.aspx",
+  "title": "เมื่อทรัมป์ดีลเวียดนามสำเร็จ นี่คือข่าวดีหรือไม่? - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__account__mobile__t1",
+  "site": "kasikornasset.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.kasikornasset.com/th/market-update/Pages/Hot-Topic-20250703-What-to-know-about-Trump-trade-deal-with-Vietnam.aspx",
+  "title": "เมื่อทรัมป์ดีลเวียดนามสำเร็จ นี่คือข่าวดีหรือไม่? - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__account__mobile__t2",
+  "site": "kasikornasset.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.kasikornasset.com/th/market-update/Pages/Hot-Topic-20250703-What-to-know-about-Trump-trade-deal-with-Vietnam.aspx",
+  "title": "เมื่อทรัมป์ดีลเวียดนามสำเร็จ นี่คือข่าวดีหรือไม่? - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__fund__desktop__t0",
+  "site": "kasikornasset.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.kasikornasset.com/kasset/th/k-my-funds/pages/index.aspx",
+  "title": "K-My Funds กสิกรไทย | K ASSET - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__fund__desktop__t1",
+  "site": "kasikornasset.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.kasikornasset.com/kasset/th/k-my-funds/pages/index.aspx",
+  "title": "K-My Funds กสิกรไทย | K ASSET - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__fund__desktop__t2",
+  "site": "kasikornasset.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.kasikornasset.com/kasset/th/k-my-funds/pages/index.aspx",
+  "title": "K-My Funds กสิกรไทย | K ASSET - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__fund__mobile__t0",
+  "site": "kasikornasset.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.kasikornasset.com/kasset/th/k-my-funds/pages/index.aspx",
+  "title": "K-My Funds กสิกรไทย | K ASSET - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__fund__mobile__t1",
+  "site": "kasikornasset.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.kasikornasset.com/kasset/th/k-my-funds/pages/index.aspx",
+  "title": "K-My Funds กสิกรไทย | K ASSET - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__fund__mobile__t2",
+  "site": "kasikornasset.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.kasikornasset.com/kasset/th/k-my-funds/pages/index.aspx",
+  "title": "K-My Funds กสิกรไทย | K ASSET - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__fund__mobile__t3",
+  "site": "kasikornasset.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.kasikornasset.com/kasset/th/k-my-funds/pages/index.aspx",
+  "title": "K-My Funds กสิกรไทย | K ASSET - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__fund__mobile__t4",
+  "site": "kasikornasset.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.kasikornasset.com/kasset/th/k-my-funds/pages/index.aspx",
+  "title": "K-My Funds กสิกรไทย | K ASSET - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__home__desktop__t0",
+  "site": "kasikornasset.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.kasikornasset.com/kasset/th/Pages/homepage.aspx",
+  "title": "KAsset | บลจ. ระดับท็อป กองทุนกสิกรไทย และการลงทุน - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__home__desktop__t1",
+  "site": "kasikornasset.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.kasikornasset.com/kasset/th/Pages/homepage.aspx",
+  "title": "KAsset | บลจ. ระดับท็อป กองทุนกสิกรไทย และการลงทุน - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__home__mobile__t0",
+  "site": "kasikornasset.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.kasikornasset.com/kasset/th/Pages/homepage.aspx",
+  "title": "KAsset | บลจ. ระดับท็อป กองทุนกสิกรไทย และการลงทุน - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__home__mobile__t1",
+  "site": "kasikornasset.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.kasikornasset.com/kasset/th/Pages/homepage.aspx",
+  "title": "KAsset | บลจ. ระดับท็อป กองทุนกสิกรไทย และการลงทุน - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__home__mobile__t2",
+  "site": "kasikornasset.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.kasikornasset.com/kasset/th/Pages/homepage.aspx",
+  "title": "KAsset | บลจ. ระดับท็อป กองทุนกสิกรไทย และการลงทุน - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__home__mobile__t3",
+  "site": "kasikornasset.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.kasikornasset.com/kasset/th/Pages/homepage.aspx",
+  "title": "KAsset | บลจ. ระดับท็อป กองทุนกสิกรไทย และการลงทุน - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "kasikornasset.com__home__mobile__t4",
+  "site": "kasikornasset.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.kasikornasset.com/kasset/th/Pages/homepage.aspx",
+  "title": "KAsset | บลจ. ระดับท็อป กองทุนกสิกรไทย และการลงทุน - หลักทรัพย์จัดการกองทุนกสิกรไทย"
+ },
+ {
+  "id": "krungsriasset.com__fund__desktop__t0",
+  "site": "krungsriasset.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.krungsriasset.com/TH/News/Promotion/global-flexible-multi-asset-fund-kfgdc/",
+  "title": "Krungsri Asset Management - KFGDC / KF-GDCRMF กองทุนผสมทั่วโลก | บลจ.กรุงศรี"
+ },
+ {
+  "id": "krungsriasset.com__fund__desktop__t1",
+  "site": "krungsriasset.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.krungsriasset.com/TH/News/Promotion/global-flexible-multi-asset-fund-kfgdc/",
+  "title": "Krungsri Asset Management - KFGDC / KF-GDCRMF กองทุนผสมทั่วโลก | บลจ.กรุงศรี"
+ },
+ {
+  "id": "krungsriasset.com__fund__desktop__t2",
+  "site": "krungsriasset.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.krungsriasset.com/TH/News/Promotion/global-flexible-multi-asset-fund-kfgdc/",
+  "title": "Krungsri Asset Management - KFGDC / KF-GDCRMF กองทุนผสมทั่วโลก | บลจ.กรุงศรี"
+ },
+ {
+  "id": "krungsriasset.com__fund__mobile__t0",
+  "site": "krungsriasset.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.krungsriasset.com/TH/News/Promotion/global-flexible-multi-asset-fund-kfgdc/",
+  "title": "Krungsri Asset Management - KFGDC / KF-GDCRMF กองทุนผสมทั่วโลก | บลจ.กรุงศรี"
+ },
+ {
+  "id": "krungsriasset.com__fund__mobile__t1",
+  "site": "krungsriasset.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.krungsriasset.com/TH/News/Promotion/global-flexible-multi-asset-fund-kfgdc/",
+  "title": "Krungsri Asset Management - KFGDC / KF-GDCRMF กองทุนผสมทั่วโลก | บลจ.กรุงศรี"
+ },
+ {
+  "id": "krungsriasset.com__fund__mobile__t2",
+  "site": "krungsriasset.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.krungsriasset.com/TH/News/Promotion/global-flexible-multi-asset-fund-kfgdc/",
+  "title": "Krungsri Asset Management - KFGDC / KF-GDCRMF กองทุนผสมทั่วโลก | บลจ.กรุงศรี"
+ },
+ {
+  "id": "krungsriasset.com__fund__mobile__t3",
+  "site": "krungsriasset.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.krungsriasset.com/TH/News/Promotion/global-flexible-multi-asset-fund-kfgdc/",
+  "title": "Krungsri Asset Management - KFGDC / KF-GDCRMF กองทุนผสมทั่วโลก | บลจ.กรุงศรี"
+ },
+ {
+  "id": "krungsriasset.com__fund__mobile__t4",
+  "site": "krungsriasset.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.krungsriasset.com/TH/News/Promotion/global-flexible-multi-asset-fund-kfgdc/",
+  "title": "Krungsri Asset Management - KFGDC / KF-GDCRMF กองทุนผสมทั่วโลก | บลจ.กรุงศรี"
+ },
+ {
+  "id": "krungsriasset.com__fund__mobile__t5",
+  "site": "krungsriasset.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.krungsriasset.com/TH/News/Promotion/global-flexible-multi-asset-fund-kfgdc/",
+  "title": "Krungsri Asset Management - KFGDC / KF-GDCRMF กองทุนผสมทั่วโลก | บลจ.กรุงศรี"
+ },
+ {
+  "id": "krungsriasset.com__home__desktop__t0",
+  "site": "krungsriasset.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.krungsriasset.com/th/Landing-Page/Landing-page-Promotion/KFGDC_KF-GDCRMF_TH/",
+  "title": "Krungsri Asset Management - KFGDC_KF-GDCRMF_TH"
+ },
+ {
+  "id": "krungsriasset.com__home__mobile__t0",
+  "site": "krungsriasset.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.krungsriasset.com/th/Landing-Page/Landing-page-Promotion/KFGDC_KF-GDCRMF_TH/",
+  "title": "Krungsri Asset Management - KFGDC_KF-GDCRMF_TH"
+ },
+ {
+  "id": "ktam.co.th__account__desktop__t0",
+  "site": "ktam.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.ktam.co.th/page/th/%E0%B9%80%E0%B8%81%E0%B8%B5%E0%B9%88%E0%B8%A2%E0%B8%A7%E0%B8%81%E0%B8%B1%E0%B8%9A%E0%B9%80%E0%B8%A3%E0%B8%B2/%E0%B8%9B%E0%B8%A3%E0%B8%B0%E0%B8%A7%E0%B8%B1%E0%B8%95%E0%B8%B4%E0%B8%84%E0%B8%A7%E0%B8%B2%E0%B8%A1%E0%B9%80%E0%B8%9B%E0%B9%87%E0%B8%99%E0%B8%A1%E0%B8%B2",
+  "title": "ประวัติความเป็นมา | บริษัทหลักทรัพย์จัดการกองทุน กรุงไทย จำกัด (มหาชน)"
+ },
+ {
+  "id": "ktam.co.th__account__mobile__t0",
+  "site": "ktam.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.ktam.co.th/page/th/%E0%B9%80%E0%B8%81%E0%B8%B5%E0%B9%88%E0%B8%A2%E0%B8%A7%E0%B8%81%E0%B8%B1%E0%B8%9A%E0%B9%80%E0%B8%A3%E0%B8%B2/%E0%B8%9B%E0%B8%A3%E0%B8%B0%E0%B8%A7%E0%B8%B1%E0%B8%95%E0%B8%B4%E0%B8%84%E0%B8%A7%E0%B8%B2%E0%B8%A1%E0%B9%80%E0%B8%9B%E0%B9%87%E0%B8%99%E0%B8%A1%E0%B8%B2",
+  "title": "ประวัติความเป็นมา | บริษัทหลักทรัพย์จัดการกองทุน กรุงไทย จำกัด (มหาชน)"
+ },
+ {
+  "id": "ktam.co.th__account__mobile__t1",
+  "site": "ktam.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.ktam.co.th/page/th/%E0%B9%80%E0%B8%81%E0%B8%B5%E0%B9%88%E0%B8%A2%E0%B8%A7%E0%B8%81%E0%B8%B1%E0%B8%9A%E0%B9%80%E0%B8%A3%E0%B8%B2/%E0%B8%9B%E0%B8%A3%E0%B8%B0%E0%B8%A7%E0%B8%B1%E0%B8%95%E0%B8%B4%E0%B8%84%E0%B8%A7%E0%B8%B2%E0%B8%A1%E0%B9%80%E0%B8%9B%E0%B9%87%E0%B8%99%E0%B8%A1%E0%B8%B2",
+  "title": "ประวัติความเป็นมา | บริษัทหลักทรัพย์จัดการกองทุน กรุงไทย จำกัด (มหาชน)"
+ },
+ {
+  "id": "ktam.co.th__account__mobile__t2",
+  "site": "ktam.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.ktam.co.th/page/th/%E0%B9%80%E0%B8%81%E0%B8%B5%E0%B9%88%E0%B8%A2%E0%B8%A7%E0%B8%81%E0%B8%B1%E0%B8%9A%E0%B9%80%E0%B8%A3%E0%B8%B2/%E0%B8%9B%E0%B8%A3%E0%B8%B0%E0%B8%A7%E0%B8%B1%E0%B8%95%E0%B8%B4%E0%B8%84%E0%B8%A7%E0%B8%B2%E0%B8%A1%E0%B9%80%E0%B8%9B%E0%B9%87%E0%B8%99%E0%B8%A1%E0%B8%B2",
+  "title": "ประวัติความเป็นมา | บริษัทหลักทรัพย์จัดการกองทุน กรุงไทย จำกัด (มหาชน)"
+ },
+ {
+  "id": "ktam.co.th__account__mobile__t3",
+  "site": "ktam.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.ktam.co.th/page/th/%E0%B9%80%E0%B8%81%E0%B8%B5%E0%B9%88%E0%B8%A2%E0%B8%A7%E0%B8%81%E0%B8%B1%E0%B8%9A%E0%B9%80%E0%B8%A3%E0%B8%B2/%E0%B8%9B%E0%B8%A3%E0%B8%B0%E0%B8%A7%E0%B8%B1%E0%B8%95%E0%B8%B4%E0%B8%84%E0%B8%A7%E0%B8%B2%E0%B8%A1%E0%B9%80%E0%B8%9B%E0%B9%87%E0%B8%99%E0%B8%A1%E0%B8%B2",
+  "title": "ประวัติความเป็นมา | บริษัทหลักทรัพย์จัดการกองทุน กรุงไทย จำกัด (มหาชน)"
+ },
+ {
+  "id": "ktam.co.th__fund__desktop__t0",
+  "site": "ktam.co.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.ktam.co.th/page/th/%E0%B8%81%E0%B8%AD%E0%B8%87%E0%B8%97%E0%B8%B8%E0%B8%99%E0%B8%A3%E0%B8%A7%E0%B8%A1",
+  "title": "กองทุนรวม | บริษัทหลักทรัพย์จัดการกองทุน กรุงไทย จำกัด (มหาชน)"
+ },
+ {
+  "id": "ktam.co.th__fund__mobile__t0",
+  "site": "ktam.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.ktam.co.th/page/th/%E0%B8%81%E0%B8%AD%E0%B8%87%E0%B8%97%E0%B8%B8%E0%B8%99%E0%B8%A3%E0%B8%A7%E0%B8%A1",
+  "title": "กองทุนรวม | บริษัทหลักทรัพย์จัดการกองทุน กรุงไทย จำกัด (มหาชน)"
+ },
+ {
+  "id": "ktam.co.th__fund__mobile__t1",
+  "site": "ktam.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.ktam.co.th/page/th/%E0%B8%81%E0%B8%AD%E0%B8%87%E0%B8%97%E0%B8%B8%E0%B8%99%E0%B8%A3%E0%B8%A7%E0%B8%A1",
+  "title": "กองทุนรวม | บริษัทหลักทรัพย์จัดการกองทุน กรุงไทย จำกัด (มหาชน)"
+ },
+ {
+  "id": "ktam.co.th__fund__mobile__t2",
+  "site": "ktam.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.ktam.co.th/page/th/%E0%B8%81%E0%B8%AD%E0%B8%87%E0%B8%97%E0%B8%B8%E0%B8%99%E0%B8%A3%E0%B8%A7%E0%B8%A1",
+  "title": "กองทุนรวม | บริษัทหลักทรัพย์จัดการกองทุน กรุงไทย จำกัด (มหาชน)"
+ },
+ {
+  "id": "ktam.co.th__home__desktop__t0",
+  "site": "ktam.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.ktam.co.th/page/th",
+  "title": "บริษัทหลักทรัพย์จัดการกองทุน กรุงไทย จำกัด (มหาชน)"
+ },
+ {
+  "id": "ktam.co.th__home__desktop__t1",
+  "site": "ktam.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.ktam.co.th/page/th",
+  "title": "บริษัทหลักทรัพย์จัดการกองทุน กรุงไทย จำกัด (มหาชน)"
+ },
+ {
+  "id": "ktam.co.th__home__mobile__t0",
+  "site": "ktam.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.ktam.co.th/page/th",
+  "title": "บริษัทหลักทรัพย์จัดการกองทุน กรุงไทย จำกัด (มหาชน)"
+ },
+ {
+  "id": "ktam.co.th__home__mobile__t1",
+  "site": "ktam.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.ktam.co.th/page/th",
+  "title": "บริษัทหลักทรัพย์จัดการกองทุน กรุงไทย จำกัด (มหาชน)"
+ },
+ {
+  "id": "ktam.co.th__home__mobile__t2",
+  "site": "ktam.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.ktam.co.th/page/th",
+  "title": "บริษัทหลักทรัพย์จัดการกองทุน กรุงไทย จำกัด (มหาชน)"
+ },
+ {
+  "id": "ktam.co.th__home__mobile__t3",
+  "site": "ktam.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.ktam.co.th/page/th",
+  "title": "บริษัทหลักทรัพย์จัดการกองทุน กรุงไทย จำกัด (มหาชน)"
+ },
+ {
+  "id": "ktam.co.th__home__mobile__t4",
+  "site": "ktam.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.ktam.co.th/page/th",
+  "title": "บริษัทหลักทรัพย์จัดการกองทุน กรุงไทย จำกัด (มหาชน)"
+ },
+ {
+  "id": "ktam.co.th__home__mobile__t5",
+  "site": "ktam.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.ktam.co.th/page/th",
+  "title": "บริษัทหลักทรัพย์จัดการกองทุน กรุงไทย จำกัด (มหาชน)"
+ },
+ {
+  "id": "liberator.co.th__account__desktop__t0",
+  "site": "liberator.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.liberator.co.th/article/view/bundai-pricing-liberator",
+  "title": "[ ค่าคอมฯ ขั้นบันได ] ยิ่งเทรด ยิ่งคุ้ม ที่ Liberator | Liberator"
+ },
+ {
+  "id": "liberator.co.th__account__desktop__t1",
+  "site": "liberator.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.liberator.co.th/article/view/bundai-pricing-liberator",
+  "title": "[ ค่าคอมฯ ขั้นบันได ] ยิ่งเทรด ยิ่งคุ้ม ที่ Liberator | Liberator"
+ },
+ {
+  "id": "liberator.co.th__account__desktop__t2",
+  "site": "liberator.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.liberator.co.th/article/view/bundai-pricing-liberator",
+  "title": "[ ค่าคอมฯ ขั้นบันได ] ยิ่งเทรด ยิ่งคุ้ม ที่ Liberator | Liberator"
+ },
+ {
+  "id": "liberator.co.th__account__desktop__t3",
+  "site": "liberator.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 3,
+  "url": "https://www.liberator.co.th/article/view/bundai-pricing-liberator",
+  "title": "[ ค่าคอมฯ ขั้นบันได ] ยิ่งเทรด ยิ่งคุ้ม ที่ Liberator | Liberator"
+ },
+ {
+  "id": "liberator.co.th__account__mobile__t0",
+  "site": "liberator.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.liberator.co.th/article/view/bundai-pricing-liberator",
+  "title": "[ ค่าคอมฯ ขั้นบันได ] ยิ่งเทรด ยิ่งคุ้ม ที่ Liberator | Liberator"
+ },
+ {
+  "id": "liberator.co.th__account__mobile__t1",
+  "site": "liberator.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.liberator.co.th/article/view/bundai-pricing-liberator",
+  "title": "[ ค่าคอมฯ ขั้นบันได ] ยิ่งเทรด ยิ่งคุ้ม ที่ Liberator | Liberator"
+ },
+ {
+  "id": "liberator.co.th__account__mobile__t2",
+  "site": "liberator.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.liberator.co.th/article/view/bundai-pricing-liberator",
+  "title": "[ ค่าคอมฯ ขั้นบันได ] ยิ่งเทรด ยิ่งคุ้ม ที่ Liberator | Liberator"
+ },
+ {
+  "id": "liberator.co.th__account__mobile__t3",
+  "site": "liberator.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.liberator.co.th/article/view/bundai-pricing-liberator",
+  "title": "[ ค่าคอมฯ ขั้นบันได ] ยิ่งเทรด ยิ่งคุ้ม ที่ Liberator | Liberator"
+ },
+ {
+  "id": "liberator.co.th__account__mobile__t4",
+  "site": "liberator.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.liberator.co.th/article/view/bundai-pricing-liberator",
+  "title": "[ ค่าคอมฯ ขั้นบันได ] ยิ่งเทรด ยิ่งคุ้ม ที่ Liberator | Liberator"
+ },
+ {
+  "id": "liberator.co.th__account__mobile__t5",
+  "site": "liberator.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.liberator.co.th/article/view/bundai-pricing-liberator",
+  "title": "[ ค่าคอมฯ ขั้นบันได ] ยิ่งเทรด ยิ่งคุ้ม ที่ Liberator | Liberator"
+ },
+ {
+  "id": "liberator.co.th__fund__desktop__t0",
+  "site": "liberator.co.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.liberator.co.th/thai-stock",
+  "title": "Thai Stock | Liberator"
+ },
+ {
+  "id": "liberator.co.th__fund__desktop__t1",
+  "site": "liberator.co.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.liberator.co.th/thai-stock",
+  "title": "Thai Stock | Liberator"
+ },
+ {
+  "id": "liberator.co.th__fund__desktop__t2",
+  "site": "liberator.co.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.liberator.co.th/thai-stock",
+  "title": "Thai Stock | Liberator"
+ },
+ {
+  "id": "liberator.co.th__fund__mobile__t0",
+  "site": "liberator.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.liberator.co.th/thai-stock",
+  "title": "Thai Stock | Liberator"
+ },
+ {
+  "id": "liberator.co.th__fund__mobile__t1",
+  "site": "liberator.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.liberator.co.th/thai-stock",
+  "title": "Thai Stock | Liberator"
+ },
+ {
+  "id": "liberator.co.th__fund__mobile__t2",
+  "site": "liberator.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.liberator.co.th/thai-stock",
+  "title": "Thai Stock | Liberator"
+ },
+ {
+  "id": "liberator.co.th__fund__mobile__t3",
+  "site": "liberator.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.liberator.co.th/thai-stock",
+  "title": "Thai Stock | Liberator"
+ },
+ {
+  "id": "liberator.co.th__fund__mobile__t4",
+  "site": "liberator.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.liberator.co.th/thai-stock",
+  "title": "Thai Stock | Liberator"
+ },
+ {
+  "id": "liberator.co.th__fund__mobile__t5",
+  "site": "liberator.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.liberator.co.th/thai-stock",
+  "title": "Thai Stock | Liberator"
+ },
+ {
+  "id": "liberator.co.th__home__desktop__t0",
+  "site": "liberator.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.liberator.co.th/",
+  "title": "หน้าหลัก | Liberator"
+ },
+ {
+  "id": "liberator.co.th__home__desktop__t1",
+  "site": "liberator.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.liberator.co.th/",
+  "title": "หน้าหลัก | Liberator"
+ },
+ {
+  "id": "liberator.co.th__home__desktop__t2",
+  "site": "liberator.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.liberator.co.th/",
+  "title": "หน้าหลัก | Liberator"
+ },
+ {
+  "id": "liberator.co.th__home__mobile__t0",
+  "site": "liberator.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.liberator.co.th/",
+  "title": "หน้าหลัก | Liberator"
+ },
+ {
+  "id": "liberator.co.th__home__mobile__t1",
+  "site": "liberator.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.liberator.co.th/",
+  "title": "หน้าหลัก | Liberator"
+ },
+ {
+  "id": "liberator.co.th__home__mobile__t2",
+  "site": "liberator.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.liberator.co.th/",
+  "title": "หน้าหลัก | Liberator"
+ },
+ {
+  "id": "liberator.co.th__home__mobile__t3",
+  "site": "liberator.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.liberator.co.th/",
+  "title": "หน้าหลัก | Liberator"
+ },
+ {
+  "id": "liberator.co.th__home__mobile__t4",
+  "site": "liberator.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.liberator.co.th/",
+  "title": "หน้าหลัก | Liberator"
+ },
+ {
+  "id": "liberator.co.th__home__mobile__t5",
+  "site": "liberator.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.liberator.co.th/",
+  "title": "หน้าหลัก | Liberator"
+ },
+ {
+  "id": "longtunman.com__account__desktop__t0",
+  "site": "longtunman.com",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.longtunman.com/about",
+  "title": "About - ลงทุนแมน"
+ },
+ {
+  "id": "longtunman.com__account__mobile__t0",
+  "site": "longtunman.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.longtunman.com/about",
+  "title": "About - ลงทุนแมน"
+ },
+ {
+  "id": "longtunman.com__fund__desktop__t0",
+  "site": "longtunman.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.longtunman.com/74497",
+  "title": "หุ้นกลุ่มชิป คืนชีพ.. คืนนี้เด้งบวกแรง"
+ },
+ {
+  "id": "longtunman.com__fund__mobile__t0",
+  "site": "longtunman.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.longtunman.com/74497",
+  "title": "หุ้นกลุ่มชิป คืนชีพ.. คืนนี้เด้งบวกแรง"
+ },
+ {
+  "id": "longtunman.com__fund__mobile__t1",
+  "site": "longtunman.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.longtunman.com/74497",
+  "title": "หุ้นกลุ่มชิป คืนชีพ.. คืนนี้เด้งบวกแรง"
+ },
+ {
+  "id": "longtunman.com__home__desktop__t0",
+  "site": "longtunman.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.longtunman.com/",
+  "title": "ลงทุนแมน - ลงทุนแมน ลงทุนในความรู้"
+ },
+ {
+  "id": "longtunman.com__home__desktop__t1",
+  "site": "longtunman.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.longtunman.com/",
+  "title": "ลงทุนแมน - ลงทุนแมน ลงทุนในความรู้"
+ },
+ {
+  "id": "longtunman.com__home__desktop__t2",
+  "site": "longtunman.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.longtunman.com/",
+  "title": "ลงทุนแมน - ลงทุนแมน ลงทุนในความรู้"
+ },
+ {
+  "id": "longtunman.com__home__mobile__t0",
+  "site": "longtunman.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.longtunman.com/",
+  "title": "ลงทุนแมน - ลงทุนแมน ลงทุนในความรู้"
+ },
+ {
+  "id": "longtunman.com__home__mobile__t1",
+  "site": "longtunman.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.longtunman.com/",
+  "title": "ลงทุนแมน - ลงทุนแมน ลงทุนในความรู้"
+ },
+ {
+  "id": "longtunman.com__home__mobile__t2",
+  "site": "longtunman.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.longtunman.com/",
+  "title": "ลงทุนแมน - ลงทุนแมน ลงทุนในความรู้"
+ },
+ {
+  "id": "longtunman.com__home__mobile__t3",
+  "site": "longtunman.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.longtunman.com/",
+  "title": "ลงทุนแมน - ลงทุนแมน ลงทุนในความรู้"
+ },
+ {
+  "id": "longtunman.com__home__mobile__t4",
+  "site": "longtunman.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.longtunman.com/",
+  "title": "ลงทุนแมน - ลงทุนแมน ลงทุนในความรู้"
+ },
+ {
+  "id": "longtunman.com__home__mobile__t5",
+  "site": "longtunman.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.longtunman.com/",
+  "title": "ลงทุนแมน - ลงทุนแมน ลงทุนในความรู้"
+ },
+ {
+  "id": "principal.th__account__desktop__t0",
+  "site": "principal.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.principal.th/th/about-us",
+  "title": "เกี่ยวกับเรา | Principal Thailand"
+ },
+ {
+  "id": "principal.th__account__mobile__t0",
+  "site": "principal.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.principal.th/th/about-us",
+  "title": "เกี่ยวกับเรา | Principal Thailand"
+ },
+ {
+  "id": "principal.th__account__mobile__t1",
+  "site": "principal.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.principal.th/th/about-us",
+  "title": "เกี่ยวกับเรา | Principal Thailand"
+ },
+ {
+  "id": "principal.th__fund__desktop__t0",
+  "site": "principal.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.principal.th/th/mutual-fundth",
+  "title": "กองทุนรวม เริ่มลงทุนง่ายๆ กับพรินซิเพิล | Principal Thailand"
+ },
+ {
+  "id": "principal.th__fund__desktop__t1",
+  "site": "principal.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.principal.th/th/mutual-fundth",
+  "title": "กองทุนรวม เริ่มลงทุนง่ายๆ กับพรินซิเพิล | Principal Thailand"
+ },
+ {
+  "id": "principal.th__fund__mobile__t0",
+  "site": "principal.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.principal.th/th/mutual-fundth",
+  "title": "กองทุนรวม เริ่มลงทุนง่ายๆ กับพรินซิเพิล | Principal Thailand"
+ },
+ {
+  "id": "principal.th__fund__mobile__t1",
+  "site": "principal.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.principal.th/th/mutual-fundth",
+  "title": "กองทุนรวม เริ่มลงทุนง่ายๆ กับพรินซิเพิล | Principal Thailand"
+ },
+ {
+  "id": "principal.th__fund__mobile__t2",
+  "site": "principal.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.principal.th/th/mutual-fundth",
+  "title": "กองทุนรวม เริ่มลงทุนง่ายๆ กับพรินซิเพิล | Principal Thailand"
+ },
+ {
+  "id": "principal.th__fund__mobile__t3",
+  "site": "principal.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.principal.th/th/mutual-fundth",
+  "title": "กองทุนรวม เริ่มลงทุนง่ายๆ กับพรินซิเพิล | Principal Thailand"
+ },
+ {
+  "id": "principal.th__fund__mobile__t4",
+  "site": "principal.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.principal.th/th/mutual-fundth",
+  "title": "กองทุนรวม เริ่มลงทุนง่ายๆ กับพรินซิเพิล | Principal Thailand"
+ },
+ {
+  "id": "principal.th__home__desktop__t0",
+  "site": "principal.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.principal.th/",
+  "title": "หน้าหลัก | Principal Thailand"
+ },
+ {
+  "id": "principal.th__home__mobile__t0",
+  "site": "principal.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.principal.th/",
+  "title": "หน้าหลัก | Principal Thailand"
+ },
+ {
+  "id": "principal.th__home__mobile__t1",
+  "site": "principal.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.principal.th/",
+  "title": "หน้าหลัก | Principal Thailand"
+ },
+ {
+  "id": "principal.th__home__mobile__t2",
+  "site": "principal.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.principal.th/",
+  "title": "หน้าหลัก | Principal Thailand"
+ },
+ {
+  "id": "scbam.com__account__desktop__t0",
+  "site": "scbam.com",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.scbam.com/en/about/ftse",
+  "title": "Sustainability Investing"
+ },
+ {
+  "id": "scbam.com__account__mobile__t0",
+  "site": "scbam.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.scbam.com/en/about/ftse",
+  "title": "Sustainability Investing"
+ },
+ {
+  "id": "scbam.com__account__mobile__t1",
+  "site": "scbam.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.scbam.com/en/about/ftse",
+  "title": "Sustainability Investing"
+ },
+ {
+  "id": "scbam.com__fund__desktop__t0",
+  "site": "scbam.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.scbam.com/funds",
+  "title": "ข้อมูลกองทุนรวม"
+ },
+ {
+  "id": "scbam.com__fund__desktop__t1",
+  "site": "scbam.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.scbam.com/funds",
+  "title": "ข้อมูลกองทุนรวม"
+ },
+ {
+  "id": "scbam.com__fund__mobile__t0",
+  "site": "scbam.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.scbam.com/funds",
+  "title": "ข้อมูลกองทุนรวม"
+ },
+ {
+  "id": "scbam.com__fund__mobile__t1",
+  "site": "scbam.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.scbam.com/funds",
+  "title": "ข้อมูลกองทุนรวม"
+ },
+ {
+  "id": "scbam.com__fund__mobile__t2",
+  "site": "scbam.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.scbam.com/funds",
+  "title": "ข้อมูลกองทุนรวม"
+ },
+ {
+  "id": "scbam.com__fund__mobile__t3",
+  "site": "scbam.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.scbam.com/funds",
+  "title": "ข้อมูลกองทุนรวม"
+ },
+ {
+  "id": "scbam.com__fund__mobile__t4",
+  "site": "scbam.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.scbam.com/funds",
+  "title": "ข้อมูลกองทุนรวม"
+ },
+ {
+  "id": "scbam.com__fund__mobile__t5",
+  "site": "scbam.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.scbam.com/funds",
+  "title": "ข้อมูลกองทุนรวม"
+ },
+ {
+  "id": "scbam.com__home__desktop__t0",
+  "site": "scbam.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.scbam.com/",
+  "title": "SCBAM | บริษัทหลักทรัพย์จัดการกองทุน ไทยพาณิชย์ จำกัด"
+ },
+ {
+  "id": "scbam.com__home__mobile__t0",
+  "site": "scbam.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.scbam.com/",
+  "title": "SCBAM | บริษัทหลักทรัพย์จัดการกองทุน ไทยพาณิชย์ จำกัด"
+ },
+ {
+  "id": "scbam.com__home__mobile__t1",
+  "site": "scbam.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.scbam.com/",
+  "title": "SCBAM | บริษัทหลักทรัพย์จัดการกองทุน ไทยพาณิชย์ จำกัด"
+ },
+ {
+  "id": "sec.or.th__home__desktop__t0",
+  "site": "sec.or.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.sec.or.th/",
+  "title": "Block Response"
+ },
+ {
+  "id": "sec.or.th__home__mobile__t0",
+  "site": "sec.or.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.sec.or.th/",
+  "title": "Block Response"
+ },
+ {
+  "id": "sec.or.th__home__mobile__t1",
+  "site": "sec.or.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.sec.or.th/",
+  "title": "Block Response"
+ },
+ {
+  "id": "set.or.th__account__desktop__t0",
+  "site": "set.or.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.set.or.th/th/about/main",
+  "title": "ภาพรวม ตลท. - ตลาดหลักทรัพย์แห่งประเทศไทย"
+ },
+ {
+  "id": "set.or.th__account__mobile__t0",
+  "site": "set.or.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.set.or.th/th/about/main",
+  "title": "ภาพรวม ตลท. - ตลาดหลักทรัพย์แห่งประเทศไทย"
+ },
+ {
+  "id": "set.or.th__account__mobile__t1",
+  "site": "set.or.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.set.or.th/th/about/main",
+  "title": "ภาพรวม ตลท. - ตลาดหลักทรัพย์แห่งประเทศไทย"
+ },
+ {
+  "id": "set.or.th__account__mobile__t2",
+  "site": "set.or.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.set.or.th/th/about/main",
+  "title": "ภาพรวม ตลท. - ตลาดหลักทรัพย์แห่งประเทศไทย"
+ },
+ {
+  "id": "set.or.th__account__mobile__t3",
+  "site": "set.or.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.set.or.th/th/about/main",
+  "title": "ภาพรวม ตลท. - ตลาดหลักทรัพย์แห่งประเทศไทย"
+ },
+ {
+  "id": "set.or.th__account__mobile__t4",
+  "site": "set.or.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.set.or.th/th/about/main",
+  "title": "ภาพรวม ตลท. - ตลาดหลักทรัพย์แห่งประเทศไทย"
+ },
+ {
+  "id": "set.or.th__fund__desktop__t0",
+  "site": "set.or.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.set.or.th/th/market/news-and-alert/newsdetails?id=107398701&symbol=HANA41P2702A",
+  "title": "หลักทรัพย์ที่เข้าข่ายมาตรการกำกับการซื้อขาย - ตลาดหลักทรัพย์แห่งประเทศไทย"
+ },
+ {
+  "id": "set.or.th__fund__mobile__t0",
+  "site": "set.or.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.set.or.th/th/market/news-and-alert/newsdetails?id=107398701&symbol=HANA41P2702A",
+  "title": "หลักทรัพย์ที่เข้าข่ายมาตรการกำกับการซื้อขาย - ตลาดหลักทรัพย์แห่งประเทศไทย"
+ },
+ {
+  "id": "set.or.th__fund__mobile__t1",
+  "site": "set.or.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.set.or.th/th/market/news-and-alert/newsdetails?id=107398701&symbol=HANA41P2702A",
+  "title": "หลักทรัพย์ที่เข้าข่ายมาตรการกำกับการซื้อขาย - ตลาดหลักทรัพย์แห่งประเทศไทย"
+ },
+ {
+  "id": "set.or.th__home__desktop__t0",
+  "site": "set.or.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.set.or.th/th/home",
+  "title": "หน้าหลัก - ตลาดหลักทรัพย์แห่งประเทศไทย"
+ },
+ {
+  "id": "set.or.th__home__desktop__t1",
+  "site": "set.or.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.set.or.th/th/home",
+  "title": "หน้าหลัก - ตลาดหลักทรัพย์แห่งประเทศไทย"
+ },
+ {
+  "id": "set.or.th__home__mobile__t0",
+  "site": "set.or.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.set.or.th/th/home",
+  "title": "หน้าหลัก - ตลาดหลักทรัพย์แห่งประเทศไทย"
+ },
+ {
+  "id": "set.or.th__home__mobile__t1",
+  "site": "set.or.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.set.or.th/th/home",
+  "title": "หน้าหลัก - ตลาดหลักทรัพย์แห่งประเทศไทย"
+ },
+ {
+  "id": "set.or.th__home__mobile__t2",
+  "site": "set.or.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.set.or.th/th/home",
+  "title": "หน้าหลัก - ตลาดหลักทรัพย์แห่งประเทศไทย"
+ },
+ {
+  "id": "set.or.th__home__mobile__t3",
+  "site": "set.or.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.set.or.th/th/home",
+  "title": "หน้าหลัก - ตลาดหลักทรัพย์แห่งประเทศไทย"
+ },
+ {
+  "id": "set.or.th__home__mobile__t4",
+  "site": "set.or.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.set.or.th/th/home",
+  "title": "หน้าหลัก - ตลาดหลักทรัพย์แห่งประเทศไทย"
+ },
+ {
+  "id": "set.or.th__home__mobile__t5",
+  "site": "set.or.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.set.or.th/th/home",
+  "title": "หน้าหลัก - ตลาดหลักทรัพย์แห่งประเทศไทย"
+ },
+ {
+  "id": "settrade.com__fund__desktop__t0",
+  "site": "settrade.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.settrade.com/th/equities/market-summary/overview",
+  "title": "สรุปภาวะตลาด - สรุปภาพรวมตลาด - SETTRADE.COM"
+ },
+ {
+  "id": "settrade.com__fund__mobile__t0",
+  "site": "settrade.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.settrade.com/th/equities/market-summary/overview",
+  "title": "สรุปภาวะตลาด - สรุปภาพรวมตลาด - SETTRADE.COM"
+ },
+ {
+  "id": "settrade.com__fund__mobile__t1",
+  "site": "settrade.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.settrade.com/th/equities/market-summary/overview",
+  "title": "สรุปภาวะตลาด - สรุปภาพรวมตลาด - SETTRADE.COM"
+ },
+ {
+  "id": "settrade.com__fund__mobile__t2",
+  "site": "settrade.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.settrade.com/th/equities/market-summary/overview",
+  "title": "สรุปภาวะตลาด - สรุปภาพรวมตลาด - SETTRADE.COM"
+ },
+ {
+  "id": "settrade.com__home__desktop__t0",
+  "site": "settrade.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.settrade.com/th/home",
+  "title": "หน้าหลัก - SETTRADE.COM"
+ },
+ {
+  "id": "settrade.com__home__desktop__t1",
+  "site": "settrade.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.settrade.com/th/home",
+  "title": "หน้าหลัก - SETTRADE.COM"
+ },
+ {
+  "id": "settrade.com__home__mobile__t0",
+  "site": "settrade.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.settrade.com/th/home",
+  "title": "หน้าหลัก - SETTRADE.COM"
+ },
+ {
+  "id": "settrade.com__home__mobile__t1",
+  "site": "settrade.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.settrade.com/th/home",
+  "title": "หน้าหลัก - SETTRADE.COM"
+ },
+ {
+  "id": "settrade.com__home__mobile__t2",
+  "site": "settrade.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.settrade.com/th/home",
+  "title": "หน้าหลัก - SETTRADE.COM"
+ },
+ {
+  "id": "settrade.com__home__mobile__t3",
+  "site": "settrade.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.settrade.com/th/home",
+  "title": "หน้าหลัก - SETTRADE.COM"
+ },
+ {
+  "id": "settrade.com__home__mobile__t4",
+  "site": "settrade.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.settrade.com/th/home",
+  "title": "หน้าหลัก - SETTRADE.COM"
+ },
+ {
+  "id": "settrade.com__home__mobile__t5",
+  "site": "settrade.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.settrade.com/th/home",
+  "title": "หน้าหลัก - SETTRADE.COM"
+ },
+ {
+  "id": "stockradars.co__account__desktop__t0",
+  "site": "stockradars.co",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://stockradars.co/globlex-open-account/?ref=stockradars",
+  "title": "StockRadars | investing made simple"
+ },
+ {
+  "id": "stockradars.co__account__mobile__t0",
+  "site": "stockradars.co",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://stockradars.co/globlex-open-account/?ref=stockradars",
+  "title": "StockRadars | investing made simple"
+ },
+ {
+  "id": "stockradars.co__home__desktop__t0",
+  "site": "stockradars.co",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://stockradars.co/",
+  "title": "StockRadars | investing made simple"
+ },
+ {
+  "id": "stockradars.co__home__desktop__t1",
+  "site": "stockradars.co",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://stockradars.co/",
+  "title": "StockRadars | investing made simple"
+ },
+ {
+  "id": "stockradars.co__home__desktop__t2",
+  "site": "stockradars.co",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://stockradars.co/",
+  "title": "StockRadars | investing made simple"
+ },
+ {
+  "id": "stockradars.co__home__desktop__t3",
+  "site": "stockradars.co",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 3,
+  "url": "https://stockradars.co/",
+  "title": "StockRadars | investing made simple"
+ },
+ {
+  "id": "stockradars.co__home__mobile__t0",
+  "site": "stockradars.co",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://stockradars.co/",
+  "title": "StockRadars | investing made simple"
+ },
+ {
+  "id": "stockradars.co__home__mobile__t1",
+  "site": "stockradars.co",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://stockradars.co/",
+  "title": "StockRadars | investing made simple"
+ },
+ {
+  "id": "stockradars.co__home__mobile__t2",
+  "site": "stockradars.co",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://stockradars.co/",
+  "title": "StockRadars | investing made simple"
+ },
+ {
+  "id": "stockradars.co__home__mobile__t3",
+  "site": "stockradars.co",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://stockradars.co/",
+  "title": "StockRadars | investing made simple"
+ },
+ {
+  "id": "stockradars.co__home__mobile__t4",
+  "site": "stockradars.co",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://stockradars.co/",
+  "title": "StockRadars | investing made simple"
+ },
+ {
+  "id": "stockradars.co__home__mobile__t5",
+  "site": "stockradars.co",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://stockradars.co/",
+  "title": "StockRadars | investing made simple"
+ },
+ {
+  "id": "wealthmagik.com__account__desktop__t0",
+  "site": "wealthmagik.com",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.wealthmagik.com/about-us",
+  "title": "WealthMagik"
+ },
+ {
+  "id": "wealthmagik.com__account__desktop__t1",
+  "site": "wealthmagik.com",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.wealthmagik.com/about-us",
+  "title": "WealthMagik"
+ },
+ {
+  "id": "wealthmagik.com__account__desktop__t2",
+  "site": "wealthmagik.com",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.wealthmagik.com/about-us",
+  "title": "WealthMagik"
+ },
+ {
+  "id": "wealthmagik.com__account__mobile__t0",
+  "site": "wealthmagik.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.wealthmagik.com/about-us",
+  "title": "WealthMagik"
+ },
+ {
+  "id": "wealthmagik.com__account__mobile__t1",
+  "site": "wealthmagik.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.wealthmagik.com/about-us",
+  "title": "WealthMagik"
+ },
+ {
+  "id": "wealthmagik.com__account__mobile__t2",
+  "site": "wealthmagik.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.wealthmagik.com/about-us",
+  "title": "WealthMagik"
+ },
+ {
+  "id": "wealthmagik.com__account__mobile__t3",
+  "site": "wealthmagik.com",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.wealthmagik.com/about-us",
+  "title": "WealthMagik"
+ },
+ {
+  "id": "wealthmagik.com__fund__desktop__t0",
+  "site": "wealthmagik.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.wealthmagik.com/funds",
+  "title": "Fund Info กองทุนรวม - WealthMagik"
+ },
+ {
+  "id": "wealthmagik.com__fund__desktop__t1",
+  "site": "wealthmagik.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.wealthmagik.com/funds",
+  "title": "Fund Info กองทุนรวม - WealthMagik"
+ },
+ {
+  "id": "wealthmagik.com__fund__desktop__t2",
+  "site": "wealthmagik.com",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 2,
+  "url": "https://www.wealthmagik.com/funds",
+  "title": "Fund Info กองทุนรวม - WealthMagik"
+ },
+ {
+  "id": "wealthmagik.com__fund__mobile__t0",
+  "site": "wealthmagik.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.wealthmagik.com/funds",
+  "title": "Fund Info กองทุนรวม - WealthMagik"
+ },
+ {
+  "id": "wealthmagik.com__fund__mobile__t1",
+  "site": "wealthmagik.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.wealthmagik.com/funds",
+  "title": "Fund Info กองทุนรวม - WealthMagik"
+ },
+ {
+  "id": "wealthmagik.com__fund__mobile__t2",
+  "site": "wealthmagik.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.wealthmagik.com/funds",
+  "title": "Fund Info กองทุนรวม - WealthMagik"
+ },
+ {
+  "id": "wealthmagik.com__fund__mobile__t3",
+  "site": "wealthmagik.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.wealthmagik.com/funds",
+  "title": "Fund Info กองทุนรวม - WealthMagik"
+ },
+ {
+  "id": "wealthmagik.com__fund__mobile__t4",
+  "site": "wealthmagik.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.wealthmagik.com/funds",
+  "title": "Fund Info กองทุนรวม - WealthMagik"
+ },
+ {
+  "id": "wealthmagik.com__fund__mobile__t5",
+  "site": "wealthmagik.com",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.wealthmagik.com/funds",
+  "title": "Fund Info กองทุนรวม - WealthMagik"
+ },
+ {
+  "id": "wealthmagik.com__home__desktop__t0",
+  "site": "wealthmagik.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.wealthmagik.com/",
+  "title": "ลงทุนกับ WealthMagik - ซื้อขายกองทุนรวม หุ้นกู้และพันธบัตร"
+ },
+ {
+  "id": "wealthmagik.com__home__desktop__t1",
+  "site": "wealthmagik.com",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.wealthmagik.com/",
+  "title": "ลงทุนกับ WealthMagik - ซื้อขายกองทุนรวม หุ้นกู้และพันธบัตร"
+ },
+ {
+  "id": "wealthmagik.com__home__mobile__t0",
+  "site": "wealthmagik.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.wealthmagik.com/",
+  "title": "ลงทุนกับ WealthMagik - ซื้อขายกองทุนรวม หุ้นกู้และพันธบัตร"
+ },
+ {
+  "id": "wealthmagik.com__home__mobile__t1",
+  "site": "wealthmagik.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.wealthmagik.com/",
+  "title": "ลงทุนกับ WealthMagik - ซื้อขายกองทุนรวม หุ้นกู้และพันธบัตร"
+ },
+ {
+  "id": "wealthmagik.com__home__mobile__t2",
+  "site": "wealthmagik.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.wealthmagik.com/",
+  "title": "ลงทุนกับ WealthMagik - ซื้อขายกองทุนรวม หุ้นกู้และพันธบัตร"
+ },
+ {
+  "id": "wealthmagik.com__home__mobile__t3",
+  "site": "wealthmagik.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 3,
+  "url": "https://www.wealthmagik.com/",
+  "title": "ลงทุนกับ WealthMagik - ซื้อขายกองทุนรวม หุ้นกู้และพันธบัตร"
+ },
+ {
+  "id": "wealthmagik.com__home__mobile__t4",
+  "site": "wealthmagik.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 4,
+  "url": "https://www.wealthmagik.com/",
+  "title": "ลงทุนกับ WealthMagik - ซื้อขายกองทุนรวม หุ้นกู้และพันธบัตร"
+ },
+ {
+  "id": "wealthmagik.com__home__mobile__t5",
+  "site": "wealthmagik.com",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 5,
+  "url": "https://www.wealthmagik.com/",
+  "title": "ลงทุนกับ WealthMagik - ซื้อขายกองทุนรวม หุ้นกู้และพันธบัตร"
+ },
+ {
+  "id": "yuanta.co.th__account__desktop__t0",
+  "site": "yuanta.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.yuanta.co.th/about/yuanta-securities/",
+  "title": "Yuanta Securities - บริการหลักทรัพย์และการลงทุนที่เชื่อถือได้"
+ },
+ {
+  "id": "yuanta.co.th__account__desktop__t1",
+  "site": "yuanta.co.th",
+  "pageKind": "account",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.yuanta.co.th/about/yuanta-securities/",
+  "title": "Yuanta Securities - บริการหลักทรัพย์และการลงทุนที่เชื่อถือได้"
+ },
+ {
+  "id": "yuanta.co.th__account__mobile__t0",
+  "site": "yuanta.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.yuanta.co.th/about/yuanta-securities/",
+  "title": "Yuanta Securities - บริการหลักทรัพย์และการลงทุนที่เชื่อถือได้"
+ },
+ {
+  "id": "yuanta.co.th__account__mobile__t1",
+  "site": "yuanta.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.yuanta.co.th/about/yuanta-securities/",
+  "title": "Yuanta Securities - บริการหลักทรัพย์และการลงทุนที่เชื่อถือได้"
+ },
+ {
+  "id": "yuanta.co.th__account__mobile__t2",
+  "site": "yuanta.co.th",
+  "pageKind": "account",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.yuanta.co.th/about/yuanta-securities/",
+  "title": "Yuanta Securities - บริการหลักทรัพย์และการลงทุนที่เชื่อถือได้"
+ },
+ {
+  "id": "yuanta.co.th__fund__desktop__t0",
+  "site": "yuanta.co.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.yuanta.co.th/blog/stock/YSinvestWallet/",
+  "title": "YSinvest Wallet ใหม่ จัดการเงินลงทุนง่ายขึ้น ในที่เดียว"
+ },
+ {
+  "id": "yuanta.co.th__fund__desktop__t1",
+  "site": "yuanta.co.th",
+  "pageKind": "fund",
+  "width": "desktop",
+  "tile": 1,
+  "url": "https://www.yuanta.co.th/blog/stock/YSinvestWallet/",
+  "title": "YSinvest Wallet ใหม่ จัดการเงินลงทุนง่ายขึ้น ในที่เดียว"
+ },
+ {
+  "id": "yuanta.co.th__fund__mobile__t0",
+  "site": "yuanta.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.yuanta.co.th/blog/stock/YSinvestWallet/",
+  "title": "YSinvest Wallet ใหม่ จัดการเงินลงทุนง่ายขึ้น ในที่เดียว"
+ },
+ {
+  "id": "yuanta.co.th__fund__mobile__t1",
+  "site": "yuanta.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 1,
+  "url": "https://www.yuanta.co.th/blog/stock/YSinvestWallet/",
+  "title": "YSinvest Wallet ใหม่ จัดการเงินลงทุนง่ายขึ้น ในที่เดียว"
+ },
+ {
+  "id": "yuanta.co.th__fund__mobile__t2",
+  "site": "yuanta.co.th",
+  "pageKind": "fund",
+  "width": "mobile",
+  "tile": 2,
+  "url": "https://www.yuanta.co.th/blog/stock/YSinvestWallet/",
+  "title": "YSinvest Wallet ใหม่ จัดการเงินลงทุนง่ายขึ้น ในที่เดียว"
+ },
+ {
+  "id": "yuanta.co.th__home__desktop__t0",
+  "site": "yuanta.co.th",
+  "pageKind": "home",
+  "width": "desktop",
+  "tile": 0,
+  "url": "https://www.yuanta.co.th/",
+  "title": "Yuanta บริษัทหลักทรัพย์ชั้นนำ เข้าใจผู้ลงทุน ให้บริการอย่างมืออาชีพ"
+ },
+ {
+  "id": "yuanta.co.th__home__mobile__t0",
+  "site": "yuanta.co.th",
+  "pageKind": "home",
+  "width": "mobile",
+  "tile": 0,
+  "url": "https://www.yuanta.co.th/",
+  "title": "Yuanta บริษัทหลักทรัพย์ชั้นนำ เข้าใจผู้ลงทุน ให้บริการอย่างมืออาชีพ"
+ }
+]

@@ -1,0 +1,23 @@
+{
+  "site footer": ["site footer", "footer", "app download footer", "contact footer", "footer link sitemap", "accordion menu"],
+  "about page": ["about page", "about company page", "about us hero", "corporate about page", "company profile page", "corporate info page", "corporate landing page", "business description", "company stats card", "mission and values"],
+  "news list": ["news list", "news card list", "latest articles list", "article list", "news card grid", "news home grid", "news and announcement list", "news section list", "market news feed", "news and insight cards", "announcement list"],
+  "article page": ["article post", "news article", "news article body", "announcement article", "market update article", "fund article body", "fund promo article", "fund allocation diagram", "fund explainer article", "investing explainer article", "product article"],
+  "home page": ["home landing page", "portal home", "home content feed", "fund home hero", "home hero and fund search", "product landing page", "home promo and IPO cards", "home promo and content cards", "home dashboard", "market dashboard home"],
+  "product marketing page": ["us stock landing page", "brokerage landing hero", "brokerage feature sections", "content feature sections", "product landing hero", "tax fund campaign landing"],
+  "fee schedule": ["fee pricing article", "fee schedule table", "fee rate tiles", "fee benefit cards", "app download banner"],
+  "fund list": ["fund list", "fund list cards", "fund list table", "fund search screener", "fund product carousel", "fund ranking table"],
+  "fund NAV prices": ["fund NAV table", "fund nav price table", "fund price tile grid", "market price card"],
+  "fund category grid": ["fund category grid", "fund category index", "fund category landing"],
+  "app promo hero": ["app promo hero", "marketing hero"],
+  "app feature showcase": ["app feature showcase", "feature showcase", "app download block"],
+  "how-to steps": ["how-to steps", "how-to step guide", "app walkthrough"],
+  "promo banner": ["promo banner", "promo banner stack", "promo card carousel", "promo carousel", "campaign hero banner", "promo tiles"],
+  "feature icon list": ["feature icon list", "feature icon grid", "why choose us features"],
+  "site navigation menu": ["site navigation menu", "site menu drawer"],
+  "signup form": ["signup form", "account opening form"],
+  "document download list": ["document download list", "financial report list"],
+  "product cards": ["product card carousel", "product list cards"],
+  "event list": ["event listing", "calendar list"],
+  "video list": ["video channel list", "video strip and infographics"]
+}

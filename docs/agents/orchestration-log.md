@@ -1,0 +1,29 @@
+# Orchestration log
+
+## 2026-11-06 21:28 +07 — Orca Bro
+- Research tickets 2/6/tagging all closed (Similarweb→CrUX; legality grey+takedown; tagging ~$0.00044/Screen Haiku batch).
+- Context 165k/82% dump zone → sent `/compact` then will `/wayfinder 1` (Capture 20 AFK).
+- Standing: Orca Bro owns session; no Parin pings; grilling answered with defaults later; local commits OK; no force-push/publish.
+
+## 2026-11-06 21:32 +07 — Orca Bro
+- `/compact` completed after research triad.
+- Sent `/wayfinder 1` to start Capture 20 Finnomena-like sites (AFK).
+- 2026-11-06 22:17 Bangkok: Capture 20 still running (bg: Inspecting DOM of 3 failed sites, ~46m, ↓132k); results.csv/json fresh ~1m; main waiting; context 102k/51% (<200k); term_8e0aba64; no action.
+- 2026-11-06 22:25 +07: Capture 20 still running (bg Reviewing rerun capture metrics ~52m, ↓151k); results.csv/json fresh <1m (kasikornasset rows); main waiting; context 102k/51% (<200k); term_8e0aba64; no action.
+
+## 2026-11-06 22:30 +07 — Orca Bro
+- Capture 20 (#4) finished (~52m bg); ticket closed; map Decisions updated by agent.
+- Main idle at prompt; context 109k/54% (<200k) → skip `/compact`; use `/clear` + handoff then `/wayfinder` for **#5 Flavor merge/split rules** (AFK).
+- Handoff: `/tmp/thai-ui-library-handoff.md`. Draft leftover in composer discarded.
+- term_8e0aba64; no Parin ping.
+- Confirmed agent working on #5 (title: GitHub issue #5 auto merge and split Flavors); tiling/embedding SigLIP2 + dual tagging passes; context 86k/43%; still running — next watches stay quiet unless idle/stuck/>200k.
+
+## 2026-11-06 — #5 Flavor merge/split rules (AFK)
+- Closed #5. Merge = Haiku review with 2 example Screens per name (no cosine threshold works; AUC 0.59). Split gate ≥ 40 Screens / ≥ 5 Products; sub-Flavor ≥ 10 Screens / ≥ 3 Products.
+- Prototype + data: `prototypes/flavor-rules/`. Map Decisions + Fog (tile Flavors vs "No Sections") updated. Nothing committed.
+
+## 2026-11-06 22:45 +07 — Orca Bro
+- #5 done (agent idle). Draft "commit งาน flavor-rules ได้เลย" discarded; Orca Bro authorizes local commit (no push).
+- Fog default: tag all tiles; forbid section-chrome Flavors via merge aliases.
+- Next: `/clear` + handoff → grilling #7–#11 with standing defaults (stack/MCP/gallery/500/pages). No Parin ping.
+- term_8e0aba64.

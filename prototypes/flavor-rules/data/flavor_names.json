@@ -1,0 +1,1752 @@
+[
+{
+"name": "about company page",
+"screens": 6,
+"products": 2,
+"example_screens": [
+20,
+22,
+23,
+37
+],
+"subs": [
+"hero and category tiles",
+"hero and values cards",
+"mobile hero and tiles",
+"mobile hero and values",
+"services and strategy"
+]
+},
+{
+"name": "about page",
+"screens": 4,
+"products": 2,
+"example_screens": [
+229,
+230,
+243,
+244
+],
+"subs": [
+"about hero and text",
+"about text with menu",
+"about us text",
+"contact links"
+]
+},
+{
+"name": "about us hero",
+"screens": 2,
+"products": 1,
+"example_screens": [
+91,
+94
+],
+"subs": [
+"company stats card",
+"mobile"
+]
+},
+{
+"name": "accordion menu",
+"screens": 1,
+"products": 1,
+"example_screens": [
+165
+],
+"subs": [
+"how-to guide list"
+]
+},
+{
+"name": "account opening form",
+"screens": 1,
+"products": 1,
+"example_screens": [
+34
+],
+"subs": [
+"email consent"
+]
+},
+{
+"name": "announcement article",
+"screens": 2,
+"products": 1,
+"example_screens": [
+280,
+281
+],
+"subs": [
+"regulatory notice"
+]
+},
+{
+"name": "announcement list",
+"screens": 1,
+"products": 1,
+"example_screens": [
+171
+],
+"subs": [
+"with menu accordion"
+]
+},
+{
+"name": "app download banner",
+"screens": 1,
+"products": 1,
+"example_screens": [
+205
+],
+"subs": [
+"app install banner"
+]
+},
+{
+"name": "app download block",
+"screens": 1,
+"products": 1,
+"example_screens": [
+116
+],
+"subs": [
+"phone mockup with features"
+]
+},
+{
+"name": "app download footer",
+"screens": 1,
+"products": 1,
+"example_screens": [
+45
+],
+"subs": [
+"store buttons"
+]
+},
+{
+"name": "app feature showcase",
+"screens": 15,
+"products": 4,
+"example_screens": [
+53,
+59,
+62,
+123
+],
+"subs": [
+"alert settings screen",
+"card and guru ports",
+"device mockups with table",
+"feature list and store buttons",
+"news feed screen"
+]
+},
+{
+"name": "app promo hero",
+"screens": 3,
+"products": 2,
+"example_screens": [
+0,
+3,
+161
+],
+"subs": [
+"hero",
+"mobile phone previews"
+]
+},
+{
+"name": "app walkthrough",
+"screens": 3,
+"products": 1,
+"example_screens": [
+159,
+163,
+164
+],
+"subs": [
+"numbered phone steps",
+"numbered phone steps with video"
+]
+},
+{
+"name": "article list",
+"screens": 3,
+"products": 1,
+"example_screens": [
+332,
+336,
+337
+],
+"subs": [
+"article and news cards",
+"article cards",
+"news cards"
+]
+},
+{
+"name": "article post",
+"screens": 9,
+"products": 1,
+"example_screens": [
+73,
+74,
+75,
+76
+],
+"subs": [
+"disclosure text",
+"footer links",
+"fund call article",
+"fund list text",
+"mobile header"
+]
+},
+{
+"name": "awards and news cards",
+"screens": 1,
+"products": 1,
+"example_screens": [
+112
+],
+"subs": [
+"with cta"
+]
+},
+{
+"name": "blank page",
+"screens": 1,
+"products": 1,
+"example_screens": [
+273
+],
+"subs": []
+},
+{
+"name": "bond price table",
+"screens": 1,
+"products": 1,
+"example_screens": [
+335
+],
+"subs": []
+},
+{
+"name": "brokerage feature sections",
+"screens": 2,
+"products": 1,
+"example_screens": [
+212,
+217
+],
+"subs": [
+"tradingview partner feature"
+]
+},
+{
+"name": "brokerage landing hero",
+"screens": 2,
+"products": 1,
+"example_screens": [
+211,
+214
+],
+"subs": [
+"hero with cta",
+"mobile hero"
+]
+},
+{
+"name": "business description",
+"screens": 1,
+"products": 1,
+"example_screens": [
+96
+],
+"subs": [
+"license service list"
+]
+},
+{
+"name": "calendar list",
+"screens": 1,
+"products": 1,
+"example_screens": [
+288
+],
+"subs": [
+"event dates"
+]
+},
+{
+"name": "campaign hero banner",
+"screens": 2,
+"products": 1,
+"example_screens": [
+182,
+183
+],
+"subs": [
+"campaign poster"
+]
+},
+{
+"name": "company history timeline",
+"screens": 3,
+"products": 1,
+"example_screens": [
+184,
+185,
+186
+],
+"subs": [
+"page hero",
+"page hero and timeline",
+"timeline entries"
+]
+},
+{
+"name": "company profile page",
+"screens": 2,
+"products": 1,
+"example_screens": [
+340,
+343
+],
+"subs": [
+"vision and map",
+"vision list"
+]
+},
+{
+"name": "company stats card",
+"screens": 1,
+"products": 1,
+"example_screens": [
+95
+],
+"subs": [
+"mobile"
+]
+},
+{
+"name": "contact footer",
+"screens": 1,
+"products": 1,
+"example_screens": [
+157
+],
+"subs": [
+"phone and social links"
+]
+},
+{
+"name": "content cards carousel",
+"screens": 1,
+"products": 1,
+"example_screens": [
+290
+],
+"subs": [
+"investor cards"
+]
+},
+{
+"name": "content feature sections",
+"screens": 2,
+"products": 1,
+"example_screens": [
+215,
+216
+],
+"subs": [
+"academy and community cards",
+"research feature"
+]
+},
+{
+"name": "corporate about page",
+"screens": 5,
+"products": 1,
+"example_screens": [
+315,
+316,
+318,
+319
+],
+"subs": [
+"company list",
+"hero section",
+"hero who we are",
+"partner company grid"
+]
+},
+{
+"name": "corporate info page",
+"screens": 5,
+"products": 1,
+"example_screens": [
+274,
+275,
+276,
+277
+],
+"subs": [
+"business overview",
+"business segment cards",
+"capital market development"
+]
+},
+{
+"name": "corporate landing page",
+"screens": 3,
+"products": 1,
+"example_screens": [
+339,
+341,
+342
+],
+"subs": [
+"brand hero"
+]
+},
+{
+"name": "document download list",
+"screens": 3,
+"products": 1,
+"example_screens": [
+257,
+258,
+259
+],
+"subs": [
+"mobile pdf cards",
+"pdf cards with footer",
+"pdf download cards"
+]
+},
+{
+"name": "error page",
+"screens": 2,
+"products": 1,
+"example_screens": [
+271,
+272
+],
+"subs": [
+"blocked access"
+]
+},
+{
+"name": "event listing",
+"screens": 1,
+"products": 1,
+"example_screens": [
+86
+],
+"subs": [
+"seminar cards"
+]
+},
+{
+"name": "faq accordion",
+"screens": 2,
+"products": 2,
+"example_screens": [
+29,
+213
+],
+"subs": [
+"faq with open account cta",
+"related article cards"
+]
+},
+{
+"name": "feature icon grid",
+"screens": 1,
+"products": 1,
+"example_screens": [
+162
+],
+"subs": [
+"k-my funds benefits"
+]
+},
+{
+"name": "feature icon list",
+"screens": 2,
+"products": 2,
+"example_screens": [
+68,
+105
+],
+"subs": [
+"investing benefits",
+"why trade with us"
+]
+},
+{
+"name": "feature showcase",
+"screens": 3,
+"products": 1,
+"example_screens": [
+129,
+130,
+131
+],
+"subs": [
+"budget text panel",
+"gradient text panel"
+]
+},
+{
+"name": "feature tile carousel",
+"screens": 1,
+"products": 1,
+"example_screens": [
+30
+],
+"subs": [
+"online account tiles"
+]
+},
+{
+"name": "fee benefit cards",
+"screens": 1,
+"products": 1,
+"example_screens": [
+219
+],
+"subs": [
+"set trading fee cards"
+]
+},
+{
+"name": "fee pricing article",
+"screens": 9,
+"products": 1,
+"example_screens": [
+201,
+202,
+203,
+204
+],
+"subs": [
+"cost comparison text",
+"explainer hero",
+"fee rate tables",
+"futures fee tables",
+"gold online fee example"
+]
+},
+{
+"name": "fee rate tiles",
+"screens": 1,
+"products": 1,
+"example_screens": [
+218
+],
+"subs": [
+"commission rate tiers"
+]
+},
+{
+"name": "fee schedule table",
+"screens": 3,
+"products": 1,
+"example_screens": [
+47,
+51,
+52
+],
+"subs": [
+"us stock fees"
+]
+},
+{
+"name": "financial report list",
+"screens": 2,
+"products": 1,
+"example_screens": [
+93,
+99
+],
+"subs": [
+"pdf downloads mobile",
+"pdf downloads with footer"
+]
+},
+{
+"name": "footer",
+"screens": 5,
+"products": 3,
+"example_screens": [
+113,
+136,
+143,
+160
+],
+"subs": [
+"app badges and links",
+"contact and accordion menu",
+"link menus and contact",
+"social and live video grid",
+"tags and copyright"
+]
+},
+{
+"name": "footer link sitemap",
+"screens": 1,
+"products": 1,
+"example_screens": [
+90
+],
+"subs": [
+"port promo above footer"
+]
+},
+{
+"name": "fund NAV table",
+"screens": 1,
+"products": 1,
+"example_screens": [
+255
+],
+"subs": [
+"nav table and announcements"
+]
+},
+{
+"name": "fund allocation diagram",
+"screens": 2,
+"products": 1,
+"example_screens": [
+174,
+175
+],
+"subs": [
+"bar chart and table",
+"pie chart and asset blocks"
+]
+},
+{
+"name": "fund article body",
+"screens": 5,
+"products": 1,
+"example_screens": [
+177,
+178,
+179,
+180
+],
+"subs": [
+"allianz fund details",
+"allocation pie chart",
+"fund link buttons",
+"numbered criteria list",
+"summary and disclaimer"
+]
+},
+{
+"name": "fund category grid",
+"screens": 2,
+"products": 1,
+"example_screens": [
+250,
+251
+],
+"subs": [
+"fund offering tiles",
+"fund tiles"
+]
+},
+{
+"name": "fund category index",
+"screens": 2,
+"products": 1,
+"example_screens": [
+189,
+190
+],
+"subs": [
+"category grid",
+"page hero"
+]
+},
+{
+"name": "fund category landing",
+"screens": 1,
+"products": 1,
+"example_screens": [
+246
+],
+"subs": [
+"fund offerings grid"
+]
+},
+{
+"name": "fund explainer article",
+"screens": 2,
+"products": 1,
+"example_screens": [
+248,
+249
+],
+"subs": [
+"fund types and nav list",
+"hero and mutual fund intro"
+]
+},
+{
+"name": "fund home hero",
+"screens": 2,
+"products": 1,
+"example_screens": [
+166,
+168
+],
+"subs": [
+"market spotlight and fund tiles",
+"mobile spotlight tabs"
+]
+},
+{
+"name": "fund lineup grid",
+"screens": 5,
+"products": 1,
+"example_screens": [
+65,
+69,
+70,
+71
+],
+"subs": [
+"balancer and defender tiers",
+"comparison table",
+"explorer tier list",
+"rmf and esg picks",
+"rmf series pies"
+]
+},
+{
+"name": "fund list",
+"screens": 4,
+"products": 1,
+"example_screens": [
+264,
+265,
+266,
+267
+],
+"subs": [
+"fund cards"
+]
+},
+{
+"name": "fund list cards",
+"screens": 6,
+"products": 1,
+"example_screens": [
+325,
+326,
+327,
+328
+],
+"subs": [
+"buy button cards",
+"fund info search"
+]
+},
+{
+"name": "fund list table",
+"screens": 3,
+"products": 1,
+"example_screens": [
+322,
+323,
+324
+],
+"subs": [
+"fund info top table",
+"fund rows"
+]
+},
+{
+"name": "fund nav price table",
+"screens": 1,
+"products": 1,
+"example_screens": [
+15
+],
+"subs": [
+"mobile home section"
+]
+},
+{
+"name": "fund price tile grid",
+"screens": 1,
+"products": 1,
+"example_screens": [
+195
+],
+"subs": [
+"fund NAV cards"
+]
+},
+{
+"name": "fund product carousel",
+"screens": 1,
+"products": 1,
+"example_screens": [
+169
+],
+"subs": [
+"recommended and new funds"
+]
+},
+{
+"name": "fund promo article",
+"screens": 2,
+"products": 1,
+"example_screens": [
+173,
+176
+],
+"subs": [
+"article header",
+"fund details with charts"
+]
+},
+{
+"name": "fund promo banner",
+"screens": 1,
+"products": 1,
+"example_screens": [
+167
+],
+"subs": [
+"fund cards above footer"
+]
+},
+{
+"name": "fund ranking table",
+"screens": 1,
+"products": 1,
+"example_screens": [
+87
+],
+"subs": [
+"popular funds and articles"
+]
+},
+{
+"name": "fund search screener",
+"screens": 4,
+"products": 1,
+"example_screens": [
+260,
+261,
+262,
+263
+],
+"subs": [
+"filter panel and fund list",
+"fund result cards",
+"mobile search hero"
+]
+},
+{
+"name": "fund talk list",
+"screens": 1,
+"products": 1,
+"example_screens": [
+85
+],
+"subs": [
+"charlie ai chat bar"
+]
+},
+{
+"name": "home content feed",
+"screens": 8,
+"products": 1,
+"example_screens": [
+220,
+221,
+223,
+224
+],
+"subs": [
+"announcement list",
+"article list",
+"mobile hero",
+"tfex libfam article",
+"thai stock info cards"
+]
+},
+{
+"name": "home dashboard",
+"screens": 2,
+"products": 1,
+"example_screens": [
+295,
+297
+],
+"subs": [
+"desktop market board",
+"mobile index chart"
+]
+},
+{
+"name": "home hero and fund search",
+"screens": 2,
+"products": 1,
+"example_screens": [
+268,
+269
+],
+"subs": [
+"desktop",
+"mobile"
+]
+},
+{
+"name": "home landing page",
+"screens": 12,
+"products": 4,
+"example_screens": [
+10,
+11,
+12,
+13
+],
+"subs": [
+"app promo and awards",
+"fan and club cards",
+"hero and account form",
+"hero and feature grid",
+"hero and insights grid"
+]
+},
+{
+"name": "home promo and IPO cards",
+"screens": 1,
+"products": 1,
+"example_screens": [
+296
+],
+"subs": []
+},
+{
+"name": "home promo and content cards",
+"screens": 1,
+"products": 1,
+"example_screens": [
+284
+],
+"subs": []
+},
+{
+"name": "how-to step guide",
+"screens": 4,
+"products": 1,
+"example_screens": [
+1,
+2,
+4,
+5
+],
+"subs": [
+"data change steps",
+"ndid bank list"
+]
+},
+{
+"name": "how-to steps",
+"screens": 5,
+"products": 1,
+"example_screens": [
+101,
+102,
+106,
+107
+],
+"subs": [
+"phone screenshot steps",
+"qr and account cards",
+"qr and deposit steps",
+"tradingview setup with announcements"
+]
+},
+{
+"name": "investing explainer article",
+"screens": 4,
+"products": 1,
+"example_screens": [
+25,
+26,
+27,
+28
+],
+"subs": [
+"faq and services list",
+"start investing steps",
+"stock basics"
+]
+},
+{
+"name": "latest articles list",
+"screens": 1,
+"products": 1,
+"example_screens": [
+88
+],
+"subs": [
+"fund article cards"
+]
+},
+{
+"name": "legal disclosure text",
+"screens": 3,
+"products": 1,
+"example_screens": [
+6,
+7,
+8
+],
+"subs": [
+"terms consent page"
+]
+},
+{
+"name": "market close data table",
+"screens": 2,
+"products": 1,
+"example_screens": [
+132,
+133
+],
+"subs": [
+"mobile",
+"stock index with ad"
+]
+},
+{
+"name": "market dashboard home",
+"screens": 3,
+"products": 1,
+"example_screens": [
+283,
+285,
+286
+],
+"subs": [
+"desktop index table",
+"index table and promo",
+"mobile hero and ticker"
+]
+},
+{
+"name": "market news feed",
+"screens": 1,
+"products": 1,
+"example_screens": [
+83
+],
+"subs": [
+"ticker and news list"
+]
+},
+{
+"name": "market price card",
+"screens": 1,
+"products": 1,
+"example_screens": [
+170
+],
+"subs": [
+"fund unit value cards"
+]
+},
+{
+"name": "market stats and partner links",
+"screens": 1,
+"products": 1,
+"example_screens": [
+289
+],
+"subs": []
+},
+{
+"name": "market summary dashboard",
+"screens": 3,
+"products": 1,
+"example_screens": [
+291,
+292,
+293
+],
+"subs": [
+"desktop index table and chart",
+"genai summary and chart",
+"mobile index table"
+]
+},
+{
+"name": "market update article",
+"screens": 3,
+"products": 1,
+"example_screens": [
+154,
+155,
+156
+],
+"subs": [
+"body text with fund card",
+"desktop with footer",
+"mobile header"
+]
+},
+{
+"name": "marketing hero",
+"screens": 4,
+"products": 2,
+"example_screens": [
+122,
+126,
+305,
+309
+],
+"subs": [
+"app store download",
+"laptop mockup with stock chart",
+"mobile with laptop mockup"
+]
+},
+{
+"name": "membership card promo",
+"screens": 1,
+"products": 1,
+"example_screens": [
+63
+],
+"subs": [
+"club and trust section"
+]
+},
+{
+"name": "mission and values",
+"screens": 3,
+"products": 1,
+"example_screens": [
+92,
+97,
+98
+],
+"subs": [
+"core values text",
+"mobile with phone"
+]
+},
+{
+"name": "news and announcement list",
+"screens": 2,
+"products": 1,
+"example_screens": [
+198,
+199
+],
+"subs": [
+"ipo and announcement list",
+"news list with promo"
+]
+},
+{
+"name": "news and insight cards",
+"screens": 2,
+"products": 1,
+"example_screens": [
+16,
+17
+],
+"subs": [
+"investment insight videos"
+]
+},
+{
+"name": "news article",
+"screens": 2,
+"products": 1,
+"example_screens": [
+137,
+139
+],
+"subs": [
+"headline with sidebar ads",
+"mobile headline"
+]
+},
+{
+"name": "news article body",
+"screens": 5,
+"products": 1,
+"example_screens": [
+134,
+138,
+140,
+141
+],
+"subs": [
+"embedded registration image",
+"mobile with video ad",
+"photo strip and text",
+"registration text and tags"
+]
+},
+{
+"name": "news card grid",
+"screens": 3,
+"products": 1,
+"example_screens": [
+234,
+235,
+236
+],
+"subs": [
+"hero with ticker",
+"masonry card grid",
+"masonry card grid with load more"
+]
+},
+{
+"name": "news card list",
+"screens": 5,
+"products": 1,
+"example_screens": [
+238,
+239,
+240,
+241
+],
+"subs": [
+"fashion and summary cards",
+"sponsored ad cards",
+"sponsored and news cards",
+"video news cards"
+]
+},
+{
+"name": "news home grid",
+"screens": 4,
+"products": 1,
+"example_screens": [
+144,
+145,
+148,
+149
+],
+"subs": [
+"breaking news lead",
+"daily roundup and sponsors",
+"hero news tiles",
+"mobile hero and tiles"
+]
+},
+{
+"name": "news list",
+"screens": 7,
+"products": 5,
+"example_screens": [
+35,
+89,
+150,
+151
+],
+"subs": [
+"analyst recommendations",
+"dated text list",
+"economic data table",
+"market alert list",
+"news tabs"
+]
+},
+{
+"name": "news section list",
+"screens": 1,
+"products": 1,
+"example_screens": [
+147
+],
+"subs": [
+"sponsored and category lists"
+]
+},
+{
+"name": "online services menu",
+"screens": 1,
+"products": 1,
+"example_screens": [
+270
+],
+"subs": []
+},
+{
+"name": "performance returns table",
+"screens": 1,
+"products": 1,
+"example_screens": [
+294
+],
+"subs": [
+"period returns"
+]
+},
+{
+"name": "portal home",
+"screens": 3,
+"products": 2,
+"example_screens": [
+193,
+253,
+254
+],
+"subs": [
+"hero and fund tiles",
+"hero carousel",
+"hero carousel and nav table"
+]
+},
+{
+"name": "product article",
+"screens": 5,
+"products": 1,
+"example_screens": [
+344,
+345,
+346,
+347
+],
+"subs": [
+"contact and related articles",
+"how-to steps",
+"wallet launch article"
+]
+},
+{
+"name": "product card carousel",
+"screens": 1,
+"products": 1,
+"example_screens": [
+61
+],
+"subs": [
+"investment and travel insurance"
+]
+},
+{
+"name": "product category tiles",
+"screens": 2,
+"products": 1,
+"example_screens": [
+111,
+118
+],
+"subs": [
+"cafeinvest and app qr",
+"cafeinvest mobile"
+]
+},
+{
+"name": "product landing hero",
+"screens": 2,
+"products": 1,
+"example_screens": [
+100,
+104
+],
+"subs": [
+"thai stock trading",
+"thai stock trading mobile"
+]
+},
+{
+"name": "product landing page",
+"screens": 3,
+"products": 1,
+"example_screens": [
+331,
+333,
+334
+],
+"subs": [
+"portfolio service hero",
+"rankings table"
+]
+},
+{
+"name": "product list cards",
+"screens": 1,
+"products": 1,
+"example_screens": [
+115
+],
+"subs": [
+"asset class list"
+]
+},
+{
+"name": "promo banner",
+"screens": 2,
+"products": 1,
+"example_screens": [
+349,
+350
+],
+"subs": [
+"fullscreen promo carousel",
+"trade promo hero"
+]
+},
+{
+"name": "promo banner stack",
+"screens": 2,
+"products": 1,
+"example_screens": [
+197,
+200
+],
+"subs": [
+"campaign banners",
+"edutainment and quick access"
+]
+},
+{
+"name": "promo card carousel",
+"screens": 1,
+"products": 1,
+"example_screens": [
+194
+],
+"subs": [
+"home promo banners"
+]
+},
+{
+"name": "promo carousel",
+"screens": 2,
+"products": 1,
+"example_screens": [
+103,
+109
+],
+"subs": [
+"with faq and footer",
+"with faq mobile"
+]
+},
+{
+"name": "promo tiles",
+"screens": 2,
+"products": 1,
+"example_screens": [
+18,
+19
+],
+"subs": [
+"shorts and toolkit banner",
+"youtube and academy"
+]
+},
+{
+"name": "quick menu icon grid",
+"screens": 1,
+"products": 1,
+"example_screens": [
+196
+],
+"subs": [
+"home shortcut menu"
+]
+},
+{
+"name": "ranking results",
+"screens": 2,
+"products": 1,
+"example_screens": [
+127,
+128
+],
+"subs": [
+"jitta score and ranking table",
+"performance table and app promo"
+]
+},
+{
+"name": "royal memorial banner",
+"screens": 2,
+"products": 1,
+"example_screens": [
+110,
+114
+],
+"subs": [
+"mobile with asset class tiles",
+"with asset class tiles"
+]
+},
+{
+"name": "savings product list",
+"screens": 1,
+"products": 1,
+"example_screens": [
+60
+],
+"subs": [
+"save and fcd cards"
+]
+},
+{
+"name": "service promo cards",
+"screens": 2,
+"products": 1,
+"example_screens": [
+321,
+338
+],
+"subs": [
+"securities and services"
+]
+},
+{
+"name": "signup cta card",
+"screens": 1,
+"products": 1,
+"example_screens": [
+117
+],
+"subs": [
+"open account"
+]
+},
+{
+"name": "signup form",
+"screens": 4,
+"products": 2,
+"example_screens": [
+120,
+121,
+303,
+304
+],
+"subs": [
+"account opening",
+"social login options",
+"social login options mobile"
+]
+},
+{
+"name": "site footer",
+"screens": 14,
+"products": 9,
+"example_screens": [
+21,
+39,
+84,
+187
+],
+"subs": [
+"app qr footer",
+"contact footer",
+"dark footer",
+"expandable link menu",
+"link columns"
+]
+},
+{
+"name": "site menu drawer",
+"screens": 2,
+"products": 2,
+"example_screens": [
+9,
+24
+],
+"subs": [
+"mobile accordion menu",
+"mobile nav menu"
+]
+},
+{
+"name": "site navigation menu",
+"screens": 2,
+"products": 1,
+"example_screens": [
+245,
+256
+],
+"subs": [
+"mobile menu drawer"
+]
+},
+{
+"name": "sponsor logo strip",
+"screens": 2,
+"products": 1,
+"example_screens": [
+152,
+153
+],
+"subs": [
+"news bullets and read more",
+"stacked sponsor ads"
+]
+},
+{
+"name": "stock price list",
+"screens": 1,
+"products": 1,
+"example_screens": [
+135
+],
+"subs": [
+"article sidebar"
+]
+},
+{
+"name": "stock ranking list",
+"screens": 1,
+"products": 1,
+"example_screens": [
+298
+],
+"subs": []
+},
+{
+"name": "stock screening cards",
+"screens": 1,
+"products": 1,
+"example_screens": [
+301
+],
+"subs": [
+"upcoming IPO card"
+]
+},
+{
+"name": "stock ticker feed",
+"screens": 4,
+"products": 1,
+"example_screens": [
+231,
+232,
+233,
+237
+],
+"subs": [
+"mobile home",
+"mobile stock list",
+"news cards list",
+"stock list and news cards"
+]
+},
+{
+"name": "tax fund campaign landing",
+"screens": 3,
+"products": 1,
+"example_screens": [
+64,
+66,
+67
+],
+"subs": [
+"faq and article tiles",
+"hero and fund lists",
+"mobile hero with pillars"
+]
+},
+{
+"name": "team profile cards",
+"screens": 3,
+"products": 1,
+"example_screens": [
+38,
+42,
+43
+],
+"subs": [
+"leadership bios"
+]
+},
+{
+"name": "testimonial slider",
+"screens": 1,
+"products": 1,
+"example_screens": [
+44
+],
+"subs": [
+"staff quote card"
+]
+},
+{
+"name": "trust stats slide",
+"screens": 1,
+"products": 1,
+"example_screens": [
+36
+],
+"subs": [
+"footer below"
+]
+},
+{
+"name": "us stock landing page",
+"screens": 5,
+"products": 1,
+"example_screens": [
+46,
+48,
+49,
+50
+],
+"subs": [
+"dca feature",
+"feature sections and footer",
+"hero with phone mockup",
+"mobile hero",
+"protection and footer"
+]
+},
+{
+"name": "video channel list",
+"screens": 1,
+"products": 1,
+"example_screens": [
+119
+],
+"subs": []
+},
+{
+"name": "video strip and infographics",
+"screens": 1,
+"products": 1,
+"example_screens": [
+146
+],
+"subs": [
+"tiktok and live video"
+]
+},
+{
+"name": "why choose us features",
+"screens": 1,
+"products": 1,
+"example_screens": [
+32
+],
+"subs": [
+"footer below"
+]
+}
+]
