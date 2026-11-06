@@ -84,3 +84,9 @@
 - Decisions for Parin to check: (1) mobile tile = 2,576 CSS px = 780×5,152 image px, per #13; #12 module 8 says tagger image ≤780×2,576 — the two disagree, settle before #20. (2) thaiRatio counts Unicode letters `\p{L}` only, so Thai vowel/tone marks (Mn) are excluded on both sides; prototype counted all U+0E00–0E7F. (3) Tile text = visible text nodes whose box centre falls in the tile.
 - `scripts/capture-batch.mjs` untouched (daily routine uses it); capturer code ported into `src/page-capturer.mjs`.
 - Local commit only, no push. Frontier: #14/#15/#17/#18/#26 — waiting for Orca Bro.
+
+## 2026-11-06 23:40 +07 — Orca Bro
+- #13 idle on term_8e0aba64 (128k/64% <200k → skip /compact). Agent stopped for Orca Bro; frontier #14/#15/#17/#18/#26.
+- Local commit: daily-capture scaffold (was untracked).
+- /clear main terminal; spawn parallel worktrees for frontier tickets (rate-aware).
+- No Parin ping.
