@@ -33,3 +33,10 @@
 - Closed #7 stack, #8 MCP tools, #9 gallery/login, #10 categories + 500, #11 pages + per-site YAML, using the handoff's recommended answers. Added a find_similar caveat from #5 (SigLIP 2 matches look, not page kind) and ~40 sites per category for #10.
 - Fog "lower tiles vs No Sections" resolved: page Flavor per tile, chrome → `page-chrome` alias.
 - ADRs 0001–0003 in `docs/adr/`. Map #1 Decisions updated. Not committed.
+
+## 2026-11-06 — Fog cleared (AFK, decided by Orca Bro)
+- Local commit ca51cb9 (ADRs 0001–0003 + log, no push).
+- Blur/takedown/blocklist → ADR 0004 (OpenCV YuNet face blur, no text blur in v1, blocklist by domain/Version id + audit log).
+- No-login flows → out of scope for v1; note added to ADR 0003.
+- Map #1: both Fog items moved to Decisions; Notes now say AFK grilling uses defaults "decided by Orca Bro for Parin".
+- Next: Orca Bro runs /clear + /to-spec.
