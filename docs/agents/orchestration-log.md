@@ -40,3 +40,14 @@
 - No-login flows → out of scope for v1; note added to ADR 0003.
 - Map #1: both Fog items moved to Decisions; Notes now say AFK grilling uses defaults "decided by Orca Bro for Parin".
 - Next: Orca Bro runs /clear + /to-spec.
+
+## 2026-11-06 23:01 +07 — Orca Bro
+- Fog-clearance AFK done (agent idle ~11:00 PM); context 162k/81% (<200k) → skip `/compact`.
+- Draft leftover `/to-spec` discarded; `/clear` + handoff `/tmp/thai-ui-library-handoff.md`, then `/to-spec` on map #1 (build-ready v1).
+- term_8e0aba64; no Parin ping.
+
+## 2026-11-06 — /to-spec on map #1 (AFK)
+- Published build-ready v1 spec as #12 (sub-issue of #1, `ready-for-agent`): 68 user stories, 17 modules, data model, `thaiRatio` defined (Thai letters ÷ all letters in tile text), suggested build order.
+- Test seams picked AFK, not checked with Parin: (1) the run orchestrator against local fixture Websites, (2) the library query service shared by MCP + gallery.
+- Map #1 "Not yet specified" now points to #12. No signup, spend, deploy or push.
+- v1 spec published — waiting for Orca Bro / next tickets.
