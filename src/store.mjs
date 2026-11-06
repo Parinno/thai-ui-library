@@ -33,17 +33,32 @@ export function createStore(db) {
       );
       return rows[0].id;
     },
-    async addScreenVersion({ pageId, viewport, tileIndex, runId, imageKey, tileText, thaiRatio }) {
+    async upsertScreen(pageId, viewport, tileIndex) {
       const { rows } = await db.query(
         `INSERT INTO screen (page_id, viewport, tile_index) VALUES ($1, $2, $3)
          ON CONFLICT (page_id, viewport, tile_index) DO UPDATE SET tile_index = EXCLUDED.tile_index
          RETURNING id`,
         [pageId, viewport, tileIndex],
       );
+      return rows[0].id;
+    },
+    // The Screen's newest Version, or null when it has none.
+    async latestScreenVersion(screenId) {
+      const { rows } = await db.query(
+        `SELECT id, perceptual_hash FROM screen_version WHERE screen_id = $1
+          ORDER BY captured_at DESC, id DESC LIMIT 1`,
+        [screenId],
+      );
+      return rows[0] ? { id: rows[0].id, perceptualHash: rows[0].perceptual_hash } : null;
+    },
+    async markScreenVersionSeen(versionId) {
+      await db.query('UPDATE screen_version SET last_seen_at = now() WHERE id = $1', [versionId]);
+    },
+    async addScreenVersion({ screenId, runId, imageKey, perceptualHash, tileText, thaiRatio }) {
       await db.query(
-        `INSERT INTO screen_version (screen_id, run_id, image_key_full, tile_text, thai_ratio)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [rows[0].id, runId, imageKey, tileText, thaiRatio],
+        `INSERT INTO screen_version (screen_id, run_id, image_key_full, perceptual_hash, tile_text, thai_ratio)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [screenId, runId, imageKey, perceptualHash, tileText, thaiRatio],
       );
     },
   };
