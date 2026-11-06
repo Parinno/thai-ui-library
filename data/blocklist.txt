@@ -1,0 +1,2 @@
+# One domain per line (no scheme). Skipped by capture-batch.
+# Filled by takedown form / manual ops. See docs/adr/0004-blur-takedown-blocklist.md.
