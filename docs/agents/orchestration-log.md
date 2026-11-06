@@ -90,3 +90,12 @@
 - Local commit: daily-capture scaffold (was untracked).
 - /clear main terminal; spawn parallel worktrees for frontier tickets (rate-aware).
 - No Parin ping.
+
+## 2026-11-06 — #15 page picker (AFK, worktree ticket-15-page-picker)
+- Done, all 4 ACs, local commits only (no push). `src/page-picker.mjs` + orchestrator now captures home + up to 2 picked Pages, all `picked_by = auto`. `npm test` 8/8 (3 new Seam 1 tests: pick fixture, second run keeps 3 Pages, classed-div nav).
+- Gates mutation-checked (each broken in turn → the pick test fails with the wrong pick): off-domain, login wall, nav/footer-only, Thai keywords, English keywords, max 2 extra, classed-block depth.
+- Rules: links from nav/header/footer landmarks (incl. open shadow roots) + blocks classed/id'd nav/menu/header/footer ≤3 levels below `<body>`; same registrable domain via `tldts` (new dep, free); score pricing/fees/ราคา/ค่าธรรมเนียม 4 > products/funds/ผลิตภัณฑ์/กองทุน/สินค้า 3 > about/เกี่ยวกับเรา 2 > signup/register/สมัคร 1, tie → document order; keyword-less links never picked; best 6 candidates opened, one landing on a login-like URL (login/signin/sso/auth path or login./auth./accounts. host), another domain or HTTP ≥400 is skipped. Stored URL = where the candidate landed.
+- Real smoke (pick only, nothing stored): finnomena → /fund/ + port.finnomena.com/tax-saving-fund; ktc → interest-rates-and-fees + product disclosures; lazada → helpcenter FAQ + /popular-product/; kasikornbank → "Access Denied" to headless (a #14 `blocked` case); scb → festive "Enter Site" splash, no links (site config `startUrl`, #16).
+- Test infra: `TEST_DATABASE_NAME` env overrides `thai_ui_test`, because parallel worktrees share one Postgres and each run drops the DB. I ran with `thai_ui_test_t15`. Other worktrees should set their own.
+- Decisions for Parin to check: (1) "≤3 Pages per Website" holds per run; if a later run picks different pages, old Page rows stay (with their Screen history), so a Product can pass 3 Page rows over time. Settle with #17/#18. (2) Subdomains count as same site (port./helpcenter.), per "registrable domain". (3) Picking costs one extra home load + up to 6 candidate loads per site, `delayMs` apart.
+- #15 done — waiting for Orca Bro.
