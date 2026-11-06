@@ -10,6 +10,7 @@
   "dependencies": {
     "pg": "^8.16.0",
     "playwright": "^1.65.0",
-    "sharp": "^0.34.0"
+    "sharp": "^0.34.0",
+    "tldts": "^7.4.19"
   }
 }
