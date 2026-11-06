@@ -23,3 +23,20 @@ sanook.com Media/News
 kapook.com Media/News
 pantip.com Media/News
 bitkub.com Fintech/Investment
+scbbusinessnet.com Banking
+truemoney.com Fintech/Investment
+
+# Global sites that answer in Thai because they geolocate by IP, not Thai Products
+google.com excluded
+google.co.th excluded
+youtube.com excluded
+ssyoutube.com excluded
+facebook.com excluded
+bing.com excluded
+netflix.com excluded
+bilibili.tv excluded
+vk.ru excluded
+weather.com excluded
+4shared.com excluded
+savefrom.net excluded
+pages.dev excluded

@@ -99,6 +99,7 @@ test('category rules exclude piracy and gambling look-alikes seen in CrUX Thaila
   for (const page of [
     { domain: 'fin-manga.com', title: 'อ่านมังงะ' },
     { domain: 'doujinxhub.net', title: 'อ่านโดจินแปลไทย' },
+    { domain: 'anime-hit.com', title: '' },
     { domain: 'huay-king.com', title: '' },
     { domain: 'fox888.vip', title: '' },
     { domain: 'heng2525.pub', title: '' },

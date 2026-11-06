@@ -19,7 +19,7 @@ const SUFFIX_RULES = [
 const KEYWORDS = {
   [EXCLUDED]: ['slot', 'casino', 'baccarat', 'ufa', 'betflix', 'porn', 'xxx', 'jav', 'hentai', 'sexy',
     'สล็อต', 'บาคาร่า', 'คาสิโน', 'แทงบอล', 'พนัน', 'หนังโป๊', 'คลิปหลุด', 'ดูหนังออนไลน์', 'หนังฟรี',
-    'manga', 'doujin', 'huay', 'มังงะ', 'โดจิน', 'ดูซีรี่ย์', 'หวยออนไลน์'],
+    'manga', 'doujin', 'anime', 'huay', 'มังงะ', 'โดจิน', 'ดูซีรี่ย์', 'หวยออนไลน์'],
   'Banking': ['bank', 'banking', 'ธนาคาร'],
   'Fintech/Investment': ['invest', 'investment', 'fund', 'funds', 'stock', 'stocks', 'securities', 'asset', 'wealth',
     'crypto', 'insurance', 'loan', 'wallet', 'ลงทุน', 'กองทุน', 'หุ้น', 'ประกัน', 'สินเชื่อ', 'คริปโต'],
