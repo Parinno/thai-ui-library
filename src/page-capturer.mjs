@@ -19,19 +19,51 @@ async function settle(page, settleMs) {
   await sleep(settleMs);
 }
 
-async function scrollThrough(page, settleMs) {
-  await page.evaluate(async () => {
-    const step = Math.floor(innerHeight * 0.8);
+// Scrolls the window, or the site config's scrollContainer (#16) for app shells where only an inner element scrolls.
+async function scrollThrough(page, settleMs, containerSelector) {
+  const found = await page.evaluate(async (selector) => {
+    const scroller = selector ? document.querySelector(selector) : null;
+    if (selector && !scroller) return false;
+    const viewHeight = scroller ? scroller.clientHeight : innerHeight;
+    const scrollHeight = () => scroller ? scroller.scrollHeight : Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+    const scrollTo = (y) => scroller ? scroller.scrollTo(0, y) : window.scrollTo(0, y);
+    const step = Math.floor(viewHeight * 0.8);
     for (let i = 0, y = 0; i < 60; i++) {
-      y += step; window.scrollTo(0, y);
+      y += step; scrollTo(y);
       await new Promise((r) => setTimeout(r, 250));
-      const h = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
-      if (y + innerHeight >= h || y > 40000) break;
+      if (y + viewHeight >= scrollHeight() || y > 40000) break;
     }
-    window.scrollTo(0, 0);
-  });
+    scrollTo(0);
+    return true;
+  }, containerSelector ?? null);
+  if (!found) throw new Error(`site config scrollContainer: no element matches ${JSON.stringify(containerSelector)}`);
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
   await sleep(Math.min(settleMs, 1000));
+}
+
+// A selector typo in the site config fails the capture instead of silently matching nothing.
+async function checkSelectors(page, key, selectors) {
+  const invalid = await page.evaluate((list) => list.filter((selector) => {
+    try { document.querySelector(selector); return false; } catch { return true; }
+  }), selectors);
+  if (invalid.length) throw new Error(`site config ${key}: invalid CSS selector ${invalid.map((s) => JSON.stringify(s)).join(', ')}`);
+}
+
+// Site config hideFixed (#16): hide these elements, on top of the automatic fixed-element rule.
+async function hideElements(page, selectors) {
+  if (!selectors.length) return;
+  await page.addStyleTag({ content: `${selectors.join(',\n')} { display: none !important; }` });
+}
+
+// Site config consentSelectors (#16): click the first visible match of each selector.
+async function clickConsentSelectors(page, selectors) {
+  for (const selector of selectors) {
+    const button = page.locator(selector).first();
+    if (await button.isVisible().catch(() => false)) {
+      await button.click({ timeout: 3000 }).catch(() => {});
+      await sleep(300);
+    }
+  }
 }
 
 // Visible text nodes with their box in page (CSS px) coordinates.
@@ -54,14 +86,21 @@ function visibleTextBoxes() {
   return boxes;
 }
 
+// overrides: the Website's site config (src/site-config.mjs); only the capture keys are used here.
 // returns { url, finalUrl, status, viewport, scale, cssHeight, heightCapped, image (PNG Buffer), textBoxes }
-export async function capturePage(browser, url, viewport, { settleMs = 2500 } = {}) {
+export async function capturePage(browser, url, viewport, { settleMs = 2500, overrides = {} } = {}) {
+  const { consentSelectors = [], hideFixed = [], scrollContainer } = overrides;
   const context = await browser.newContext({ ...VIEWPORTS[viewport], ...THAI });
   try {
     const page = await context.newPage();
     const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await settle(page, settleMs);
-    await scrollThrough(page, settleMs);
+    await checkSelectors(page, 'consentSelectors', consentSelectors);
+    await checkSelectors(page, 'hideFixed', hideFixed);
+    await clickConsentSelectors(page, consentSelectors);
+    await hideElements(page, hideFixed);
+    await scrollThrough(page, settleMs, scrollContainer);
+    await clickConsentSelectors(page, consentSelectors); // banners that appear on scroll
     const fullHeight = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0));
     const cssHeight = Math.min(fullHeight, MAX_SHOT_CSS_HEIGHT[viewport]);
     const image = await page.screenshot({

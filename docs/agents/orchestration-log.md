@@ -101,3 +101,11 @@
   - #26 seed builder → ticket-26-seed-builder / term_eaae3f99…
 - Claude session quota ~26% (resets ~12:30 AM +07); weekly ~11%. Watching for pressure.
 - No Parin ping.
+
+## 2026-11-07 — #16 site config (AFK)
+- Done, all 3 ACs, TDD at Seam 1 (orchestrator CLI vs fixture Websites): `tests/site-config.test.mjs` 9/9; full suite 14/14. Every override test watched red first; never-overwrite and bad-selector checks also mutation-checked.
+- `src/site-config.mjs` loads `capture/sites/<domain>.yaml` (`SITE_CONFIG_DIR` overrides), writes a commented stub with `wx` (never overwrites), validates keys and value types. Unknown key → that Website fails with `<file>: unknown key "<key>"`, run continues.
+- Built on main while blockers #14/#15 are still uncommitted in their worktrees. Merge points: #14 consent/hide-fixed/scroll passes should call the config hooks in `page-capturer.mjs`; #15 picker plugs into `pagesToCapture()` in `run-orchestrator.mjs` and is bypassed when `extraUrls` is set. Expect conflicts in page-capturer, run-orchestrator, run.test, seed.jsonl, test-store, package.json.
+- Orca Bro defaults (check with Parin): (1) `hideFixed` = list of CSS selectors to hide, on top of #14's automatic rule, not a boolean. (2) `extraUrls` max 2 (home + 2 = ADR's 3-page cap); more is a config error. (3) Home kept when `extraUrls` set; `startUrl` page stored picked-by `config`. (4) Invalid selector / missing `scrollContainer` fails that page-width loudly, not silently. (5) Skipped Websites: no Product/Page rows, listed in `report.skipped`.
+- `tests/support/test-store.mjs`: `TEST_DB_NAME` env so parallel worktrees sharing one Postgres don't drop each other's test DB (default unchanged).
+- Added dep `yaml`. Local commits only, no push.

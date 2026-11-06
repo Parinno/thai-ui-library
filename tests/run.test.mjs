@@ -3,6 +3,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -30,6 +32,7 @@ async function runOrchestrator(...domains) {
       ...process.env,
       DATABASE_URL: store.databaseUrl,
       STORAGE_DIR: store.storageDir,
+      SITE_CONFIG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'thai-ui-site-config-')),
       CAPTURE_HOST_RESOLVER_RULES: fixtures.hostResolverRules,
       CAPTURE_DELAY_MS: '0',
       CAPTURE_SETTLE_MS: '0',
