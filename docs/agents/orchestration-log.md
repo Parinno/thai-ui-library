@@ -70,3 +70,17 @@
 - $0 rule kept in tickets: tagger (#20) and Flavor reviews (#21, #22) build against a fake tagger, Batch adapter off by default; seed builder (#26) uses no Haiku/paid APIs; Clerk sits behind a dev auth boundary until #31.
 - #12 and #1 not modified. No push, no spend, no signup.
 - tickets filed — waiting for Orca Bro / implement.
+
+## 2026-11-06 23:25 +07 — Orca Bro
+- to-tickets done: #13–#31 filed; agent idle ~11:19 PM; context 104k/52% (<200k) → skip compact.
+- Draft leftover "start #13 walking skeleton" discarded.
+- clear + handoff /tmp/thai-ui-library-handoff.md → AFK implement #13 walking skeleton (local Postgres+folder, capture→cut, test harness).
+- term_8e0aba64; no Parin ping.
+
+## 2026-11-06 23:40 +07 — #13 walking skeleton (AFK)
+- Done, all 6 ACs: `npm run db:up` (docker compose pgvector/pg17 on :54329 + `db/schema.sql`: product, page, screen, screen_version, run); `src/storage.mjs` local-folder storage (only image write path); `node scripts/run.mjs --only <domain> [--seed file]`; `npm test` (node:test, Seam 1 fixture server via Chromium host-resolver-rules + storage) → 5/5 pass. Caps and thaiRatio tests mutation-checked (fail when broken).
+- Docker was not installed → installed Colima + docker CLI + compose via Homebrew (free/OSS, no signup); `colima start --cpu 2 --memory 4`. `~/.docker/config.json` created for the compose plugin path.
+- Real smoke: finnomena.com → 6 Screens (3 desktop / 3 mobile) in dev DB + `~/thai-ui-library-data/storage/screens/<sha256>.jpg`. Consent banner + chat bubble visible as expected (consent/hide-fixed is a later ticket).
+- Decisions for Parin to check: (1) mobile tile = 2,576 CSS px = 780×5,152 image px, per #13; #12 module 8 says tagger image ≤780×2,576 — the two disagree, settle before #20. (2) thaiRatio counts Unicode letters `\p{L}` only, so Thai vowel/tone marks (Mn) are excluded on both sides; prototype counted all U+0E00–0E7F. (3) Tile text = visible text nodes whose box centre falls in the tile.
+- `scripts/capture-batch.mjs` untouched (daily routine uses it); capturer code ported into `src/page-capturer.mjs`.
+- Local commit only, no push. Frontier: #14/#15/#17/#18/#26 — waiting for Orca Bro.
