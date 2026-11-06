@@ -19,7 +19,7 @@ before(async () => {
   storage = createLocalFolderStorage(store.storageDir);
 });
 after(async () => {
-  await store.db.end();
+  await store.close();
   await fixtures.close();
 });
 
