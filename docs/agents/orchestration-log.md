@@ -51,3 +51,22 @@
 - Test seams picked AFK, not checked with Parin: (1) the run orchestrator against local fixture Websites, (2) the library query service shared by MCP + gallery.
 - Map #1 "Not yet specified" now points to #12. No signup, spend, deploy or push.
 - v1 spec published — waiting for Orca Bro / next tickets.
+
+## 2026-11-06 23:10 +07 — Orca Bro
+- Parin approved daily growth: 50 sites @ 09:30 Bangkok, $0 (no Batch API).
+- Created Grok Bot routines **paused**: `thai-ui-library-daily-capture`, `thai-ui-library-weekly-seed-refresh`.
+- Weekend scaffold: `scripts/capture-batch.mjs`, `scripts/analyze-capture.mjs`, `data/seed/queue.jsonl` (20 from capture-20), `data/blocklist.txt`, `docs/agents/daily-capture.md`, `~/thai-ui-library-data/`.
+- Dry-run 10 sites next (after /to-spec quiet or in parallel if safe). No live cron yet.
+
+## 2026-11-06 23:12 +07 — Orca Bro
+- /to-spec done → issue #12 (v1 build spec). Terminal idle.
+- Parin enabled daily capture + weekly seed-refresh routines (still $0).
+- Starting /to-tickets on #12.
+
+## 2026-11-06 — /to-tickets on #12 (AFK)
+- Filed 19 tickets #13–#31 as sub-issues of #12, in dependency order, with native GitHub blocked-by edges. #13–#30 `ready-for-agent`; #31 hosted setup is `ready-for-human` (signups need Parin).
+- Breakdown not quizzed with Parin (AFK); granularity and edges decided by Orca Bro for Parin.
+- Frontier now: #13 walking skeleton (local Postgres + folder, capture → cut, test harness). After it: #14 capture steps, #15 page picker, #17 resumable run, #18 change detector, #26 seed builder can go in parallel.
+- $0 rule kept in tickets: tagger (#20) and Flavor reviews (#21, #22) build against a fake tagger, Batch adapter off by default; seed builder (#26) uses no Haiku/paid APIs; Clerk sits behind a dev auth boundary until #31.
+- #12 and #1 not modified. No push, no spend, no signup.
+- tickets filed — waiting for Orca Bro / implement.
