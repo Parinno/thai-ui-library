@@ -5,7 +5,8 @@ import path from 'node:path';
 import pg from 'pg';
 import { applySchema, DEFAULT_DATABASE_URL } from '../../db/apply-schema.mjs';
 
-const TEST_DB = 'thai_ui_test';
+// Parallel worktrees share one Postgres; TEST_DB_NAME keeps their test runs apart.
+const TEST_DB = process.env.TEST_DB_NAME || 'thai_ui_test';
 
 export async function freshTestStore() {
   const admin = new pg.Client({ connectionString: DEFAULT_DATABASE_URL });
