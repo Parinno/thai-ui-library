@@ -27,3 +27,9 @@
 - Fog default: tag all tiles; forbid section-chrome Flavors via merge aliases.
 - Next: `/clear` + handoff → grilling #7–#11 with standing defaults (stack/MCP/gallery/500/pages). No Parin ping.
 - term_8e0aba64.
+
+## 2026-11-06 — grilling queue #7–#11 (AFK, answers decided by Orca Bro)
+- Local commit 8c46c79 (prototypes + docs, no push).
+- Closed #7 stack, #8 MCP tools, #9 gallery/login, #10 categories + 500, #11 pages + per-site YAML, using the handoff's recommended answers. Added a find_similar caveat from #5 (SigLIP 2 matches look, not page kind) and ~40 sites per category for #10.
+- Fog "lower tiles vs No Sections" resolved: page Flavor per tile, chrome → `page-chrome` alias.
+- ADRs 0001–0003 in `docs/adr/`. Map #1 Decisions updated. Not committed.
