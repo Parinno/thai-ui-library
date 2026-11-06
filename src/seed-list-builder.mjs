@@ -1,0 +1,126 @@
+// Seed list builder (#26): picks the Websites for a run from CrUX Thailand origins plus hand-picked seed clusters.
+//
+// 1. Drop blocklisted origins, collapse origins to one per domain (best CrUX rank wins), walk them in rank order.
+// 2. Probe each origin once. Keep it when the domain is .th or the page is Thai (lang="th", or a mostly Thai title).
+// 3. Assign a category (category-rules.mjs). Origins that do not answer, or are 'excluded', are dropped.
+// 4. Take up to perCategory from each category, then share the spare slots one at a time between the
+//    categories that still have origins, biggest category first, each giving its next best-ranked origin.
+// 5. Add seed-cluster entries on top (source 'seed'); they never use quota slots.
+//
+// The probe is passed in, so the builder itself never touches the network.
+import { CATEGORIES, EXCLUDED, assignCategory } from './category-rules.mjs';
+import { registrableDomain, hostOf, isListed } from './domain-name.mjs';
+import { thaiRatio } from './thai-ratio.mjs';
+
+export { CATEGORIES };
+
+const THAI_TITLE_RATIO = 0.3;
+
+// CrUX top-list CSV: "origin,rank" header, one origin per line, file ordered by rank bucket.
+export function parseCruxCsv(text) {
+  return text.split(/\r?\n/).slice(1).map((line) => line.trim()).filter(Boolean).map((line) => {
+    const [origin, rank] = line.split(',');
+    return { origin, rank: Number(rank) };
+  });
+}
+
+// One domain per line; '#' starts a comment.
+export function parseDomainList(text) {
+  return text.split(/\r?\n/).map((line) => line.replace(/#.*/, '').trim()).filter(Boolean).map(registrableDomain);
+}
+
+// "domain  Category" per line; '#' starts a comment.
+export function parseCategoryOverrides(text) {
+  const overrides = {};
+  for (const line of text.split(/\r?\n/).map((l) => l.replace(/#.*/, '').trim()).filter(Boolean)) {
+    const [domain, ...rest] = line.split(/\s+/);
+    overrides[registrableDomain(domain)] = checkCategory(rest.join(' '), `override for ${domain}`, true);
+  }
+  return overrides;
+}
+
+// JSON lines: {"domain"|"host"|"url", "category"?, "name"?, "cluster"?}
+export function parseSeedEntries(text) {
+  return text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith('#')).map((line) => JSON.parse(line));
+}
+
+function checkCategory(category, where, allowExcluded = false) {
+  if (CATEGORIES.includes(category) || (allowExcluded && category === EXCLUDED)) return category;
+  throw new Error(`unknown category "${category}" in ${where}; expected one of: ${CATEGORIES.join(', ')}`);
+}
+
+const isThaiPage = (host, page) =>
+  host.endsWith('.th')
+  || /^th\b/.test(page.lang || '')
+  || (thaiRatio([page.title, page.description].filter(Boolean).join(' ')) ?? 0) >= THAI_TITLE_RATIO;
+
+export async function buildSeedList({
+  cruxOrigins,
+  probe,
+  seedEntries = [],
+  blocklist = [],
+  overrides = {},
+  perCategory = 40,
+  total = 500,
+  concurrency = 16,
+  scanLimit = Infinity,
+  onProgress = () => {},
+}) {
+  const seeds = new Map();
+  for (const entry of seedEntries) {
+    const domain = registrableDomain(entry.domain || entry.host || entry.url);
+    if (isListed(domain, blocklist) || seeds.has(domain)) continue;
+    seeds.set(domain, entry);
+  }
+
+  // Best-ranked origin per domain, in rank order (file order breaks ties).
+  const ranked = cruxOrigins.map((row, index) => ({ ...row, index })).sort((a, b) => a.rank - b.rank || a.index - b.index);
+  const origins = new Map();
+  for (const row of ranked) {
+    const domain = registrableDomain(row.origin);
+    if (!origins.has(domain) && !isListed(domain, blocklist)) origins.set(domain, row);
+  }
+
+  const buckets = new Map(CATEGORIES.map((category) => [category, []]));
+  const quotaFull = () => CATEGORIES.every((category) => buckets.get(category).length >= perCategory)
+    && [...buckets.values()].reduce((n, list) => n + list.length, 0) >= total;
+  const toScan = [...origins].filter(([domain]) => !seeds.has(domain)).slice(0, scanLimit);
+
+  for (let start = 0; start < toScan.length && !quotaFull(); start += concurrency) {
+    const batch = toScan.slice(start, start + concurrency);
+    const pages = await Promise.all(batch.map(([, row]) => probe(row.origin)));
+    batch.forEach(([domain, row], i) => {
+      const page = pages[i];
+      if (!page || !isThaiPage(hostOf(row.origin), page)) return;
+      const category = assignCategory({ domain, ...page }, overrides);
+      if (category === EXCLUDED) return;
+      buckets.get(checkCategory(category, `rules for ${domain}`)).push({
+        domain, name: page.siteName || domain, category, kinds: ['website'], source: 'crux', cruxRank: row.rank,
+      });
+    });
+    onProgress({ scanned: Math.min(start + concurrency, toScan.length), of: toScan.length });
+  }
+
+  const picked = [];
+  for (const list of buckets.values()) picked.push(...list.splice(0, perCategory));
+  const biggestFirst = CATEGORIES.map((category) => buckets.get(category)).filter((list) => list.length)
+    .sort((a, b) => b.length - a.length);
+  while (picked.length < total && biggestFirst.some((list) => list.length)) {
+    for (const list of biggestFirst) if (list.length && picked.length < total) picked.push(list.shift());
+  }
+
+  for (const [domain, entry] of seeds) {
+    let category = entry.category ? checkCategory(entry.category, `seed entry for ${domain}`) : null;
+    let name = entry.name;
+    if (!category) {
+      const page = (await probe(`https://${domain}`)) || {};
+      category = assignCategory({ domain, ...page }, overrides);
+      if (category === EXCLUDED) category = 'Other'; // hand-picked, so keep it
+      name ||= page.siteName;
+    }
+    picked.push({
+      domain, name: name || domain, category, kinds: ['website'], source: 'seed', cruxRank: origins.get(domain)?.rank ?? null,
+    });
+  }
+  return picked;
+}
