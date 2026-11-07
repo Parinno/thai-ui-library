@@ -2,10 +2,10 @@ import Link from 'next/link';
 import type { FlavorSummary } from '@/lib/flavor-previews';
 import { flavorHref } from '@/lib/links';
 import { flavorPreviewFrame } from '@/lib/tile-frames';
-import { count, screensLabel } from '@/lib/words';
+import { count, sectionsLabel } from '@/lib/words';
 import ScreenImage from './screen-image';
 
-// A page type: the Screen that stands for it, its name, and how many Screens and products it has.
+// A pattern: the Section that stands for it, its name, and how many Sections and products it has.
 export default function FlavorCard({ flavor, priority = false }: { flavor: FlavorSummary; priority?: boolean }) {
   return (
     <Link href={flavorHref(flavor.productKind, flavor.id)} className={`flavor-card flavor-card-${flavor.device}`}>
@@ -27,7 +27,7 @@ export default function FlavorCard({ flavor, priority = false }: { flavor: Flavo
         <span className="card-title flavor-card-title">{flavor.title}</span>
         <span className="card-data data flavor-card-count">
           {/* The dot ends the first pair, so a wrapped line never starts with it. */}
-          <span className="nowrap">{screensLabel(flavor.screenCount)}{flavor.productCount !== null ? ' ·' : ''}</span>
+          <span className="nowrap">{sectionsLabel(flavor.sectionCount)}{flavor.productCount !== null ? ' ·' : ''}</span>
           {flavor.productCount !== null ? <> <span className="nowrap">{count(flavor.productCount)} {flavor.productCount === 1 ? 'product' : 'products'}</span></> : null}
         </span>
       </span>

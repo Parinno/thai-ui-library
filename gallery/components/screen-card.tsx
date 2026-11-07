@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Fragment, ViewTransition } from 'react';
-import type { ScreenResult } from '../../src/library-query.mjs';
+import type { SectionResult } from '../../src/library-query.mjs';
 import { query, ACCESS } from '@/lib/library';
 import { cropPosition } from '@/lib/representative-crops';
 import { tileFrame } from '@/lib/tile-frames';
@@ -13,10 +13,10 @@ import ScreenImage from './screen-image';
 export type CardText = { title: string; subtitle: string | null; subtitleIsSource: boolean };
 
 export default function ScreenCard({ screen, href, text, sectionCount, priority = false }: {
-  screen: ScreenResult; href: string; text: CardText; sectionCount: number; priority?: boolean;
+  screen: SectionResult; href: string; text: CardText; sectionCount: number; priority?: boolean;
 }) {
-  const size = query.getScreenSize({ access: ACCESS, id: screen.id });
-  const source = query.getScreenSource({ access: ACCESS, id: screen.id });
+  const size = query.getSectionSize({ access: ACCESS, id: screen.id });
+  const source = query.getSectionSource({ access: ACCESS, id: screen.id });
   const frame = tileFrame[screen.viewport];
   // How many of the page's sections this list holds: all of them, or how many are shown.
   const data = sectionCount === source.sectionCount

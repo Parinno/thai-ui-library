@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ViewTransition } from 'react';
-import type { ScreenResult } from '../../src/library-query.mjs';
+import type { SectionResult } from '../../src/library-query.mjs';
 import { query, ACCESS } from '@/lib/library';
 import { cardAnchor } from '@/lib/browse-context';
 import { cropPosition } from '@/lib/representative-crops';
@@ -11,9 +11,9 @@ import ScreenImage from './screen-image';
 // One Screen in a pane's row: the image alone, in the width's frame, opening the Screen page.
 // The label says which Screen it is, since the image carries no caption.
 export default function ScreenShot({ screen, href, label, priority = false }: {
-  screen: ScreenResult; href: string; label: string; priority?: boolean;
+  screen: SectionResult; href: string; label: string; priority?: boolean;
 }) {
-  const size = query.getScreenSize({ access: ACCESS, id: screen.id });
+  const size = query.getSectionSize({ access: ACCESS, id: screen.id });
   const frame = paneFrame[screen.viewport];
   return (
     <li id={cardAnchor(screen.id)} className={`pane-shot pane-shot-${screen.viewport}`}>

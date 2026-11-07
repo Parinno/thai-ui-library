@@ -6,7 +6,7 @@ import MonthMenu from './month-menu';
 import ItemTree from './item-tree';
 import type { Device } from '@/lib/device-mode';
 import { everyItem, type TreeItem } from '@/lib/item-tree';
-import { productFlowsHref, productHref, withItem } from '@/lib/links';
+import { productFlowsHref, productHref, productPatternsHref, withItem } from '@/lib/links';
 import type { Kind } from '@/lib/product-kinds';
 import { categoryName, monthName } from '@/lib/words';
 
@@ -16,7 +16,7 @@ type Props = {
   month: string;
   months: string[];
   device: Device;
-  tab: 'page-types' | 'flows';
+  tab: 'pages' | 'patterns' | 'flows';
   lead: string;
   items: TreeItem[];
   selectedId: string;
@@ -27,12 +27,13 @@ type Props = {
 // the two columns below (the item tree on the left, the selected item's pane on the right).
 export default function ProductShell({ kind, product, month, months, device, tab, lead, items, selectedId, children }: Props) {
   const category = categoryName(product.category);
-  const tabHref = (name: Props['tab'], forMonth: string) => name === 'flows'
-    ? productFlowsHref(kind, product.id, forMonth, device)
-    : productHref(kind, product.id, device, forMonth);
+  const tabHref = (name: Props['tab'], forMonth: string, forDevice = device) => name === 'flows'
+    ? productFlowsHref(kind, product.id, forMonth, forDevice)
+    : name === 'patterns' ? productPatternsHref(kind, product.id, forMonth, forDevice)
+    : productHref(kind, product.id, forDevice, forMonth);
   const itemHref = (id: string) => withItem(tabHref(tab, month), id);
   const hrefs = Object.fromEntries(everyItem(items).map((item) => [item.id, itemHref(item.id)]));
-  const treeLabel = tab === 'flows' ? 'Flows' : 'Page types';
+  const treeLabel = tab === 'flows' ? 'Flows' : tab === 'patterns' ? 'Patterns' : 'Pages';
 
   return (
     <div className="product">
@@ -52,18 +53,19 @@ export default function ProductShell({ kind, product, month, months, device, tab
           : <span className="month-menu"><span className="month-menu-current">{monthName(month)}</span></span>}
         <nav aria-label={`${product.name} views`} className="tabs">
           <ul>
-            <li><Link href={tabHref('page-types', month)} aria-current={tab === 'page-types' ? 'page' : undefined}>Page types</Link></li>
+            <li><Link href={tabHref('pages', month)} aria-current={tab === 'pages' ? 'page' : undefined}>Pages</Link></li>
+            <li><Link href={tabHref('patterns', month)} aria-current={tab === 'patterns' ? 'page' : undefined}>Patterns</Link></li>
             <li><Link href={tabHref('flows', month)} aria-current={tab === 'flows' ? 'page' : undefined}>Flows</Link></li>
           </ul>
         </nav>
-        {kind === 'website' && tab === 'page-types' ? (
-          <DeviceSwitch current={device} hrefs={{ desktop: productHref(kind, product.id, 'desktop', month), mobile: productHref(kind, product.id, 'mobile', month) }} />
+        {kind === 'website' && tab !== 'flows' ? (
+          <DeviceSwitch current={device} hrefs={{ desktop: tabHref(tab, month, 'desktop'), mobile: tabHref(tab, month, 'mobile') }} />
         ) : null}
       </div>
 
       <div className={items.length > 0 ? 'product-body' : 'product-body product-body-flat'}>
         <aside className="product-side">
-          {items.length > 0 ? <ItemTree label={treeLabel} items={items} selectedId={selectedId} hrefFor={itemHref} /> : null}
+          {items.length > 0 ? <ItemTree label={treeLabel} items={items} selectedId={selectedId} hrefFor={itemHref} flat={tab === 'pages'} /> : null}
         </aside>
         <section className="product-pane">
           {items.length > 0 ? <ItemSelect label={treeLabel} items={items} selectedId={selectedId} hrefs={hrefs} /> : null}

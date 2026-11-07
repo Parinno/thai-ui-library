@@ -20,16 +20,16 @@ export function useCurrentKind(): Kind | undefined {
 
 const sections = [
   { path: '', label: 'Products' },
-  { path: '/page-types', label: 'Page types' },
+  { path: '/patterns', label: 'Patterns' },
   { path: '/flows', label: 'Flows' },
 ];
 
-// Inside a Kind: its Products, and its page types and Flows across Products. Shown on those three lists
+// Inside a Kind: its Products, and its patterns and Flows across Products. Shown on those three lists
 // only, not on a Product's own page, which has its own tabs.
 export function KindSections({ kind }: { kind: Kind }) {
   const pathname = usePathname();
   const [, , section] = pathname.split('/');
-  if (section !== undefined && section !== 'page-types' && section !== 'flows') return null;
+  if (section !== undefined && section !== 'patterns' && section !== 'flows') return null;
   return (
     <nav aria-label={`${kindLabel[kind]} sections`} className="kind-sections">
       <div className="wrap">

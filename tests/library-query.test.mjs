@@ -20,31 +20,31 @@ test('page-chrome, pending and failed versions never appear in any answer', () =
     const everything = JSON.stringify([
       query.listFlavors({ access }),
       query.listProducts({ access }),
-      query.searchScreens({ access, limit: 100 }),
+      query.searchSections({ access, limit: 100 }),
     ]);
     assert.doesNotMatch(everything, /page-chrome|chrome|hidden|PENDING|FAILED/i);
   }
-  assert.equal(query.searchScreens({ access: 'member', text: 'CHROME-ONLY-TEXT' }).total, 0);
-  assert.equal(query.searchScreens({ access: 'member', text: 'PENDING-ONLY-TEXT' }).total, 0);
-  assert.equal(query.searchScreens({ access: 'member', text: 'FAILED-ONLY-TEXT' }).total, 0);
+  assert.equal(query.searchSections({ access: 'member', text: 'CHROME-ONLY-TEXT' }).total, 0);
+  assert.equal(query.searchSections({ access: 'member', text: 'PENDING-ONLY-TEXT' }).total, 0);
+  assert.equal(query.searchSections({ access: 'member', text: 'FAILED-ONLY-TEXT' }).total, 0);
 });
 
 test('a screen whose only versions are not servable is unknown', () => {
   for (const id of ['example-bank.test__home__desktop__t0', 'example-shop.test__pay__desktop__t1', 'example-hidden.test__a__desktop__t0']) {
-    assert.throws(() => query.getScreen({ access: 'member', id }), (error) => error instanceof LibraryError && error.code === 'unknown_screen');
+    assert.throws(() => query.getSection({ access: 'member', id }), (error) => error instanceof LibraryError && error.code === 'unknown_section');
   }
 });
 
 test('a screen shows its latest servable version, skipping a newer pending one', () => {
-  const screen = query.getScreen({ access: 'member', id: 'example-bank.test__funds__desktop__t0' });
+  const screen = query.getSection({ access: 'member', id: 'example-bank.test__funds__desktop__t0' });
   assert.equal(screen.capturedAt, '2026-10-01T09:00:00Z');
   assert.deepEqual(screen.versions.map((version) => version.id), ['example-bank.test__funds__desktop__t0@2026-10-01']);
 });
 
 test('every screen result carries exactly the seven fields, and get_screen versions do too', () => {
-  const { results } = query.searchScreens({ access: 'member' });
+  const { results } = query.searchSections({ access: 'member' });
   for (const screen of results) assert.deepEqual(Object.keys(screen).sort(), SCREEN_FIELDS);
-  const detail = query.getScreen({ access: 'member', id: 'example-bank.test__funds__mobile__t0' });
+  const detail = query.getSection({ access: 'member', id: 'example-bank.test__funds__mobile__t0' });
   assert.equal(detail.versions.length, 2);
   for (const version of detail.versions) assert.deepEqual(Object.keys(version).sort(), SCREEN_FIELDS);
   assert.equal(detail.thaiRatio, 0.55);
@@ -53,30 +53,30 @@ test('every screen result carries exactly the seven fields, and get_screen versi
 
 test('every access level gets the full-resolution url', () => {
   for (const access of ['public', 'member']) {
-    const screen = query.getScreen({ access, id: 'example-shop.test__pay__desktop__t0' });
+    const screen = query.getSection({ access, id: 'example-shop.test__pay__desktop__t0' });
     assert.match(screen.imageUrl, /^\/img\/images\/full\/[0-9a-f]{64}\.jpg$/);
     assert.match(screen.versions[0].imageUrl, /images\/full\//);
   }
 });
 
 test('nothing is capped: public access returns every match, up to the limit asked for', () => {
-  const answer = query.searchScreens({ access: 'public', limit: 50 });
+  const answer = query.searchSections({ access: 'public', limit: 50 });
   assert.equal(answer.total, 4);
   assert.equal(answer.results.length, 4);
-  assert.equal(query.searchScreens({ access: 'public', limit: 50, offset: 2 }).results.length, 2);
+  assert.equal(query.searchSections({ access: 'public', limit: 50, offset: 2 }).results.length, 2);
 });
 
 test('paging respects limit and offset', () => {
-  const all = everyScreenId(query.searchScreens({ access: 'member' }).results);
-  const firstTwo = query.searchScreens({ access: 'member', limit: 2 });
-  const nextTwo = query.searchScreens({ access: 'member', limit: 2, offset: 2 });
+  const all = everyScreenId(query.searchSections({ access: 'member' }).results);
+  const firstTwo = query.searchSections({ access: 'member', limit: 2 });
+  const nextTwo = query.searchSections({ access: 'member', limit: 2, offset: 2 });
   assert.equal(firstTwo.total, 4);
   assert.deepEqual(everyScreenId(firstTwo.results), all.slice(0, 2));
   assert.deepEqual(everyScreenId(nextTwo.results), all.slice(2, 4));
 });
 
 test('each filter narrows the search', () => {
-  const ids = (filters) => everyScreenId(query.searchScreens({ access: 'member', ...filters }).results);
+  const ids = (filters) => everyScreenId(query.searchSections({ access: 'member', ...filters }).results);
   assert.deepEqual(ids({ flavor: 'fund-list' }).length, 2);
   assert.deepEqual(ids({ product: 'example-shop.test' }), ['example-shop.test__pay__desktop__t0']);
   assert.deepEqual(ids({ category: 'finance-investment' }).length, 2);
@@ -85,7 +85,7 @@ test('each filter narrows the search', () => {
 });
 
 test('text search matches flavor name, Thai flavor name, tile text and page title', () => {
-  const ids = (text) => everyScreenId(query.searchScreens({ access: 'member', text }).results);
+  const ids = (text) => everyScreenId(query.searchSections({ access: 'member', text }).results);
   assert.deepEqual(ids('checkout'), ['example-shop.test__pay__desktop__t0']);
   assert.deepEqual(ids('หน้ารายการกองทุน').length, 2);
   assert.deepEqual(ids('OTP'), ['example-gov.test__login__mobile__t0']);
@@ -95,8 +95,8 @@ test('text search matches flavor name, Thai flavor name, tile text and page titl
 });
 
 test('flavors and products list only what has servable screens, with counts', () => {
-  assert.deepEqual(query.listFlavors({ access: 'public' }).map((flavor) => [flavor.id, flavor.screenCount]), [['fund-list', 2], ['checkout', 1], ['otp-step', 1]]);
-  assert.deepEqual(query.listProducts({ access: 'public' }).map((product) => [product.id, product.screenCount]), [['example-bank.test', 2], ['example-shop.test', 1], ['example-gov.test', 1]]);
+  assert.deepEqual(query.listFlavors({ access: 'public' }).map((flavor) => [flavor.id, flavor.sectionCount]), [['fund-list', 2], ['checkout', 1], ['otp-step', 1]]);
+  assert.deepEqual(query.listProducts({ access: 'public' }).map((product) => [product.id, product.sectionCount]), [['example-bank.test', 2], ['example-shop.test', 1], ['example-gov.test', 1]]);
   assert.deepEqual(query.listProducts({ access: 'public', category: 'shopping' }).map((product) => product.id), ['example-shop.test']);
   assert.equal(query.getProduct({ access: 'public', id: 'example-gov.test' }).category, null);
   assert.equal(query.getFlavor({ access: 'public', id: 'checkout' }).nameTh, null);
@@ -104,22 +104,22 @@ test('flavors and products list only what has servable screens, with counts', ()
 
 test('unknown ids give a typed error', () => {
   const failsWith = (code) => (error) => error instanceof LibraryError && error.code === code;
-  assert.throws(() => query.getScreen({ access: 'public', id: 'nope' }), failsWith('unknown_screen'));
+  assert.throws(() => query.getSection({ access: 'public', id: 'nope' }), failsWith('unknown_section'));
   assert.throws(() => query.getFlavor({ access: 'public', id: 'nope' }), failsWith('unknown_flavor'));
   assert.throws(() => query.getFlavor({ access: 'public', id: 'page-chrome' }), failsWith('unknown_flavor'));
   assert.throws(() => query.getFlavor({ access: 'public', id: 'empty-flavor' }), failsWith('unknown_flavor'));
   assert.throws(() => query.getProduct({ access: 'public', id: 'nope' }), failsWith('unknown_product'));
-  assert.throws(() => query.searchScreens({ access: 'public', flavor: 'nope' }), failsWith('unknown_flavor'));
-  assert.throws(() => query.searchScreens({ access: 'public', product: 'nope' }), failsWith('unknown_product'));
-  assert.throws(() => query.searchScreens({ access: 'public', limit: 0 }), failsWith('invalid_argument'));
-  assert.throws(() => query.searchScreens({ access: 'everyone' }), failsWith('invalid_access'));
+  assert.throws(() => query.searchSections({ access: 'public', flavor: 'nope' }), failsWith('unknown_flavor'));
+  assert.throws(() => query.searchSections({ access: 'public', product: 'nope' }), failsWith('unknown_product'));
+  assert.throws(() => query.searchSections({ access: 'public', limit: 0 }), failsWith('invalid_argument'));
+  assert.throws(() => query.searchSections({ access: 'everyone' }), failsWith('invalid_access'));
   assert.throws(() => query.listFlavors({}), failsWith('invalid_access'));
 });
 
 test('a blocked version is treated like one that was never published', () => {
   const blocking = createLibraryQuery(library, { isBlocked: ({ version }) => version.id === 'example-shop.test__pay__desktop__t0@2026-11-04' });
-  assert.throws(() => blocking.getScreen({ access: 'member', id: 'example-shop.test__pay__desktop__t0' }), LibraryError);
-  assert.equal(blocking.searchScreens({ access: 'member' }).total, 3);
+  assert.throws(() => blocking.getSection({ access: 'member', id: 'example-shop.test__pay__desktop__t0' }), LibraryError);
+  assert.equal(blocking.searchSections({ access: 'member' }).total, 3);
 });
 
 test('image keys resolve only for servable variants, to everyone', () => {
@@ -157,18 +157,18 @@ test('an icon resolves only for a product that has a servable screen, and never 
 });
 
 test('a screen reports the pixel size of its latest servable image', () => {
-  assert.deepEqual(query.getScreenSize({ access: 'public', id: 'example-bank.test__funds__mobile__t0' }), { width: 120, height: 260 });
-  assert.throws(() => query.getScreenSize({ access: 'public', id: 'example-shop.test__pay__desktop__t1' }), (error) => error.code === 'unknown_screen');
+  assert.deepEqual(query.getSectionSize({ access: 'public', id: 'example-bank.test__funds__mobile__t0' }), { width: 120, height: 260 });
+  assert.throws(() => query.getSectionSize({ access: 'public', id: 'example-shop.test__pay__desktop__t1' }), (error) => error.code === 'unknown_section');
 });
 
 test('a screen says which page it was cut from and which section of that page it is', () => {
-  assert.deepEqual(query.getScreenSource({ access: 'public', id: 'example-shop.test__pay__desktop__t0' }), {
-    kind: 'website', pageTitle: 'ชำระเงิน', pagePath: '/pay', section: 1, sectionCount: 2,
+  assert.deepEqual(query.getSectionSource({ access: 'public', id: 'example-shop.test__pay__desktop__t0' }), {
+    kind: 'website', pageId: query.listScreens({ access: 'public', product: 'example-shop.test' })[0].pageId, pageTitle: 'ชำระเงิน', pagePath: '/pay', section: 1, sectionCount: 2,
   });
-  assert.deepEqual(query.getScreenSource({ access: 'public', id: 'example-bank.test__funds__mobile__t0' }), {
-    kind: 'website', pageTitle: 'กองทุนทั้งหมด Example Bank', pagePath: '/funds', section: 1, sectionCount: 1,
+  assert.deepEqual(query.getSectionSource({ access: 'public', id: 'example-bank.test__funds__mobile__t0' }), {
+    kind: 'website', pageId: query.listScreens({ access: 'public', product: 'example-bank.test', viewport: 'mobile' })[0].pageId, pageTitle: 'กองทุนทั้งหมด Example Bank', pagePath: '/funds', section: 1, sectionCount: 1,
   });
-  assert.throws(() => query.getScreenSource({ access: 'public', id: 'example-shop.test__pay__desktop__t1' }), (error) => error.code === 'unknown_screen');
+  assert.throws(() => query.getSectionSource({ access: 'public', id: 'example-shop.test__pay__desktop__t1' }), (error) => error.code === 'unknown_section');
 });
 
 // Kinds, capture months and Flows. The fixture library has only Website Screens and no Flows, so these
@@ -194,17 +194,17 @@ const withKinds = {
 const kindQuery = createLibraryQuery(withKinds);
 
 test('a screen with no kind is a website screen, and products list the kinds they have', () => {
-  assert.equal(query.getScreenSource({ access: 'public', id: 'example-bank.test__funds__mobile__t0' }).kind, 'website');
+  assert.equal(query.getSectionSource({ access: 'public', id: 'example-bank.test__funds__mobile__t0' }).kind, 'website');
   assert.deepEqual(query.getProduct({ access: 'public', id: 'example-bank.test' }).kinds, ['website']);
   assert.deepEqual(kindQuery.getProduct({ access: 'public', id: 'example-bank.test' }).kinds, ['website', 'mobile-app']);
 });
 
 test('products and screens narrow to a kind, with counts for that kind only', () => {
-  assert.deepEqual(kindQuery.listProducts({ access: 'public', kind: 'mobile-app' }).map((product) => [product.id, product.screenCount]), [['example-bank.test', 3]]);
-  assert.deepEqual(kindQuery.listProducts({ access: 'public', kind: 'website' }).map((product) => [product.id, product.screenCount]), [['example-bank.test', 2], ['example-shop.test', 1], ['example-gov.test', 1]]);
+  assert.deepEqual(kindQuery.listProducts({ access: 'public', kind: 'mobile-app' }).map((product) => [product.id, product.sectionCount]), [['example-bank.test', 3]]);
+  assert.deepEqual(kindQuery.listProducts({ access: 'public', kind: 'website' }).map((product) => [product.id, product.sectionCount]), [['example-bank.test', 2], ['example-shop.test', 1], ['example-gov.test', 1]]);
   assert.deepEqual(kindQuery.listProducts({ access: 'public', kind: 'web-app' }), []);
   assert.deepEqual(kindQuery.listProducts({ access: 'public', kind: 'mobile-app', category: 'shopping' }), []);
-  assert.equal(kindQuery.searchScreens({ access: 'public', kind: 'mobile-app' }).total, 3);
+  assert.equal(kindQuery.searchSections({ access: 'public', kind: 'mobile-app' }).total, 3);
   assert.throws(() => kindQuery.getProduct({ access: 'public', id: 'example-shop.test', kind: 'mobile-app' }), (error) => error.code === 'unknown_product');
   assert.throws(() => kindQuery.listProducts({ access: 'public', kind: 'tablet' }), (error) => error.code === 'invalid_argument');
 });
@@ -222,12 +222,12 @@ test('a product lists its capture months newest first, and a month shows screens
   const lateFlow = { id: 'late', productId: 'example-gov.test', kind: 'website', name: 'Late', capturedAt: '2026-12-05T09:00:00Z', screenIds: ['example-gov.test__login__mobile__t0'] };
   const withLateFlow = createLibraryQuery({ ...withKinds, flows: [lateFlow] });
   assert.deepEqual(withLateFlow.listProductMonths({ access: 'public', id: 'example-gov.test' }), ['2026-12', '2026-11']);
-  const october = kindQuery.searchScreens({ access: 'member', product: 'example-bank.test', kind: 'website', month: '2026-10' });
+  const october = kindQuery.searchSections({ access: 'member', product: 'example-bank.test', kind: 'website', month: '2026-10' });
   assert.deepEqual(everyScreenId(october.results), ['example-bank.test__funds__desktop__t0']);
-  const september = kindQuery.searchScreens({ access: 'member', product: 'example-bank.test', kind: 'mobile-app', month: '2026-09' });
+  const september = kindQuery.searchSections({ access: 'member', product: 'example-bank.test', kind: 'mobile-app', month: '2026-09' });
   assert.deepEqual(everyScreenId(september.results), ['example-bank.test__app1__mobile__t0']);
   // A Screen with no newer Version in the month is still there; the month never hides it.
-  assert.equal(kindQuery.searchScreens({ access: 'member', product: 'example-bank.test', kind: 'mobile-app', month: '2026-11' }).total, 3);
+  assert.equal(kindQuery.searchSections({ access: 'member', product: 'example-bank.test', kind: 'mobile-app', month: '2026-11' }).total, 3);
 });
 
 test('a capture late on the last day of a month in UTC belongs to the next month in Bangkok', () => {
@@ -271,8 +271,39 @@ test('a block or error page is never served: the error-page flavor (and the othe
     ],
   };
   const served = createLibraryQuery(blocked);
-  const ids = everyScreenId(served.searchScreens({ access: 'member', limit: 100 }).results);
+  const ids = everyScreenId(served.searchSections({ access: 'member', limit: 100 }).results);
   assert.ok(ids.includes('fine-with-status'));
   assert.ok(!ids.includes('block-by-flavor') && !ids.includes('block-by-status') && !ids.includes('lower-slice-of-block'));
-  assert.throws(() => served.getScreen({ access: 'member', id: 'block-by-status' }), (error) => error.code === 'unknown_screen');
+  assert.throws(() => served.getSection({ access: 'member', id: 'block-by-status' }), (error) => error.code === 'unknown_section');
+});
+
+// Screens: one whole captured page at one size, made of its Sections.
+test('a screen is a page at one size, with its sections in order; both sizes list the same pages', () => {
+  const screens = query.listScreens({ access: 'public', product: 'example-shop.test' });
+  assert.equal(screens.length, 1);
+  const [pay] = screens;
+  assert.equal(pay.pagePath, '/pay');
+  assert.equal(pay.viewport, 'desktop');
+  assert.equal(pay.sectionCount, pay.sections.length);
+  assert.match(pay.id, /^example-shop\.test__p[0-9a-f]{8}__desktop$/);
+  assert.equal(query.getScreen({ access: 'public', id: pay.id }).pagePath, '/pay');
+  assert.throws(() => query.getScreen({ access: 'public', id: 'nope' }), (error) => error.code === 'unknown_screen');
+  // The bank's funds page was captured at both sizes: one Screen each, the same page id.
+  const bank = query.listScreens({ access: 'public', product: 'example-bank.test' });
+  assert.deepEqual(bank.map((screen) => screen.viewport).sort(), ['desktop', 'mobile']);
+  assert.equal(new Set(bank.map((screen) => screen.pageId)).size, 1);
+  assert.equal(query.getProduct({ access: 'public', id: 'example-bank.test' }).pageCount, 1);
+});
+
+test('two records for the same section count once, the newest', () => {
+  const twice = {
+    ...library,
+    screens: [...library.screens, {
+      ...appScreen(1, 'otp-step', '2026-11-09T09:00:00Z'), kind: 'website', id: 'dup-of-funds', productId: 'example-bank.test', viewport: 'mobile',
+      pageUrl: library.screens.find((s) => s.id === 'example-bank.test__funds__mobile__t0').pageUrl, tileIndex: 0,
+    }],
+  };
+  const [mobile] = createLibraryQuery(twice).listScreens({ access: 'public', product: 'example-bank.test', viewport: 'mobile' });
+  assert.equal(mobile.sectionCount, 1);
+  assert.equal(mobile.sections[0].id, 'dup-of-funds');
 });

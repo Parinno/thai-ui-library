@@ -14,7 +14,7 @@ export default function AboutPage() {
       </header>
 
       <p>
-        Thai UI Library collects real Screens from Thai digital products, sorted by page type,
+        Thai UI Library collects real Screens from Thai digital products, sorted by pattern,
         so designers and AI agents can see how Thai products solve each kind of UI problem before designing their own.
       </p>
       <p>

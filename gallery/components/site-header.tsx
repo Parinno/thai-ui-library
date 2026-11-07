@@ -3,7 +3,7 @@ import Link from 'next/link';
 import NavLink from './nav-link';
 import SiteSearch from './site-search';
 
-// Wordmark, a page-type search and About. The Product Kinds are in the rail beside the page. Until the
+// Wordmark, a pattern search and About. The Product Kinds are in the rail beside the page. Until the
 // address is read (or on a page built ahead, like the 404) the links fall back to plain links.
 export default function SiteHeader() {
   return (

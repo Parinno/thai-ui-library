@@ -1,11 +1,11 @@
 // Screens are tall slices of a page, and a card only shows part of one. Cropped from the top, a card can
-// show a banner or a header instead of the pattern its page type names. These choices were made by eye
-// on the published sample (2026-11-07): which Screen stands for each page type, and how far down its
+// show a banner or a header instead of the pattern its pattern names. These choices were made by eye
+// on the published sample (2026-11-07): which Screen stands for each pattern, and how far down its
 // pattern starts, as a share of the image height. Recheck them when a Screen is captured again.
 
 type Crop = { screen: string; top: number };
 
-// The Screen shown for a page type on /flavors. Types not listed use their first Screen from the top.
+// The Screen shown for a pattern on /flavors. Types not listed use their first Screen from the top.
 export const flavorPreviews: Record<string, Crop> = {
   'about-page': { screen: 'innovestx.co.th__account__mobile__t0', top: 0.08 },
   'app-feature-showcase': { screen: 'dime.co.th__fund__mobile__t4', top: 0 },

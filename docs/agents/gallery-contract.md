@@ -17,6 +17,8 @@ Image keys are content-addressed: `<sha256>` is the hash of the file's own bytes
 
 ## library.json
 
+The `screens` list holds Section records: one slice of a page, cut in reading order. A Screen (one whole page at one size) is the Sections that share a `productId`, `pageUrl` and `viewport` (ADR 0009).
+
 ```jsonc
 {
   "sample": true,                       // true = sample built from prototype captures, not a library run

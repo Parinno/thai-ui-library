@@ -5,7 +5,7 @@ export const tileFrame = {
   mobile: { aspectRatio: '9 / 16', heightPerWidth: 16 / 9 },
 } as const;
 
-// A page type's preview on /flavors and the home page. Mobile previews are 3:4, shorter than a mobile
+// A pattern's preview on /flavors and the home page. Mobile previews are 3:4, shorter than a mobile
 // card, so the pattern fills them; desktop previews keep the desktop card's frame (cut to 3:4, a desktop
 // page would lose its sides).
 export const flavorPreviewFrame = {

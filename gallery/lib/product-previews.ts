@@ -15,7 +15,7 @@ export type ProductSummary = {
   iconUrl: string | null;
   iconWidth: number | null;
   iconHeight: number | null;
-  screenCount: number;
+  pageCount: number;
   preview: { src: string; width: number; height: number; position: string } | null;
 };
 
@@ -23,11 +23,11 @@ export type ProductSummary = {
 // first Screen not showing a capture problem, a popup or heavy blur. Most Screens first.
 export function productSummaries(productKind: Kind, device: Device): ProductSummary[] {
   return query.listProducts({ access: ACCESS, kind: productKind })
-    .map((product) => ({ product, sample: query.searchScreens({ access: ACCESS, kind: productKind, product: product.id, viewport: device, limit: EVERY_SCREEN }) }))
+    .map((product) => ({ product, sample: query.searchSections({ access: ACCESS, kind: productKind, product: product.id, viewport: device, limit: EVERY_SCREEN }), pages: query.listScreens({ access: ACCESS, kind: productKind, product: product.id, viewport: device }) }))
     .filter(({ sample }) => sample.total > 0)
-    .map(({ product, sample }) => {
+    .map(({ product, sample, pages }) => {
       const pick = sample.results.find((screen) => !isCaptureProblem(screen.flavor) && isFeaturable(screen.id)) ?? sample.results[0];
-      const size = query.getScreenSize({ access: ACCESS, id: pick.id });
+      const size = query.getSectionSize({ access: ACCESS, id: pick.id });
       return {
         id: product.id,
         productKind,
@@ -38,7 +38,7 @@ export function productSummaries(productKind: Kind, device: Device): ProductSumm
         iconUrl: product.iconUrl,
         iconWidth: product.iconWidth,
         iconHeight: product.iconHeight,
-        screenCount: sample.total,
+        pageCount: pages.length,
         preview: {
           src: pick.imageUrl,
           width: size.width,
@@ -47,5 +47,5 @@ export function productSummaries(productKind: Kind, device: Device): ProductSumm
         },
       };
     })
-    .sort((a, b) => b.screenCount - a.screenCount || a.name.localeCompare(b.name));
+    .sort((a, b) => b.pageCount - a.pageCount || a.name.localeCompare(b.name));
 }

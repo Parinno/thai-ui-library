@@ -1,4 +1,4 @@
-// Page types the classifier gave to captures that did not get the product's own page: a page that had
+// Patterns the classifier gave to captures that did not get the product's own page: a page that had
 // not drawn yet. They stay in the library as captured, but are not featured, and their Screens say what
 // they are. A firewall's block page is not served at all (the query service refuses it).
 const captureProblemFlavors = new Set(['blank-page']);

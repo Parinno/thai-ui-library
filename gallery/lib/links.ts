@@ -13,20 +13,24 @@ export function kindHref(productKind: Kind, category?: string) {
   return `/${productKind}${category ? `?category=${encodeURIComponent(category)}` : ''}`;
 }
 
-export function pageTypesHref(productKind: Kind) {
-  return `/${productKind}/page-types`;
+export function patternsHref(productKind: Kind) {
+  return `/${productKind}/patterns`;
 }
 
 export function flavorHref(productKind: Kind, flavorId: string, filters: FlavorFilters = {}) {
   const params = new URLSearchParams();
   if (filters.product) params.set('product', filters.product);
   const search = params.toString();
-  return `/${productKind}/page-types/${encodeURIComponent(flavorId)}${search ? `?${search}` : ''}`;
+  return `/${productKind}/patterns/${encodeURIComponent(flavorId)}${search ? `?${search}` : ''}`;
 }
 
 // A Product's page for one capture month; without a month, the address that redirects to the latest.
 export function productHref(productKind: Kind, productId: string, device: Device, month?: string) {
   return inProduct(productKind, `/${productKind}/${encodeURIComponent(productId)}${month ? `/${month}` : ''}`, device);
+}
+
+export function productPatternsHref(productKind: Kind, productId: string, month: string, device: Device) {
+  return inProduct(productKind, `/${productKind}/${encodeURIComponent(productId)}/${month}/patterns`, device);
 }
 
 export function productFlowsHref(productKind: Kind, productId: string, month: string, device: Device) {

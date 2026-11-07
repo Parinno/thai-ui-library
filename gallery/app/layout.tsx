@@ -20,7 +20,7 @@ const plexThai = IBM_Plex_Sans_Thai({
 
 export const metadata: Metadata = {
   title: { default: 'Thai UI Library — UI reference from Thai digital products', template: '%s · Thai UI Library' },
-  description: 'Real Screens from Thai websites, sorted by page type, for designers and AI agents who want to see how Thai products solve UI problems.',
+  description: 'Real Screens from Thai websites, sorted by pattern, for designers and AI agents who want to see how Thai products solve UI problems.',
   robots: { index: true, follow: true },
 };
 

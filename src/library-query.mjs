@@ -1,6 +1,7 @@
 // Read-only questions about the published library. The gallery and the MCP server both ask here,
 // so the rule for what may be shown to anyone lives in exactly one place: isServable.
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 
 export const PAGE_CHROME = 'page-chrome';
@@ -12,7 +13,7 @@ export const KINDS = ['website', 'web-app', 'mobile-app'];
 const ACCESS_LEVELS = ['public', 'member'];
 const DEFAULT_LIMIT = 20;
 
-// code is one of: unknown_screen, unknown_flavor, unknown_product, unknown_flow, unknown_image, invalid_access, invalid_argument
+// code is one of: unknown_screen, unknown_section, unknown_flavor, unknown_product, unknown_flow, unknown_image, invalid_access, invalid_argument
 export class LibraryError extends Error {
   constructor(code, message) {
     super(message);
@@ -50,9 +51,14 @@ export function monthOf(capturedAt) {
   return new Date(new Date(capturedAt).getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 7);
 }
 
-// A Screen with no kind is a Website Screen.
+// A Section with no kind is a Website Section.
 function kindOf(screen) {
   return screen.kind ?? 'website';
+}
+
+// The page a Section was cut from, the same at every size: a short hash of its address, so it fits in a URL.
+function pageIdOf(section) {
+  return crypto.createHash('sha1').update(section.pageUrl).digest('hex').slice(0, 8);
 }
 
 export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBlocked = () => false } = {}) {
@@ -141,14 +147,14 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     return counts;
   }
 
-  function flavorView(flavor, screenCount) {
-    return { id: flavor.id, name: flavor.name, nameTh: flavor.nameTh ?? null, screenCount };
+  function flavorView(flavor, sectionCount) {
+    return { id: flavor.id, name: flavor.name, nameTh: flavor.nameTh ?? null, sectionCount };
   }
 
   // The Product's logo, when the store has one: where to fetch it and its size. Null when it has none.
-  function productView(product, screenCount, kinds) {
+  function productView(product, sectionCount, pageCount, kinds) {
     return {
-      id: product.id, name: product.name, domain: product.domain, category: product.category ?? null, kinds, screenCount,
+      id: product.id, name: product.name, domain: product.domain, category: product.category ?? null, kinds, sectionCount, pageCount,
       iconUrl: product.iconKey ? imageUrlFor(product.iconKey) : null,
       iconWidth: product.iconKey ? product.iconWidth ?? null : null,
       iconHeight: product.iconKey ? product.iconHeight ?? null : null,
@@ -167,7 +173,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
       .map((flavor) => flavorView(flavor, counts.get(flavor.id)));
   }
 
-  // With a kind, only the Products that have Screens of that kind, counted on those Screens.
+  // With a kind, only the Products that have Sections of that kind, counted on those Sections.
   function listProducts({ access, kind, category }) {
     checkAccess(access);
     checkKind(kind);
@@ -177,7 +183,8 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
       .filter((product) => counts.has(product.id) && (category === undefined || product.category === category))
       .map((product) => {
         const kinds = KINDS.filter((candidate) => entries.some(({ screen }) => screen.productId === product.id && kindOf(screen) === candidate));
-        return productView(product, counts.get(product.id), kinds);
+        const pages = new Set(entries.filter(({ screen }) => screen.productId === product.id && (kind === undefined || kindOf(screen) === kind)).map(({ screen }) => pageIdOf(screen)));
+        return productView(product, counts.get(product.id), pages.size, kinds);
       });
   }
 
@@ -205,7 +212,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     return [...months].sort().reverse();
   }
 
-  function searchScreens({ access, text, flavor, product, category, kind, month, viewport, limit = DEFAULT_LIMIT, offset = 0 }) {
+  function searchSections({ access, text, flavor, product, category, kind, month, viewport, limit = DEFAULT_LIMIT, offset = 0 }) {
     checkAccess(access);
     checkKind(kind);
     if (!Number.isInteger(limit) || limit < 1) throw new LibraryError('invalid_argument', `limit must be a whole number of at least 1, got ${JSON.stringify(limit)}`);
@@ -233,10 +240,10 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     };
   }
 
-  function getScreen({ access, id }) {
+  function getSection({ access, id }) {
     checkAccess(access);
     const entry = servableScreens().find(({ screen }) => screen.id === id);
-    if (!entry) throw new LibraryError('unknown_screen', `No screen "${id}" in the library`);
+    if (!entry) throw new LibraryError('unknown_section', `No section "${id}" in the library`);
     return {
       ...screenView(entry, access),
       versions: entry.versions.map((version) => versionView(entry.screen, version, version.id, access)),
@@ -244,30 +251,78 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
   }
 
   // The pixel size of the Screen's latest servable image, so pages can reserve its space. Not part of the seven-field result.
-  function getScreenSize({ access, id }) {
+  function getSectionSize({ access, id }) {
     checkAccess(access);
     const entry = servableScreens().find(({ screen }) => screen.id === id);
-    if (!entry) throw new LibraryError('unknown_screen', `No screen "${id}" in the library`);
+    if (!entry) throw new LibraryError('unknown_section', `No section "${id}" in the library`);
     return { width: entry.versions[0].width, height: entry.versions[0].height };
   }
 
   // Where the Screen was cut from: the page's title and path, and which of that page's sections (tiles) it is.
   // Sections are counted over the whole captured page, including ones never served, so the numbers stay put.
   // Not part of the seven-field result.
-  function getScreenSource({ access, id }) {
+  function getSectionSource({ access, id }) {
     checkAccess(access);
     const entry = servableScreens().find(({ screen }) => screen.id === id);
-    if (!entry) throw new LibraryError('unknown_screen', `No screen "${id}" in the library`);
+    if (!entry) throw new LibraryError('unknown_section', `No section "${id}" in the library`);
     const { screen } = entry;
     const samePage = library.screens.filter((other) => other.productId === screen.productId
       && other.pageUrl === screen.pageUrl && other.viewport === screen.viewport);
     return {
       kind: kindOf(screen),
+      pageId: pageIdOf(screen),
       pageTitle: screen.pageTitle ?? null,
       pagePath: new URL(screen.pageUrl).pathname,
       section: screen.tileIndex + 1,
       sectionCount: Math.max(...samePage.map((other) => other.tileIndex)) + 1,
     };
+  }
+
+  // A Screen is one whole captured page at one size: its Sections stacked in the order they were cut.
+  // Two records for the same Section (a page captured twice and tagged twice) count once, the newest.
+  function screenViews({ access, kind, product, month, viewport }) {
+    const bySection = new Map();
+    for (const entry of servableScreens({ month })) {
+      const { screen } = entry;
+      if ((kind !== undefined && kindOf(screen) !== kind) || (product !== undefined && screen.productId !== product)
+        || (viewport !== undefined && screen.viewport !== viewport)) continue;
+      const key = `${screen.productId}|${pageIdOf(screen)}|${screen.viewport}`;
+      const sections = bySection.get(key) ?? new Map();
+      const kept = sections.get(screen.tileIndex);
+      if (!kept || entry.versions[0].capturedAt > kept.versions[0].capturedAt) sections.set(screen.tileIndex, entry);
+      bySection.set(key, sections);
+    }
+    return [...bySection.values()].map((sections) => {
+      const ordered = [...sections.values()].sort((a, b) => a.screen.tileIndex - b.screen.tileIndex);
+      const { screen } = ordered[0];
+      return {
+        id: `${screen.productId}__p${pageIdOf(screen)}__${screen.viewport}`,
+        pageId: pageIdOf(screen),
+        product: screen.productId,
+        kind: kindOf(screen),
+        viewport: screen.viewport,
+        pageTitle: screen.pageTitle ?? null,
+        pagePath: new URL(screen.pageUrl).pathname,
+        capturedAt: ordered.map((entry) => entry.versions[0].capturedAt).sort().at(-1),
+        sectionCount: ordered.length,
+        sections: ordered.map((entry) => screenView(entry, access)),
+      };
+    }).sort((a, b) => a.pagePath.length - b.pagePath.length || a.pagePath.localeCompare(b.pagePath));
+  }
+
+  // The Screens of a Product, a kind, a capture month or a size, in page order. The same pages at every size.
+  function listScreens({ access, kind, product, month, viewport }) {
+    checkAccess(access);
+    checkKind(kind);
+    if (product !== undefined) getProduct({ access, id: product });
+    return screenViews({ access, kind, product, month, viewport });
+  }
+
+  function getScreen({ access, id }) {
+    checkAccess(access);
+    const found = screenViews({ access }).find((screen) => screen.id === id);
+    if (!found) throw new LibraryError('unknown_screen', `No screen "${id}" in the library`);
+    return found;
   }
 
   function flowView(flow, screenCount) {
@@ -340,5 +395,5 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     throw new LibraryError('unknown_image', 'No servable image has that key');
   }
 
-  return { listFlavors, listProducts, listProductMonths, getFlavor, getProduct, listFlows, listFlowNames, getFlow, searchScreens, getScreen, getScreenSize, getScreenSource, resolveImage };
+  return { listFlavors, listProducts, listProductMonths, listScreens, getScreen, getFlavor, getProduct, listFlows, listFlowNames, getFlow, searchSections, getSection, getSectionSize, getSectionSource, resolveImage };
 }

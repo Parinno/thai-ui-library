@@ -4,13 +4,13 @@ import ScreenGrid from '@/components/screen-grid';
 import FilterGroup, { type FilterOption } from '@/components/filter-group';
 import { ACCESS, orNotFound, query } from '@/lib/library';
 import { applyFlavorFilters, flavorSample, readFlavorFilters } from '@/lib/browse-context';
-import { flavorHref, pageTypesHref, type FlavorFilters } from '@/lib/links';
+import { flavorHref, patternsHref, type FlavorFilters } from '@/lib/links';
 import { isCaptureProblem } from '@/lib/capture-flags';
 import { DEFAULT_DEVICE } from '@/lib/device-mode';
 import { kindOrNotFound } from '@/lib/kind-route';
 import { kindDevice, kindLabel } from '@/lib/product-kinds';
 import { pageCount } from '@/lib/page-groups';
-import { count, flavorTitle, fromPagesLabel, kindScreensLabel, screensLabel, widthWord } from '@/lib/words';
+import { count, flavorTitle, fromPagesLabel, kindSectionsLabel, sectionsLabel, widthWord } from '@/lib/words';
 
 type Props = {
   params: Promise<{ kind: string; id: string }>;
@@ -22,14 +22,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const kind = kindOrNotFound(kindName);
   const flavor = orNotFound(() => query.getFlavor({ access: ACCESS, id }));
   return {
-    title: `${flavorTitle(flavor)} — Thai ${kindLabel[kind]} Screens`,
-    description: `${flavorTitle(flavor)} examples from Thai ${kindLabel[kind]} Products: ${screensLabel(flavor.screenCount)} in the library`,
-    // Filtered views repeat the same Screens; point search engines at the plain page.
-    alternates: { canonical: `/${kind}/page-types/${encodeURIComponent(id)}` },
+    title: `${flavorTitle(flavor)} — Thai ${kindLabel[kind]} Sections`,
+    description: `${flavorTitle(flavor)} examples from Thai ${kindLabel[kind]} Products: ${sectionsLabel(flavor.sectionCount)} in the library`,
+    // Filtered views repeat the same Sections; point search engines at the plain page.
+    alternates: { canonical: `/${kind}/patterns/${encodeURIComponent(id)}` },
   };
 }
 
-// One page type across Products, shown at Desktop size. The Product filter narrows it.
+// One pattern across Products, shown at Desktop size. The Product filter narrows it.
 export default async function FlavorPage({ params, searchParams }: Props) {
   const { kind: kindName, id } = await params;
   const kind = kindOrNotFound(kindName);
@@ -42,7 +42,7 @@ export default async function FlavorPage({ params, searchParams }: Props) {
   const isFiltered = filters.product !== undefined;
   const hrefFor = (next: FlavorFilters) => flavorHref(kind, id, next);
 
-  // Options come from this page type's Screens.
+  // Options come from this pattern's Sections.
   const productIds = [...new Set(sample.map((screen) => screen.product))];
   const productOptions: FilterOption[] = [
     { label: 'All products', count: sample.length, href: hrefFor({}), isCurrent: !filters.product },
@@ -57,7 +57,7 @@ export default async function FlavorPage({ params, searchParams }: Props) {
   return (
     <div className="wrap page">
       <nav aria-label="Breadcrumb" className="breadcrumb">
-        <Link href={pageTypesHref(kind)}>Page types</Link>
+        <Link href={patternsHref(kind)}>Patterns</Link>
         <span aria-hidden="true">/</span>
         <span aria-current="page">{flavorTitle(flavor)}</span>
       </nav>
@@ -65,8 +65,8 @@ export default async function FlavorPage({ params, searchParams }: Props) {
         <h1>{flavorTitle(flavor)}</h1>
         <p className="page-lead data">
           {total === 0
-            ? `No ${widthWord(kind, device)}Screens`
-            : `${kindScreensLabel(kind, total, device)}${fromPagesLabel(pageCount(sample))}`}
+            ? `No ${widthWord(kind, device)}Sections`
+            : `${kindSectionsLabel(kind, total, device)}${fromPagesLabel(pageCount(sample))}`}
         </p>
       </header>
 
@@ -77,7 +77,7 @@ export default async function FlavorPage({ params, searchParams }: Props) {
       ) : (
         <>
           {productIds.length > 1 ? (
-            <section className="filters" aria-label="Filter Screens">
+            <section className="filters" aria-label="Filter Sections">
               <FilterGroup label="Product" options={productOptions} />
             </section>
           ) : null}
@@ -89,7 +89,7 @@ export default async function FlavorPage({ params, searchParams }: Props) {
           {/* Says how many match once a filter is on; the heading already gives the total. */}
           <div className={`results-bar${isFiltered ? '' : ' is-quiet'}`}>
             <p aria-live="polite" className="data">
-              {isFiltered ? `${count(shown.length)} of ${kindScreensLabel(kind, sample.length, device)}` : ''}
+              {isFiltered ? `${count(shown.length)} of ${kindSectionsLabel(kind, sample.length, device)}` : ''}
             </p>
             {isFiltered ? <Link href={hrefFor({})} className="text-link" scroll={false} replace>Clear filter</Link> : null}
           </div>

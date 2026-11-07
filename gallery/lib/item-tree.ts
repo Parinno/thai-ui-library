@@ -1,8 +1,8 @@
-// The items on a Product page's sidebar: page types gathered into groups, or Flows. Each has a Screen
-// count; a group's count is its page types' together. The address picks one with ?item=.
+// The items on a Product page's sidebar: patterns gathered into groups, or Flows. Each has a Section
+// count where it means something; a group's count is its patterns' together. The address picks one with ?item=.
 import type { TreeIconName } from '@/components/icons';
 
-export type TreeItem = { id: string; label: string; count: number; icon: TreeIconName; children?: TreeItem[] };
+export type TreeItem = { id: string; label: string; count?: number; icon: TreeIconName; children?: TreeItem[] };
 
 export function everyItem(items: TreeItem[]): TreeItem[] {
   return items.flatMap((item) => [item, ...everyItem(item.children ?? [])]);

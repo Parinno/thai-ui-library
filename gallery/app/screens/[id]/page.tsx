@@ -20,7 +20,7 @@ type Props = {
 };
 
 function describe(id: string) {
-  const screen = orNotFound(() => query.getScreen({ access: ACCESS, id }));
+  const screen = orNotFound(() => query.getSection({ access: ACCESS, id }));
   const flavor = query.getFlavor({ access: ACCESS, id: screen.flavor });
   const product = query.getProduct({ access: ACCESS, id: screen.product });
   return { screen, flavor, product };
@@ -29,7 +29,7 @@ function describe(id: string) {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const { screen, flavor, product } = describe(id);
-  const { kind } = query.getScreenSource({ access: ACCESS, id });
+  const { kind } = query.getSectionSource({ access: ACCESS, id });
   return {
     title: `${flavorTitle(flavor)} · ${product.name}`,
     description: `${flavorTitle(flavor)} from ${product.name}, ${kindLabel[kind]}${kind === 'website' ? `, ${viewportLabel[screen.viewport].toLowerCase()}` : ''}, captured ${capturedDate(screen.capturedAt)}`,
@@ -48,8 +48,8 @@ function placeIn(context: BrowseContext, id: string) {
 export default async function ScreenPage({ params, searchParams }: Props) {
   const { id } = await params;
   const { screen, flavor, product } = describe(id);
-  const size = query.getScreenSize({ access: ACCESS, id });
-  const source = query.getScreenSource({ access: ACCESS, id });
+  const size = query.getSectionSize({ access: ACCESS, id });
+  const source = query.getSectionSource({ access: ACCESS, id });
   const section = sectionLabel(source);
   const category = categoryName(product.category);
 
@@ -76,12 +76,12 @@ export default async function ScreenPage({ params, searchParams }: Props) {
   const sections = pageSections(context, id);
   const capturedOn = capturedDate(screen.capturedAt);
   const stepper = position >= 0 && results.length > 1 ? (
-    <nav className="pager" aria-label="Screens in this list">
-      {previousHref ? <StepLink hrefs={stepHrefs} position={position} direction={-1} label="Previous Screen" keys="ArrowLeft" />
-        : <button type="button" className="button button-quiet" disabled aria-label="Previous Screen"><span aria-hidden="true">←</span></button>}
-      <span className="pager-count data" aria-label={`Screen ${count(position + 1)} of ${count(results.length)} in ${scope}`}>{count(position + 1)} / {count(results.length)}</span>
-      {nextHref ? <StepLink hrefs={stepHrefs} position={position} direction={1} label="Next Screen" keys="ArrowRight" />
-        : <button type="button" className="button button-quiet" disabled aria-label="Next Screen"><span aria-hidden="true">→</span></button>}
+    <nav className="pager" aria-label="Sections in this list">
+      {previousHref ? <StepLink hrefs={stepHrefs} position={position} direction={-1} label="Previous Section" keys="ArrowLeft" />
+        : <button type="button" className="button button-quiet" disabled aria-label="Previous Section"><span aria-hidden="true">←</span></button>}
+      <span className="pager-count data" aria-label={`Section ${count(position + 1)} of ${count(results.length)} in ${scope}`}>{count(position + 1)} / {count(results.length)}</span>
+      {nextHref ? <StepLink hrefs={stepHrefs} position={position} direction={1} label="Next Section" keys="ArrowRight" />
+        : <button type="button" className="button button-quiet" disabled aria-label="Next Section"><span aria-hidden="true">→</span></button>}
     </nav>
   ) : null;
 
@@ -91,8 +91,8 @@ export default async function ScreenPage({ params, searchParams }: Props) {
               <h2 id="sections-title">Sections of this page <span className="data fact-note">{sections.length === source.sectionCount ? count(sections.length) : `${count(sections.length)} of ${count(source.sectionCount)}`}</span></h2>
               <ol>
                 {sections.map((sibling) => {
-                  const siblingSource = query.getScreenSource({ access: ACCESS, id: sibling.id });
-                  const siblingSize = query.getScreenSize({ access: ACCESS, id: sibling.id });
+                  const siblingSource = query.getSectionSource({ access: ACCESS, id: sibling.id });
+                  const siblingSize = query.getSectionSize({ access: ACCESS, id: sibling.id });
                   const frame = tileFrame[sibling.viewport];
                   return (
                     <li key={sibling.id}>

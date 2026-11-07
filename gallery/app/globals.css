@@ -544,3 +544,19 @@ span.month-menu-current { cursor: default; }
 @media (hover: hover) and (pointer: fine) {
   .segmented button[aria-checked='false']:hover { color: var(--color-ink); }
 }
+
+/* A page as one long image: its Sections stacked with no gap */
+.page-strip { list-style: none; margin: 0; padding: 0; border-radius: var(--radius-lg); overflow: hidden; background: var(--color-raised); }
+.page-strip-desktop { max-width: 960px; }
+.page-strip-mobile { width: 390px; max-width: 100%; }
+.page-strip a { display: block; }
+.page-strip img { width: 100%; height: auto; }
+/* A flat list of pages: every row is an item, none a group label */
+.item-tree-flat > ul > li > a { color: var(--color-ink-3); font-size: var(--text-sm); font-weight: 400; }
+.item-tree-flat > ul > li + li { margin-top: 0; }
+.item-tree-flat > ul > li > a[aria-current='true'] { color: var(--color-ink); }
+
+/* The Product page fills the panel, so the sidebar tone runs to the panel's bottom edge */
+.panel { display: flex; flex-direction: column; }
+.panel > .product { flex: 1; display: flex; flex-direction: column; }
+.panel > .product > .product-body { flex: 1; }

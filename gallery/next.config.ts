@@ -10,8 +10,11 @@ const config: NextConfig = {
   // The gallery was once organised by page type and Product alone; those addresses now live under Website.
   async redirects() {
     return [
-      { source: '/flavors', destination: '/website/page-types', permanent: true },
-      { source: '/flavors/:id', destination: '/website/page-types/:id', permanent: true },
+      { source: '/flavors', destination: '/website/patterns', permanent: true },
+      { source: '/flavors/:id', destination: '/website/patterns/:id', permanent: true },
+      // Page types are now called patterns.
+      { source: '/:kind/page-types', destination: '/:kind/patterns', permanent: true },
+      { source: '/:kind/page-types/:id', destination: '/:kind/patterns/:id', permanent: true },
       { source: '/products/:id', destination: '/website/:id', permanent: true },
     ];
   },

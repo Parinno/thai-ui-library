@@ -29,20 +29,30 @@ export function count(value: number) {
   return value.toLocaleString('en-US');
 }
 
-// "1 Screen", "12 Screens"
+// "1 Screen", "12 Screens" (the Screens of a Flow)
 export function screensLabel(value: number) {
   return `${count(value)} ${value === 1 ? 'Screen' : 'Screens'}`;
 }
 
-// "1 Mobile Screen", "12 Desktop Screens"
-export function deviceScreensLabel(value: number, device: string) {
-  return `${count(value)} ${viewportLabel[device]} ${value === 1 ? 'Screen' : 'Screens'}`;
+// "1 Section", "12 Sections" (a Section is one slice of a Screen)
+export function sectionsLabel(value: number) {
+  return `${count(value)} ${value === 1 ? 'Section' : 'Sections'}`;
 }
 
-// Only a Website has two widths, so only a Website's Screens are counted by width.
-// "12 Desktop Screens" on a Website, "12 Screens" on a Web App or Mobile App.
-export function kindScreensLabel(kind: string, value: number, device: string) {
-  return kind === 'website' ? deviceScreensLabel(value, device) : screensLabel(value);
+// "1 page", "3 pages"
+export function pagesLabel(value: number) {
+  return `${count(value)} ${value === 1 ? 'page' : 'pages'}`;
+}
+
+// "1 Mobile Section", "12 Desktop Sections"
+export function deviceSectionsLabel(value: number, device: string) {
+  return `${count(value)} ${viewportLabel[device]} ${value === 1 ? 'Section' : 'Sections'}`;
+}
+
+// Only a Website has two sizes, so only a Website's Sections are counted by size.
+// "12 Desktop Sections" on a Website, "12 Sections" on a Web App or Mobile App.
+export function kindSectionsLabel(kind: string, value: number, device: string) {
+  return kind === 'website' ? deviceSectionsLabel(value, device) : sectionsLabel(value);
 }
 
 // "Desktop " for a Website, nothing for the other kinds: goes before "Screens" in a sentence.
@@ -60,7 +70,7 @@ export function sectionLabel({ section, sectionCount }: { section: number; secti
   return sectionCount > 1 ? `Section ${section} of ${sectionCount}` : null;
 }
 
-// ", from 1 page", ", from 3 pages": ties a Screen count to the cards, one card per captured page.
+// ", from 1 page", ", from 3 pages": ties a Section count to the cards, one card per captured page.
 export function fromPagesLabel(value: number) {
   return `, from ${count(value)} ${value === 1 ? 'page' : 'pages'}`;
 }

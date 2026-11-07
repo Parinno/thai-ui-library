@@ -2,11 +2,11 @@ import Link from 'next/link';
 import type { ProductSummary } from '@/lib/product-previews';
 import { productHref } from '@/lib/links';
 import { flavorPreviewFrame } from '@/lib/tile-frames';
-import { categoryName, screensLabel } from '@/lib/words';
+import { categoryName, pagesLabel } from '@/lib/words';
 import ProductIcon from './product-icon';
 import ScreenImage from './screen-image';
 
-// A Product: one of its Screens, its name and domain, its category and how many Screens it has.
+// A Product: one of its Screens, its name and domain, its category and how many pages it has.
 export default function ProductCard({ product, priority = false }: { product: ProductSummary; priority?: boolean }) {
   const category = categoryName(product.category);
   return (
@@ -31,7 +31,7 @@ export default function ProductCard({ product, priority = false }: { product: Pr
           <span>{product.name}</span>
         </span>
         {product.name !== product.domain ? <span className="card-subtitle">{product.domain}</span> : null}
-        <span className="card-data data">{category ? `${category} · ` : ''}{screensLabel(product.screenCount)}</span>
+        <span className="card-data data">{category ? `${category} · ` : ''}{pagesLabel(product.pageCount)}</span>
       </span>
     </Link>
   );

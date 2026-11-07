@@ -42,7 +42,7 @@ export default async function ProductFlowsPage({ params, searchParams }: Props) 
         <>
           <Pane
             title={flow.name}
-            screenCount={flow.screenCount}
+            countLabel={screensLabel(flow.screenCount)}
             screens={flow.screens}
             context={{ kind: 'flow', productKind: kind, flowId: flow.id, device: flow.screens[0].viewport }}
             labelFor={(screen, index) => `${index + 1}. ${flavorTitle(query.getFlavor({ access: ACCESS, id: screen.flavor }))}`}

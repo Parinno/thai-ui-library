@@ -15,7 +15,7 @@ export default function ItemSelect({ label, items, selectedId, hrefs }: {
       <span className="visually-hidden">{label}</span>
       <select value={selectedId} onChange={(event) => router.push(hrefs[event.target.value], { scroll: false })}>
         {everyItem(items).map((item) => (
-          <option key={item.id} value={item.id}>{depthOf.has(item.id) ? '   ' : ''}{item.label} ({count(item.count)})</option>
+          <option key={item.id} value={item.id}>{depthOf.has(item.id) ? '   ' : ''}{item.label}{item.count !== undefined ? ` (${count(item.count)})` : ''}</option>
         ))}
       </select>
     </label>

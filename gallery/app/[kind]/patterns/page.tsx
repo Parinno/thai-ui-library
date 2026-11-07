@@ -14,9 +14,9 @@ type Props = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const kind = kindOrNotFound((await params).kind);
   return {
-    title: `${kindLabel[kind]} page types`,
+    title: `${kindLabel[kind]} patterns`,
     description: `Kinds of UI Screen in Thai ${kindLabel[kind]} Products, such as fund lists, fee schedules and article pages.`,
-    alternates: { canonical: `/${kind}/page-types` },
+    alternates: { canonical: `/${kind}/patterns` },
   };
 }
 
@@ -32,11 +32,11 @@ export default async function PageTypesPage({ params, searchParams }: Props) {
     <div className="wrap page">
       {flavors.length === 0 ? (
         <>
-          <header className="page-head"><h1>Page types</h1></header>
-          <p className="empty">No page types yet</p>
+          <header className="page-head"><h1>Patterns</h1></header>
+          <p className="empty">No patterns yet</p>
         </>
       ) : (
-        <FlavorFinder title="Page types" productKind={kind} flavors={flavors} cards={cards} initialText={initialText} />
+        <FlavorFinder title="Patterns" productKind={kind} flavors={flavors} cards={cards} initialText={initialText} />
       )}
     </div>
   );

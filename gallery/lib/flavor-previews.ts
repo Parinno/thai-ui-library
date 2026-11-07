@@ -12,18 +12,18 @@ export type FlavorSummary = {
   device: Device;
   title: string;
   thai: string | null;
-  screenCount: number;
+  sectionCount: number;
   productCount: number | null; // how many Products have it
   isCaptureProblem: boolean;
   preview: { src: string; width: number; height: number; position: string } | null;
 };
 
-// The page types that have Screens of one Product Kind on one device, each with its count on that device and the Screen
+// The patterns that have Screens of one Product Kind on one device, each with its count on that device and the Screen
 // that stands for it there: the hand-picked one if it is among that device's Screens, otherwise the
 // first featurable one. Capture problems get no preview. Most Screens first.
 export function flavorSummaries(productKind: Kind, device: Device): FlavorSummary[] {
   return query.listFlavors({ access: ACCESS })
-    .map((flavor) => ({ flavor, sample: query.searchScreens({ access: ACCESS, kind: productKind, flavor: flavor.id, viewport: device, limit: EVERY_SCREEN }) }))
+    .map((flavor) => ({ flavor, sample: query.searchSections({ access: ACCESS, kind: productKind, flavor: flavor.id, viewport: device, limit: EVERY_SCREEN }) }))
     .filter(({ sample }) => sample.total > 0)
     .sort((a, b) => b.sample.total - a.sample.total)
     .map(({ flavor, sample }) => {
@@ -33,14 +33,14 @@ export function flavorSummaries(productKind: Kind, device: Device): FlavorSummar
         : results.find((result) => result.id === flavorPreviews[flavor.id]?.screen)
           ?? results.find((result) => isFeaturable(result.id))
           ?? results[0];
-      const size = pick ? query.getScreenSize({ access: ACCESS, id: pick.id }) : null;
+      const size = pick ? query.getSectionSize({ access: ACCESS, id: pick.id }) : null;
       return {
         id: flavor.id,
         productKind,
         device,
         title: flavorTitle(flavor),
         thai: flavor.nameTh, // not shown, but still matched by the finder
-        screenCount: sample.total,
+        sectionCount: sample.total,
         productCount: results.length === sample.total ? new Set(results.map((result) => result.product)).size : null,
         isCaptureProblem: problem,
         preview: pick && size ? {
