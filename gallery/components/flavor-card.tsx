@@ -25,8 +25,9 @@ export default function FlavorCard({ flavor, priority = false }: { flavor: Flavo
       <span className="card-text">
         <span className="card-title flavor-card-title">{flavor.title}</span>
         <span className="card-data data flavor-card-count">
-          <span className="nowrap">{screensLabel(flavor.screenCount)}</span>
-          {flavor.productCount !== null ? <> <span className="nowrap">· {count(flavor.productCount)} {flavor.productCount === 1 ? 'product' : 'products'}</span></> : null}
+          {/* The dot ends the first pair, so a wrapped line never starts with it. */}
+          <span className="nowrap">{screensLabel(flavor.screenCount)}{flavor.productCount !== null ? ' ·' : ''}</span>
+          {flavor.productCount !== null ? <> <span className="nowrap">{count(flavor.productCount)} {flavor.productCount === 1 ? 'product' : 'products'}</span></> : null}
         </span>
       </span>
     </Link>

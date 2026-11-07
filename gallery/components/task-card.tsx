@@ -37,8 +37,8 @@ export default function TaskCard({ id, title, flavors, priority = false }: {
       <span className="card-text">
         <span className="card-title">{title}</span>
         <span className="card-data data">
-          <span className="nowrap">{count(flavors.length)} {flavors.length === 1 ? 'page type' : 'page types'}</span>{' '}
-          <span className="nowrap">· {screensLabel(screens)}</span>
+          <span className="nowrap">{count(flavors.length)} {flavors.length === 1 ? 'page type' : 'page types'} ·</span>{' '}
+          <span className="nowrap">{screensLabel(screens)}</span>
         </span>
         <span className="task-card-names">{names}{more > 0 ? ` and ${count(more)} more` : ''}</span>
       </span>

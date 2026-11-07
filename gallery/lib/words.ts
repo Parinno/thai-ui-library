@@ -19,7 +19,8 @@ type Flavor = { name: string; nameTh: string | null };
 
 // The English name, in sentence case: "fund NAV prices" → "Fund NAV prices".
 export function flavorTitle(flavor: Flavor) {
-  return flavor.name.charAt(0).toUpperCase() + flavor.name.slice(1);
+  const name = flavor.name.replace(/\bcta\b/g, 'CTA'); // "signup cta card" → "Signup CTA card"
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 export function count(value: number) {

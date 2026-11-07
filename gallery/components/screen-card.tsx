@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ViewTransition } from 'react';
+import { Fragment, ViewTransition } from 'react';
 import type { ScreenResult } from '../../src/library-query.mjs';
 import { query, ACCESS } from '@/lib/library';
 import { cropPosition } from '@/lib/representative-crops';
@@ -39,10 +39,16 @@ export default function ScreenCard({ screen, href, text, sectionCount, priority 
         </span>
       </ViewTransition>
       <span className="card-text">
-        <span className="card-title">{text.title}</span>
+        <span className="card-title">{breakAtDots(text.title)}</span>
         {text.subtitle ? <span className={`card-subtitle${text.subtitleIsSource ? ' source-text' : ''}`}>{text.subtitle}</span> : null}
         <span className="card-data data">{data}</span>
       </span>
     </Link>
   );
+}
+
+// A domain such as krungsriasset.com may break before its dots on a narrow card, not mid-word.
+function breakAtDots(title: string) {
+  const parts = title.split('.');
+  return parts.map((part, index) => (index === 0 ? part : <Fragment key={index}><wbr />.{part}</Fragment>));
 }
