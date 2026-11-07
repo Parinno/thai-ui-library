@@ -2,6 +2,7 @@
 //   put(key, bytes, contentType) -> Promise<void>
 //   get(key)                     -> Promise<Buffer>
 //   exists(key)                  -> Promise<boolean>
+//   pathOf(key)                  -> local file path (local folder only; the blur worker reads it)
 // Implementations: local folder (now), Cloudflare R2 (later, ADR 0001).
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -24,6 +25,9 @@ export function createLocalFolderStorage(root) {
     },
     async exists(key) {
       return fs.access(fileFor(key)).then(() => true, () => false);
+    },
+    pathOf(key) {
+      return fileFor(key);
     },
   };
 }

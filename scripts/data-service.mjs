@@ -1,0 +1,83 @@
+// Data service: collector captures -> Postgres -> face blur -> published store the gallery reads.
+//   node scripts/data-service.mjs ingest <capture folder>…   record usable shots (blur 'pending')
+//   node scripts/data-service.mjs blur [--limit N]           blur pending Versions into the published store
+//   node scripts/data-service.mjs publish                    rewrite library.json from 'done' Versions
+//   node scripts/data-service.mjs run <capture folder>…      all three, in that order
+// Env (names only; defaults in brackets):
+//   DATABASE_URL       Postgres [docker-compose database]
+//   STORAGE_DIR        private storage for unblurred shots [~/thai-ui-library-data/storage]
+//   PUBLISHED_STORE    folder the gallery reads (required for blur, publish, run; the gallery's default is
+//                      ~/thai-ui-library-data/published-sample)
+//   PUBLISHER_DIR      folder holding the gallery-mvp `publisher` package [~/thai-ui-library-data/tooling/publisher-e4546fc]
+//   PUBLISHER_PYTHON   Python with opencv, numpy, pillow [python3]
+//   BLOCKLIST          comma-separated domain list files [data/blocklist.txt]
+//   QUARANTINE         comma-separated domain list files [data/quarantine.txt]
+//   YUNET_MODEL_DIR    passed through to the face detector [~/thai-ui-library-data/models]
+// Exit codes: 0 ok, 1 error or problems reported, 2 usage, 4 another data-service command holds the lock.
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import pg from 'pg';
+import { DEFAULT_DATABASE_URL } from '../db/apply-schema.mjs';
+import { createLocalFolderStorage } from '../src/storage.mjs';
+import { ingestCapture, loadDomainList } from '../src/capture-ingest.mjs';
+import { blurPending } from '../src/blur-pending.mjs';
+import { publishLibrary } from '../src/library-publish.mjs';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
+const LOCK_KEY = 'thai-ui-library data-service';
+
+const { positionals, values } = parseArgs({ allowPositionals: true, options: { limit: { type: 'string', default: '500' } } });
+const [command, ...captureDirs] = positionals;
+if (!['ingest', 'blur', 'publish', 'run'].includes(command) || (['ingest', 'run'].includes(command) && captureDirs.length === 0)) {
+  console.error('usage: node scripts/data-service.mjs ingest|run <capture folder>… | blur [--limit N] | publish');
+  process.exit(2);
+}
+
+if (command !== 'ingest' && !process.env.PUBLISHED_STORE) {
+  console.error('[data-service] set PUBLISHED_STORE to the folder the gallery reads');
+  process.exit(2);
+}
+
+const listFiles = (value, fallback) => (value ? value.split(',') : [fallback]).map((file) => path.resolve(file));
+const config = {
+  storage: createLocalFolderStorage(process.env.STORAGE_DIR || path.join(DATA_ROOT, 'storage')),
+  storeDir: process.env.PUBLISHED_STORE && path.resolve(process.env.PUBLISHED_STORE),
+  publisherDir: process.env.PUBLISHER_DIR || path.join(DATA_ROOT, 'tooling/publisher-e4546fc'),
+  python: process.env.PUBLISHER_PYTHON || 'python3',
+  blocklist: loadDomainList(listFiles(process.env.BLOCKLIST, path.join(REPO_ROOT, 'data/blocklist.txt'))),
+  quarantine: loadDomainList(listFiles(process.env.QUARANTINE, path.join(REPO_ROOT, 'data/quarantine.txt'))),
+};
+
+const db = new pg.Client({ connectionString: process.env.DATABASE_URL || DEFAULT_DATABASE_URL });
+await db.connect();
+let exitCode = 0;
+try {
+  const { rows: [lock] } = await db.query('SELECT pg_try_advisory_lock(hashtext($1)) AS got', [LOCK_KEY]);
+  if (!lock.got) {
+    console.error('[data-service] another data-service command holds the lock');
+    exitCode = 4;
+  } else {
+    const report = {};
+    if (command === 'ingest' || command === 'run') {
+      report.ingest = [];
+      for (const dir of captureDirs) {
+        report.ingest.push(await ingestCapture({ db, storage: config.storage, captureDir: path.resolve(dir), blocklist: config.blocklist, quarantine: config.quarantine }));
+      }
+      if (report.ingest.some((r) => r.errors.length)) exitCode = 1;
+    }
+    if (command === 'blur' || command === 'run') {
+      report.blur = await blurPending({ db, storage: config.storage, storeDir: config.storeDir, python: config.python, publisherDir: config.publisherDir, limit: Number(values.limit) });
+      if (report.blur.failed || report.blur.stillPending) exitCode = 1;
+    }
+    if (command === 'publish' || command === 'run') {
+      report.publish = await publishLibrary({ db, storeDir: config.storeDir, blocklist: config.blocklist });
+    }
+    console.log(JSON.stringify(report, null, 1));
+  }
+} finally {
+  await db.end();
+}
+process.exit(exitCode);

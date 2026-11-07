@@ -1,0 +1,124 @@
+// Writes the published store's library.json (gallery-mvp docs/agents/gallery-contract.md) from Postgres.
+// Only Versions whose blur is done and whose blurred files are already in the store are listed.
+// Entries this service did not write (the existing sample) are kept as they are; only blocklisted domains are removed.
+// library.json is replaced atomically, so the gallery sees the old file or the new one, never half.
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { inDomainList } from './capture-ingest.mjs';
+
+export const PUBLISHED_BY = 'data-service';
+// No tagger runs in the $0 plan, so new Screens get one page type until Flavor tagging exists.
+export const UNTAGGED_FLAVOR = { id: 'untagged', name: 'untagged', nameTh: null };
+
+const shortHash = (text) => createHash('sha256').update(text).digest('hex').slice(0, 8);
+
+export function screenIdOf({ domain, pageKind, url, viewport, tileIndex }) {
+  return `${domain}__${pageKind}-${shortHash(url)}__${viewport}__t${tileIndex}`;
+}
+
+export async function servableRows(db) {
+  const { rows } = await db.query(
+    `SELECT p.domain, p.name AS product_name, p.category, pg.url, s.viewport, s.tile_index,
+            v.id AS version_id, v.captured_at, v.thai_ratio, v.tile_text, v.capture,
+            v.image_key_blurred, v.image_key_public, v.faces_blurred, v.width, v.height
+       FROM screen_version v
+       JOIN screen s ON s.id = v.screen_id
+       JOIN page pg ON pg.id = s.page_id
+       JOIN product p ON p.id = pg.product_id
+      WHERE v.capture_id IS NOT NULL AND v.blur_state = 'done'
+        AND v.image_key_blurred IS NOT NULL AND v.image_key_public IS NOT NULL
+      ORDER BY p.domain, pg.url, s.viewport, s.tile_index, v.captured_at`,
+  );
+  return rows;
+}
+
+// Pure: (library already in the store or null, servable rows, blocklist) -> new library.
+export function buildLibrary(existing, rows, { blocklist = new Set(), storeHas = () => true, now = new Date() } = {}) {
+  const base = existing ?? { sample: false, sampleNote: null, products: [], flavors: [], screens: [] };
+  const allowed = (domain) => !inDomainList(blocklist, String(domain).toLowerCase());
+
+  const products = base.products.filter((product) => allowed(product.domain ?? product.id));
+  const screens = base.screens.filter((screen) => screen.publishedBy !== PUBLISHED_BY && allowed(screen.productId));
+  const flavors = base.flavors.filter((flavor) => flavor.id !== UNTAGGED_FLAVOR.id);
+
+  const productIds = new Set(products.map((product) => product.id));
+  const ours = new Map();
+  for (const row of rows) {
+    if (!allowed(row.domain)) continue;
+    if (!storeHas(row.image_key_blurred) || !storeHas(row.image_key_public)) continue;
+    const capture = row.capture;
+    const id = screenIdOf({ domain: row.domain, pageKind: capture.pageKind, url: row.url, viewport: row.viewport, tileIndex: row.tile_index });
+    if (!ours.has(id)) {
+      ours.set(id, {
+        id,
+        productId: row.domain,
+        flavor: UNTAGGED_FLAVOR.id,
+        viewport: row.viewport,
+        pageUrl: row.url,
+        pageTitle: capture.title ?? null,
+        tileIndex: row.tile_index,
+        publishedBy: PUBLISHED_BY,
+        versions: [],
+      });
+    }
+    const capturedAt = new Date(row.captured_at).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    ours.get(id).versions.push({
+      id: `${id}@${capturedAt.slice(0, 10)}-v${row.version_id}`,
+      capturedAt,
+      thaiRatio: row.thai_ratio ?? null,
+      tileText: row.tile_text || null,
+      facesBlurred: row.faces_blurred,
+      imageKeyFull: row.image_key_blurred,
+      imageKeyPublic: row.image_key_public,
+      width: row.width,
+      height: row.height,
+      blurState: 'done',
+      captureId: capture.folder ? `${capture.folder}/${capture.file}#t${row.tile_index}` : null,
+    });
+    if (!productIds.has(row.domain)) {
+      productIds.add(row.domain);
+      products.push({ id: row.domain, name: row.product_name, domain: row.domain, category: row.category ?? null });
+    }
+  }
+  if (ours.size > 0) flavors.push(UNTAGGED_FLAVOR);
+
+  return {
+    sample: base.sample === true,
+    sampleNote: base.sampleNote ?? null,
+    generatedAt: now.toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    products,
+    flavors,
+    screens: [...screens, ...ours.values()],
+  };
+}
+
+function writeAtomically(file, text) {
+  const temp = `${file}.${process.pid}.part`;
+  const fd = fs.openSync(temp, 'w');
+  try {
+    fs.writeSync(fd, text);
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(temp, file);
+}
+
+export async function publishLibrary({ db, storeDir, blocklist }) {
+  const file = path.join(storeDir, 'library.json');
+  const existing = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+  const rows = await servableRows(db);
+  const storeHas = (key) => fs.existsSync(path.join(storeDir, key));
+  const library = buildLibrary(existing, rows, { blocklist, storeHas });
+  fs.mkdirSync(storeDir, { recursive: true });
+  writeAtomically(file, `${JSON.stringify(library, null, 2)}\n`);
+  const ours = library.screens.filter((screen) => screen.publishedBy === PUBLISHED_BY);
+  return {
+    store: storeDir,
+    screens: library.screens.length,
+    fromDataService: ours.length,
+    versionsFromDataService: ours.reduce((sum, screen) => sum + screen.versions.length, 0),
+    keptFromBefore: library.screens.length - ours.length,
+  };
+}
