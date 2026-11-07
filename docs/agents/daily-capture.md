@@ -17,10 +17,12 @@ $0 plan: Playwright screenshots + CSV/JSON metrics only. **No** Anthropic Batch 
 | `~/thai-ui-library-data/state/hard-fails.json` | Hard-fail count per host |
 | `~/thai-ui-library-data/state/capture-batch.lock` | Held by the running process (pid) |
 
-## Caps / schedule (approved, routines paused)
+## Caps / schedule (routines enabled)
 
-- **Daily 09:30 Asia/Bangkok**, cap **50** sites — Grok Bot routine `thai-ui-library daily capture` (**paused** until Parin enables after `/to-spec` review)
-- **Weekly Mon 10:00** seed refresh — `thai-ui-library weekly seed refresh` (**paused**)
+- **Daily 09:30 Asia/Bangkok**, cap **50** sites — Grok Bot routine `thai-ui-library daily capture` (**enabled**)
+- **Weekly Mon 10:00** seed refresh — `thai-ui-library weekly seed refresh` (**enabled**)
+
+The safety rules below (cap, lock, host ledger, quarantine, disk guard) landed on main in `a328eb6`.
 
 ## Manual / dry-run
 
