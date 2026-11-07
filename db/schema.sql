@@ -52,3 +52,16 @@ CREATE TABLE IF NOT EXISTS screen_version (
   thai_ratio        double precision CHECK (thai_ratio BETWEEN 0 AND 1),
   embedding         vector(768)
 );
+
+-- Data service (capture dir -> Postgres -> blur -> published store). Additive; safe to apply again.
+-- capture_id: "<capture folder name>/<shot file name>#t<tile index>", the Version's provenance key.
+-- capture: what the collector recorded for that shot (url, final url, title, status, viewport, device, shot result, tile crop).
+-- image_key_full stays the private, unblurred source (here the whole-page shot); the blurred copies only exist once blur_state = 'done'.
+ALTER TABLE screen_version ADD COLUMN IF NOT EXISTS capture_id text;
+ALTER TABLE screen_version ADD COLUMN IF NOT EXISTS capture jsonb;
+ALTER TABLE screen_version ADD COLUMN IF NOT EXISTS image_key_blurred text;
+ALTER TABLE screen_version ADD COLUMN IF NOT EXISTS faces_blurred integer;
+ALTER TABLE screen_version ADD COLUMN IF NOT EXISTS width integer;
+ALTER TABLE screen_version ADD COLUMN IF NOT EXISTS height integer;
+ALTER TABLE screen_version ADD COLUMN IF NOT EXISTS blur_error text;
+CREATE UNIQUE INDEX IF NOT EXISTS screen_version_capture_id ON screen_version (capture_id) WHERE capture_id IS NOT NULL;

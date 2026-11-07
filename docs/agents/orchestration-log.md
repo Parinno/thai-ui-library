@@ -730,6 +730,50 @@
 - Secondary #14–#18/#26 idle left alone. No merge/push/deploy. No new UI steering this cycle (evidence frozen for parent independent review before polish).
 - WakeParent: discovery-IA delivery + evidence path for independent review → Parin in this Grok Bot chat.
 
+## 2026-11-07 16:20 +07 — Data service: ownership and file plan (data-service worktree)
+
+- Owner: this backend agent, worktree `data-service`, branch `Parinno/data-service` (from main 19d8ea4). Not touched: gallery-mvp worktree and gallery/ files (Parin), collector-launchd worker files/launchd/routines, ticket-14..26 checkouts, shared `thai_ui` DB (read-only checks only).
+- Found: the gallery reads a file store (`PUBLISHED_STORE`: `library.json` + `images/{full,public}/<sha256>.jpg`) through gallery-mvp `src/library-query.mjs`, not Postgres. Collector output is `captures/<date>/results.json {sites, results}` + `shots/<site>__<kind>__<viewport>.jpg`. Local Postgres `thai-ui-library-db-1` (:54329) healthy, `thai_ui` has 525 Products. No Neon/R2 config, CLI or env on this Mac → hosted path is a blocker (no signup/provisioning).
+- Plan: capture dir → `ingest` (Postgres rows, raw shot copied to private storage, blur `pending`) → `blur` (gallery-mvp `publisher` YuNet + 720px watermark code, pinned by `git archive`, unmodified) → `publish` (merge servable Versions into the store's `library.json`, atomically, existing entries untouched, blocklist applied).
+- Files: `db/schema.sql` (additive columns + partial unique index), `src/capture-ingest.mjs`, `src/library-publish.mjs`, `scripts/data-service.mjs`, `scripts/blur_worker.py`, tests under `tests/`, `docs/agents/data-service-handoff.md`. Tests and smoke use own DB names (`thai_ui_test_ds_*`, `thai_ui_ds_smoke_*`) and scratch folders.
+
+## 2026-11-07 17:00 +07 — Data service: local path working, hosted blocked
+
+- Commits (local): `4c08ac5` ingest/blur/publish, `9c4c888` tests, plus handoff doc. Report: `docs/agents/data-service-handoff.md`.
+- Smoke on real dry-run collector output (finnomena + sec.or.th), isolated DB `thai_ui_ds_smoke_1107`, scratch store: 27 Versions ingested, re-ingest adds 0, publish before blur lists 0, blur 27 done / 46 faces, publish 177 kept + 27 new, gallery-mvp `library-query.mjs` returns them at public access (cap 12, 720 px public image, full key refused), sec.or.th 0. Kill -9 mid-ingest: 0 half-recorded shots, resume completes.
+- Tests: data-service 6/6 (gates proven by breaking them: 4 fail), existing run/storage 5/5.
+- Not done, needs Parin: apply schema to `thai_ui` + first real `run` into the live store; Neon/R2 not configured (no account/config on this Mac) → no hosted integration.
+
+## 2026-11-07 17:10 +07 — Data service: local activation live (owner-authorized t55u)
+
+- Input: collector launchd acceptance run (release def3a15170ee, 3 runs, finnomena/set.or.th/settrade, 15:42–15:58), read-only. dry-run-20261106 not reingested.
+- Backups first (pg_dump of thai_ui, library.json, file lists) under ~/thai-ui-library-data/backups/data-service-20261107T*/.
+- Additive schema applied to thai_ui. Ingest 47 Versions (2 shots skipped, byte-identical to sample source); second ingest 0. Publish while pending 0. Blur 47 done / 71 faces. Found 11 tiles identical to sample tiles → new publish rule (778f7ed), republished: library.json 213 = 177 sample (identical) + 36 new; 72 image files added, none removed.
+- Query check via gallery-mvp library-query (separate process): 36 public, cap 12, 720 px, full keys refused, 0 key overlap. Deny check read-only on live rows.
+- Not done: gallery on :3140 still caches the old library (new URLs 404) → Parin restart needed; no post-collector automation; Neon/R2 still blocked on approval.
+
+## 2026-11-07 17:10 +07 — Data service: after-collector automation live (owner t55u)
+
+- `scripts/after-collector.mjs` + `src/after-collector.mjs` (34f4be1, a4b89d9): reads collector run records/lock read-only, waits while the collector holds its lock, runs `data-service run` per finished capture folder with the run's own blocklist/quarantine added, status file + backoff retry (10→60 min, gave_up after 8), own O_EXCL lock.
+- Tests 8/8 (gates proven by breaking them), existing 13/13. Real-data tick on live DB vs acceptance runs: 0 new Versions, library.json unchanged except generatedAt.
+- LaunchAgent `com.parin.thai-ui-library.data-service-after-collector` loaded (every 10 min, pinned copy `tooling/data-service-a4b89d9`); first tick no-op (production collector state appears after its 09:30 run). Collector launchd/pin/state untouched.
+- Still needs Parin: gallery restart after each publish (library cached per process) or an mtime reload in `gallery/lib/library.ts`.
+
+## 2026-11-07 17:35 +07 — Backend + MCP readiness (owner t59u), plan
+
+- Verified: no MCP server, MCP config or MCP SDK on any local branch/worktree (git grep over main 19d8ea4, gallery-mvp e4546fc, data-service 72427e9, collector-launchd d352ef3, tickets). #24 (open) asks for it; query module `src/library-query.mjs` exists only on gallery-mvp e4546fc.
+- Owner: this data-service agent, files only in this worktree: `src/mcp-server.mjs`, `scripts/mcp-server.mjs`, `scripts/mcp-smoke.mjs`, `tests/mcp-server.test.mjs`, `package.json`/lock (+ `@modelcontextprotocol/sdk@1.32.2`, `zod`), `docs/agents/backend-mcp-readiness.md`, an ADR draft for MCP access.
+- Query module reused unmodified via a pinned `git archive e4546fc src/library-query.mjs` (same pattern as the publisher pin); gallery-mvp worktree not edited.
+- Transport stdio only, spawned per client, no port, no registration in any client config. Access fixed server-side to `public`.
+- Not touched: gallery :3140, frontend, collector + after-collector jobs, live DB/store (read-only use).
+
+## 2026-11-07 17:45 +07 — Backend + MCP readiness: local MCP works (owner t59u)
+
+- Verified first: no MCP server/config/SDK on any local branch; #24 open. Built `src/mcp-server.mjs` + `scripts/mcp-server.mjs` (SDK v2 2.4.0, stdio, public access fixed) over gallery-mvp `library-query.mjs` pinned at e4546fc (blob 165f103, unmodified). Commits 3ae6295, 885fc9e.
+- Real-client smoke on the live store (read only, store sha unchanged): initialize → notifications/initialized, protocol 2025-11-25, 5 tools; 200 servable of 213 (13 page-chrome), 12 returned at limit 1000, untagged 36; images 720 px, bytes = address; full-res/raw/traversal/file:/access:"member" refused; temp blocklist hides settrade/set.or.th. Tests 9/9 (gates proven by breaking them), other suites 21/21.
+- Untouched: gallery :3140, collector + after-collector jobs, DB 59 Versions, store 213. Nothing registered in any client config.
+- Needs Parin: client registration (user config), member access (ADR 0005 proposed), hosted (#31), gallery restart. Report: `docs/agents/backend-mcp-readiness.md`.
+
 ## 2026-11-07 19:10 +07 — Main: integration of #14–#18, #26, collector-launchd, data-service (Parin: "ลุย")
 
 - Parin approved integrating on a separate branch. New worktree `~/orca/workspaces/thai-ui-library/integration`, branch `Parinno/integration` from main 19d8ea4. Main is not touched; merge to main and push stay Parin's call after the suite passes.
