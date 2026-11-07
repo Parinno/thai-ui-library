@@ -9,9 +9,9 @@ export default function ErrorPage({ reset }: { error: Error; reset: () => void }
   return (
     <div className="wrap page prose" role="alert">
       <header className="page-head">
-        <h1 ref={heading} tabIndex={-1}>เปิดหน้านี้ไม่สำเร็จ</h1>
+        <h1 ref={heading} tabIndex={-1}>This page didn't open</h1>
       </header>
-      <button type="button" className="button" onClick={reset}>ลองอีกครั้ง</button>
+      <button type="button" className="button" onClick={reset}>Try again</button>
     </div>
   );
 }

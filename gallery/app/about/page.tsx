@@ -2,36 +2,36 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 export const metadata: Metadata = {
-  title: 'เกี่ยวกับคลังนี้',
-  description: 'Thai UI Library เป็นคลังอ้างอิงหน้าจอของผลิตภัณฑ์ดิจิทัลไทย เป็นอิสระและไม่มีส่วนเกี่ยวข้องกับผลิตภัณฑ์ที่แสดง',
+  title: 'About the library',
+  description: 'Thai UI Library is an independent reference of Screens from Thai digital products, not affiliated with the products shown.',
 };
 
 export default function AboutPage() {
   return (
     <div className="wrap page prose">
       <header className="page-head">
-        <h1>เกี่ยวกับ Thai UI Library</h1>
+        <h1>About Thai UI Library</h1>
       </header>
 
       <p>
-        Thai UI Library รวบรวมหน้าจอจริงจากผลิตภัณฑ์ดิจิทัลไทย จัดตามประเภทหน้า
-        เพื่อให้นักออกแบบและเอเจนต์ AI เห็นว่าผลิตภัณฑ์ไทยแก้โจทย์ UI แต่ละแบบอย่างไรก่อนลงมือออกแบบเอง
+        Thai UI Library collects real Screens from Thai digital products, sorted by page type,
+        so designers and AI agents can see how Thai products solve each kind of UI problem before designing their own.
       </p>
       <p>
-        ภาพทุกภาพเก็บจากหน้าที่เปิดให้ทุกคนเข้าชมโดยไม่ต้องเข้าสู่ระบบ
-        ใบหน้าที่ปรากฏในภาพถูกทำให้เบลอก่อนเผยแพร่ ภาพที่แสดงบนหน้านี้เป็นภาพความละเอียดต่ำที่มีลายน้ำ
+        Every image comes from a page anyone can open without signing in.
+        Faces are blurred before publishing, and the images shown here are low-resolution copies with a watermark.
       </p>
 
       <section className="notice" aria-labelledby="notice-title">
-        <h2 id="notice-title">ไม่มีส่วนเกี่ยวข้องกับผลิตภัณฑ์ที่แสดง</h2>
+        <h2 id="notice-title">Not affiliated with the products shown</h2>
         <p>
-          Thai UI Library เป็นคลังอิสระ ไม่ได้เป็นพันธมิตร ผู้รับรอง หรือมีส่วนเกี่ยวข้องกับบริษัทหรือผลิตภัณฑ์ใด
-          ที่ปรากฏในหน้าจอ ชื่อและเครื่องหมายการค้าเป็นของเจ้าของแต่ละราย
+          Thai UI Library is independent. It is not a partner of, endorsed by or connected to any company or product
+          in these Screens. Names and trademarks belong to their owners.
         </p>
       </section>
 
       <p>
-        หากคุณเป็นเจ้าของผลิตภัณฑ์หรือพบข้อมูลส่วนบุคคลในภาพ <Link href="/takedown">ขอให้นำออกได้ที่นี่</Link>
+        If you own a product shown, or find personal information in an image, <Link href="/takedown">request its removal</Link>.
       </p>
     </div>
   );

@@ -1,13 +1,13 @@
-// Thai wording and formatting for what the library data says.
+// English wording and formatting for what the library data says. Source page titles stay as published.
 
 export const viewportLabel: Record<string, string> = {
-  desktop: 'เดสก์ท็อป',
-  mobile: 'มือถือ',
+  desktop: 'Desktop',
+  mobile: 'Mobile',
 };
 
 const categoryLabel: Record<string, string> = {
-  'finance-investment': 'การเงินและการลงทุน',
-  shopping: 'ช้อปปิ้ง',
+  'finance-investment': 'Finance and investment',
+  shopping: 'Shopping',
 };
 
 export function categoryName(category: string | null) {
@@ -17,16 +17,26 @@ export function categoryName(category: string | null) {
 
 type Flavor = { name: string; nameTh: string | null };
 
+// The English name, in sentence case: "fund NAV prices" → "Fund NAV prices".
 export function flavorTitle(flavor: Flavor) {
-  return flavor.nameTh ?? flavor.name;
+  return flavor.name.charAt(0).toUpperCase() + flavor.name.slice(1);
 }
 
-// Buddhist-era date in Bangkok time, the way Thai readers write it.
+export function count(value: number) {
+  return value.toLocaleString('en-US');
+}
+
+// "1 Screen", "12 Screens"
+export function screensLabel(value: number) {
+  return `${count(value)} ${value === 1 ? 'Screen' : 'Screens'}`;
+}
+
+// The capture date in Bangkok time, e.g. 6 November 2026.
 export function capturedDate(iso: string) {
-  return new Date(iso).toLocaleDateString('th-TH', { dateStyle: 'long', timeZone: 'Asia/Bangkok' });
+  return new Date(iso).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'Asia/Bangkok' });
 }
 
 // Which slice of the captured page a Screen is, when the page was cut into more than one.
 export function sectionLabel({ section, sectionCount }: { section: number; sectionCount: number }) {
-  return sectionCount > 1 ? `ส่วนที่ ${section} จาก ${sectionCount} ของหน้า` : null;
+  return sectionCount > 1 ? `Section ${section} of ${sectionCount}` : null;
 }

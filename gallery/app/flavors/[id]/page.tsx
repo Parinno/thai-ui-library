@@ -4,7 +4,7 @@ import ScreenGrid from '@/components/screen-grid';
 import PublicLimit from '@/components/public-limit';
 import { ACCESS, orNotFound, query } from '@/lib/library';
 import { applyFlavorFilters, flavorHref, flavorSample, readFlavorFilters, type FlavorFilters } from '@/lib/browse-context';
-import { flavorTitle, viewportLabel } from '@/lib/words';
+import { count, flavorTitle, screensLabel, viewportLabel } from '@/lib/words';
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -15,8 +15,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const flavor = orNotFound(() => query.getFlavor({ access: ACCESS, id }));
   return {
-    title: `${flavorTitle(flavor)} — ตัวอย่างหน้าจอ UI ไทย`,
-    description: `ตัวอย่าง${flavorTitle(flavor)}จากผลิตภัณฑ์ดิจิทัลไทย ${flavor.screenCount.toLocaleString('th-TH')} หน้าจอในคลัง`,
+    title: `${flavorTitle(flavor)} — Thai UI Screens`,
+    description: `${flavorTitle(flavor)} examples from Thai digital products: ${screensLabel(flavor.screenCount)} in the library`,
     // Filtered views repeat the same Screens; point search engines at the plain page.
     alternates: { canonical: flavorHref(id) },
   };
@@ -39,7 +39,7 @@ function FilterGroup({ label, options, flavorId }: { label: string; options: Opt
               replace
             >
               {option.label}
-              <span className="filter-count">{option.count.toLocaleString('th-TH')}</span>
+              <span className="filter-count">{count(option.count)}</span>
             </Link>
           </li>
         ))}
@@ -59,7 +59,7 @@ export default async function FlavorPage({ params, searchParams }: Props) {
   // Options come from the public sample, each counted with the other filter still applied.
   const devices = (['desktop', 'mobile'] as const).filter((device) => sample.some((screen) => screen.viewport === device));
   const deviceOptions: Option[] = [
-    { label: 'ทั้งหมด', count: applyFlavorFilters(sample, { product: filters.product }).length, filters: { product: filters.product }, isCurrent: !filters.device },
+    { label: 'All', count: applyFlavorFilters(sample, { product: filters.product }).length, filters: { product: filters.product }, isCurrent: !filters.device },
     ...devices.map((device) => ({
       label: viewportLabel[device],
       count: applyFlavorFilters(sample, { ...filters, device }).length,
@@ -69,7 +69,7 @@ export default async function FlavorPage({ params, searchParams }: Props) {
   ];
   const productIds = [...new Set(sample.map((screen) => screen.product))];
   const productOptions: Option[] = [
-    { label: 'ทั้งหมด', count: applyFlavorFilters(sample, { device: filters.device }).length, filters: { device: filters.device }, isCurrent: !filters.product },
+    { label: 'All', count: applyFlavorFilters(sample, { device: filters.device }).length, filters: { device: filters.device }, isCurrent: !filters.product },
     ...productIds.map((productId) => ({
       label: query.getProduct({ access: ACCESS, id: productId }).name,
       count: applyFlavorFilters(sample, { ...filters, product: productId }).length,
@@ -80,37 +80,36 @@ export default async function FlavorPage({ params, searchParams }: Props) {
 
   return (
     <div className="wrap page">
-      <nav aria-label="เส้นทาง" className="breadcrumb">
-        <Link href="/flavors">ประเภทหน้า</Link>
+      <nav aria-label="Breadcrumb" className="breadcrumb">
+        <Link href="/flavors">Page types</Link>
         <span aria-hidden="true">/</span>
         <span aria-current="page">{flavorTitle(flavor)}</span>
       </nav>
       <header className="page-head">
         <h1>{flavorTitle(flavor)}</h1>
-        {flavor.nameTh ? <p className="page-alt" lang="en">{flavor.name}</p> : null}
-        <p className="page-lead">{total.toLocaleString('th-TH')} หน้าจอในคลัง</p>
+        <p className="page-lead">{screensLabel(total)} in the library</p>
       </header>
 
       {devices.length > 1 || productIds.length > 1 ? (
-        <section className="filters" aria-label="กรองหน้าจอ">
-          {devices.length > 1 ? <FilterGroup label="อุปกรณ์" options={deviceOptions} flavorId={id} /> : null}
-          {productIds.length > 1 ? <FilterGroup label="ผลิตภัณฑ์" options={productOptions} flavorId={id} /> : null}
+        <section className="filters" aria-label="Filter Screens">
+          {devices.length > 1 ? <FilterGroup label="Device" options={deviceOptions} flavorId={id} /> : null}
+          {productIds.length > 1 ? <FilterGroup label="Product" options={productOptions} flavorId={id} /> : null}
         </section>
       ) : null}
 
       <div className="results-bar">
         <p aria-live="polite">
           {isFiltered
-            ? `${shown.length.toLocaleString('th-TH')} จาก ${sample.length.toLocaleString('th-TH')} หน้าจอ`
-            : `${sample.length.toLocaleString('th-TH')} หน้าจอ`}
+            ? `${count(shown.length)} of ${screensLabel(sample.length)}`
+            : screensLabel(sample.length)}
         </p>
-        {isFiltered ? <Link href={flavorHref(id)} className="text-link" scroll={false} replace>ล้างตัวกรอง</Link> : null}
+        {isFiltered ? <Link href={flavorHref(id)} className="text-link" scroll={false} replace>Clear filters</Link> : null}
       </div>
 
       {shown.length === 0 ? (
         <div className="empty">
-          <p>ไม่มีหน้าจอที่ตรงกับตัวกรองนี้</p>
-          <Link href={flavorHref(id)} className="button button-quiet" scroll={false} replace>ล้างตัวกรอง</Link>
+          <p>No Screens match these filters.</p>
+          <Link href={flavorHref(id)} className="button button-quiet" scroll={false} replace>Clear filters</Link>
         </div>
       ) : (
         <ScreenGrid screens={shown} context={{ kind: 'flavor', flavorId: id, filters }} />
@@ -118,8 +117,8 @@ export default async function FlavorPage({ params, searchParams }: Props) {
 
       {total > sample.length ? (
         <PublicLimit
-          title={`ตัวอย่างสาธารณะ ${sample.length.toLocaleString('th-TH')} จาก ${total.toLocaleString('th-TH')} หน้าจอ`}
-          detail="ส่วนที่เหลือสำหรับสมาชิก ซึ่งยังไม่เปิดให้บริการ"
+          title={`Public sample: ${count(sample.length)} of ${screensLabel(total)}`}
+          detail="The rest is for members. Membership is not open yet."
         />
       ) : null}
     </div>

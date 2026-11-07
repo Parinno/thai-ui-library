@@ -3,20 +3,21 @@
 import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import ScreenImage from './screen-image';
+import { count, screensLabel } from '@/lib/words';
 
 export type FinderFlavor = {
   id: string;
   title: string;
-  english: string | null;
+  thai: string | null;
   screenCount: number;
   preview: { src: string; width: number; height: number; isCropped: boolean; position: string } | null;
 };
 
-// Thai names match as typed; English names ignore case.
+// Matches the English name or the Thai name, ignoring case.
 export function matchesFlavor(flavor: FinderFlavor, text: string) {
   const needle = text.trim().toLocaleLowerCase();
   if (!needle) return true;
-  return flavor.title.toLocaleLowerCase().includes(needle) || (flavor.english ?? '').toLocaleLowerCase().includes(needle);
+  return flavor.title.toLocaleLowerCase().includes(needle) || (flavor.thai ?? '').toLocaleLowerCase().includes(needle);
 }
 
 // Narrows the page-type list as the visitor types. The text stays in the address (?q=),
@@ -49,7 +50,7 @@ export default function FlavorFinder({ flavors, initialText, previewAspectRatio 
   return (
     <>
       <form role="search" className="finder" action="/flavors" onSubmit={(event) => event.preventDefault()}>
-        <label htmlFor={inputId} className="finder-label">ค้นหาประเภทหน้า</label>
+        <label htmlFor={inputId} className="finder-label">Find a page type</label>
         <div className="finder-row">
           <input
             ref={input}
@@ -59,26 +60,26 @@ export default function FlavorFinder({ flavors, initialText, previewAspectRatio 
             value={text}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Escape' && text) { event.preventDefault(); clear(); } }}
-            placeholder="เช่น หน้ารายการกองทุน หรือ fund list"
+            placeholder="e.g. fund list"
             autoComplete="off"
             aria-describedby={statusId}
           />
-          {text ? <button type="button" className="button button-quiet" onClick={clear}>ล้าง</button> : null}
+          {text ? <button type="button" className="button button-quiet" onClick={clear}>Clear</button> : null}
         </div>
         <p id={statusId} className="finder-status" aria-live="polite">
           {text.trim()
-            ? `พบ ${shown.length.toLocaleString('th-TH')} จาก ${flavors.length.toLocaleString('th-TH')} ประเภท`
-            : `${flavors.length.toLocaleString('th-TH')} ประเภท`}
+            ? `${count(shown.length)} of ${count(flavors.length)} page types`
+            : `${count(flavors.length)} page types`}
         </p>
       </form>
 
       {shown.length === 0 ? (
         <div className="empty finder-empty">
-          <p>ไม่พบประเภทหน้าที่ตรงกับ “{text.trim()}”</p>
-          <button type="button" className="button button-quiet" onClick={clear}>ล้างคำค้น</button>
+          <p>No page types match “{text.trim()}”</p>
+          <button type="button" className="button button-quiet" onClick={clear}>Clear search</button>
           {suggestions.length > 0 ? (
             <div className="finder-suggestions">
-              <p>ประเภทที่มีหน้าจอมากที่สุด</p>
+              <p>Page types with the most Screens</p>
               <ul className="chip-list">
                 {suggestions.map((flavor) => (
                   <li key={flavor.id}><Link href={`/flavors/${flavor.id}`} className="chip">{flavor.title}</Link></li>
@@ -101,8 +102,7 @@ export default function FlavorFinder({ flavors, initialText, previewAspectRatio 
                 ) : null}
                 <span className="flavor-card-body">
                   <span className="flavor-card-title">{flavor.title}</span>
-                  {flavor.english ? <span className="flavor-card-alt" lang="en">{flavor.english}</span> : null}
-                  <span className="flavor-card-count">{flavor.screenCount.toLocaleString('th-TH')} หน้าจอ</span>
+                  <span className="flavor-card-count">{screensLabel(flavor.screenCount)}</span>
                 </span>
               </Link>
             </li>
@@ -112,13 +112,12 @@ export default function FlavorFinder({ flavors, initialText, previewAspectRatio 
 
       {withOneScreen.length > 0 ? (
         <section className="flavor-single" aria-labelledby="single-title">
-          <h2 id="single-title">ประเภทที่มี 1 หน้าจอ</h2>
+          <h2 id="single-title">Page types with 1 Screen</h2>
           <ul className="flavor-list">
             {withOneScreen.map((flavor) => (
               <li key={flavor.id}>
                 <Link href={`/flavors/${flavor.id}`}>
                   <span>{flavor.title}</span>
-                  {flavor.english ? <span className="flavor-card-alt" lang="en">{flavor.english}</span> : null}
                 </Link>
               </li>
             ))}

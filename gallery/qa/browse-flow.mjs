@@ -46,7 +46,32 @@ async function scrolledShot(page, name, locator) {
   await page.screenshot({ path: path.join(OUT, `${name}.png`), timeout: STEP_MS }).catch((error) => check(`screenshot ${name}`, false, error.message));
 }
 
+// Gallery-owned words are English. Source page titles (.source-text) and image pixels keep the site's own language.
+async function englishOnly(page, label) {
+  const thai = await page.evaluate(() => {
+    const THAI = /[\u0E00-\u0E7F]/;
+    const found = [];
+    if (document.documentElement.lang !== 'en') found.push(`html lang=${document.documentElement.lang}`);
+    if (THAI.test(document.title)) found.push(`title: ${document.title}`);
+    const meta = document.querySelector('meta[name="description"]')?.content ?? '';
+    if (THAI.test(meta)) found.push(`description: ${meta}`);
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (THAI.test(node.textContent) && !node.parentElement.closest('.source-text, script, style, template, noscript')) found.push(node.textContent.trim().slice(0, 40));
+    }
+    for (const element of document.querySelectorAll('[aria-label], [placeholder], [alt], [title]')) {
+      for (const name of ['aria-label', 'placeholder', 'alt', 'title']) {
+        const value = element.getAttribute(name);
+        if (value && THAI.test(value) && !element.closest('.source-text')) found.push(`${name}: ${value.slice(0, 40)}`);
+      }
+    }
+    return found;
+  });
+  check(`${label}: gallery text is English`, thai.length === 0, thai.slice(0, 4).join(' | '));
+}
+
 async function pageHealth(page, label) {
+  await englishOnly(page, label);
   const health = await page.evaluate(() => ({
     overflow: document.documentElement.scrollWidth - window.innerWidth,
     broken: [...document.images].filter((image) => image.complete && image.naturalWidth === 0).map((image) => image.src),
@@ -64,7 +89,7 @@ async function smallTargets(page) {
 }
 
 async function run(browser, viewportName, viewport) {
-  const context = await browser.newContext({ viewport, hasTouch: viewportName === 'mobile390', locale: 'th-TH' });
+  const context = await browser.newContext({ viewport, hasTouch: viewportName === 'mobile390', locale: 'en-US' });
   const page = await context.newPage();
   page.setDefaultTimeout(STEP_MS);
   const errors = [];
@@ -83,21 +108,25 @@ async function run(browser, viewportName, viewport) {
 
   // 2. Find a page type
   await page.goto(`${BASE}/flavors`, { timeout: STEP_MS });
-  const finder = page.getByLabel('ค้นหาประเภทหน้า');
+  const finder = page.getByLabel('Find a page type');
   await finder.fill('zzzz');
-  check(`${v} finder: no-results message`, await page.getByText('ไม่พบประเภทหน้าที่ตรงกับ').isVisible());
+  check(`${v} finder: no-results message`, await page.getByText('No page types match').isVisible());
   await shot(page, `${v}-02-finder-empty`);
   await finder.press('Escape');
   check(`${v} finder: Escape clears and keeps focus`, (await finder.inputValue()) === '' && await finder.evaluate((element) => element === document.activeElement));
   await finder.fill('fund list');
   const status = await page.locator('.finder-status').textContent();
-  check(`${v} finder: English match`, /พบ [1-9]/.test(status), status);
+  check(`${v} finder: English match`, /^[1-9]\d* of \d+ page types$/.test(status.trim()), status);
   check(`${v} finder: query kept in address`, new URL(page.url()).searchParams.get('q') === 'fund list', page.url());
+  // Thai names are not shown, but a Thai search still finds the type.
   await finder.fill('กองทุน');
+  check(`${v} finder: Thai match`, await page.locator('a[href="/flavors/fund-list"]').first().isVisible());
   await settleImages(page, `${v} finder`);
   await shot(page, `${v}-03-finder-results`);
   if (v === 'mobile390') await scrolledShot(page, `${v}-03b-finder-scrolled`, page.locator('.flavor-grid > li').last());
   await finder.fill('');
+  await settleImages(page, `${v} all page types`);
+  await shot(page, `${v}-03d-all-page-types`);
 
   // The two page types whose old previews showed a banner and a promotion: each now shows its pattern.
   for (const [flavor, expected] of [['fund-nav-prices', 'bblam.co.th__home__mobile__t1'], ['fund-lineup-grid', 'finnomena.com__account__mobile__t3']]) {
@@ -128,7 +157,7 @@ async function run(browser, viewportName, viewport) {
 
   // 3. Refine by device
   const before = await page.locator('.screen-grid > li').count();
-  const mobileOption = page.locator('.filter-option', { hasText: 'มือถือ' });
+  const mobileOption = page.locator('.filter-option', { hasText: 'Mobile' });
   await Promise.all([page.waitForURL(/device=mobile/), mobileOption.click()]);
   await page.waitForFunction((count) => document.querySelectorAll('.screen-grid > li').length !== count, before, { timeout: STEP_MS }).catch(() => {});
   const after = await page.locator('.screen-grid > li').count();
@@ -140,7 +169,7 @@ async function run(browser, viewportName, viewport) {
   // Cards on one page type's list lead with what differs: product, page and section, not the type again.
   const captions = await page.locator('.screen-card-caption').allTextContents();
   check(`${v} cards: captions tell the cards apart`, new Set(captions).size === captions.length, captions.join(' | '));
-  check(`${v} cards: captions do not repeat the page type`, captions.every((text) => !text.includes('หน้ารายการกองทุน')), captions[0]);
+  check(`${v} cards: captions do not repeat the page type`, captions.every((text) => !/fund list/i.test(text)), captions[0]);
   await pageHealth(page, `${v} flavor filtered`);
 
   // 4. Open the second card after scrolling to it
@@ -156,9 +185,9 @@ async function run(browser, viewportName, viewport) {
   check(`${v} screen: real image loaded`, true);
   check(`${v} screen: image is the public variant`, (await image.getAttribute('src')).startsWith('/img/public/'));
   const backText = await page.locator('.back-link').textContent();
-  check(`${v} screen: back link names the filtered list`, backText.includes('มือถือ'), backText.trim());
+  check(`${v} screen: back link names the filtered list`, backText.includes('Fund list · Mobile'), backText.trim());
   const scope = await page.locator('.pager-count').textContent();
-  check(`${v} screen: position names its scope`, /\d+ \/ \d+/.test(scope) && scope.includes('มือถือ'), scope.replace(/\s+/g, ' '));
+  check(`${v} screen: position names its scope`, /\d+ \/ \d+/.test(scope) && scope.includes('in Fund list · Mobile'), scope.replace(/\s+/g, ' '));
   await shot(page, `${v}-05-screen`);
   await pageHealth(page, `${v} screen`);
   const tooSmall = await smallTargets(page);
@@ -190,7 +219,7 @@ async function run(browser, viewportName, viewport) {
   }
 
   // 6. Zoom the same image when it is shown smaller than its own size
-  const zoom = page.getByRole('button', { name: 'ขยายเต็มขนาดภาพ' });
+  const zoom = page.getByRole('button', { name: 'View full size' });
   if (await zoom.isVisible().catch(() => false)) {
     await zoom.click();
     const zoomed = await page.evaluate(() => { const image = document.querySelector('.stage img'); return { shown: image.clientWidth, natural: image.naturalWidth, src: image.getAttribute('src') }; });
@@ -207,7 +236,7 @@ async function run(browser, viewportName, viewport) {
       await page.keyboard.press('ArrowRight');
       await page.waitForTimeout(400);
       check(`${v} zoom: arrows pan the image, not the Screen`, page.url() === zoomedUrl && await scrollLeft() > 0);
-      const right = page.getByRole('button', { name: 'เลื่อนภาพไปทางขวา' });
+      const right = page.getByRole('button', { name: 'Pan right' });
       for (let press = 0; press < 5 && !(await right.isDisabled()); press++) {
         await right.click();
         await page.waitForTimeout(600);
@@ -221,13 +250,13 @@ async function run(browser, viewportName, viewport) {
       await page.keyboard.press('ArrowRight');
       await page.waitForTimeout(400);
       check(`${v} zoom: arrows do not change Screen`, page.url() === zoomedUrl);
-      check(`${v} zoom: pan buttons off when nothing is hidden sideways`, await page.getByRole('button', { name: 'เลื่อนภาพไปทางขวา' }).isDisabled());
+      check(`${v} zoom: pan buttons off when nothing is hidden sideways`, await page.getByRole('button', { name: 'Pan right' }).isDisabled());
     }
-    const fit = page.getByRole('button', { name: 'ย่อให้พอดี' });
+    const fit = page.getByRole('button', { name: 'Fit to screen' });
     const fitBox = await fit.boundingBox();
     check(`${v} zoom: fit button stays on screen while scrolling`, fitBox && fitBox.y >= 0 && fitBox.y < viewport.height, JSON.stringify(fitBox));
     await page.keyboard.press('Escape');
-    check(`${v} zoom: Escape fits it again`, await page.getByRole('button', { name: 'ขยายเต็มขนาดภาพ' }).isVisible());
+    check(`${v} zoom: Escape fits it again`, await page.getByRole('button', { name: 'View full size' }).isVisible());
   } else {
     check(`${v} zoom: not offered (image already at its own width)`, true);
   }
@@ -250,7 +279,7 @@ async function run(browser, viewportName, viewport) {
   check(`${v} browser back: filter and scroll kept`, Math.abs(backScroll - listScroll) < 400 || backScroll > 0, `list ${listScroll}px, after back ${backScroll}px`);
 
   // 9. No-results recovery on a filter combination
-  const products = await page.locator('.filter-group[aria-label="ผลิตภัณฑ์"] .filter-option').allTextContents();
+  const products = await page.locator('.filter-group[aria-label="Product"] .filter-option').allTextContents();
   check(`${v} filter: product options offered`, products.length > 1, products.map((text) => text.trim()).join(' | '));
 
   // 10. Direct entry with no context, and an edited context
@@ -267,12 +296,12 @@ async function run(browser, viewportName, viewport) {
   // 11. A failed image says so and can be retried
   await page.route('**/img/public/**', (route) => route.abort());
   await page.goto(`${BASE}${screenPath}`, { timeout: STEP_MS });
-  const failed = page.getByText('โหลดภาพไม่สำเร็จ');
+  const failed = page.getByText("Image didn't load");
   await failed.waitFor({ timeout: STEP_MS }).catch(() => {});
   check(`${v} failed image: message shown`, await failed.isVisible());
   await shot(page, `${v}-07-image-failed`);
   await page.unroute('**/img/public/**');
-  await page.getByRole('button', { name: 'ลองอีกครั้ง' }).click();
+  await page.getByRole('button', { name: 'Try again' }).click();
   await page.waitForFunction(() => { const image = document.querySelector('.stage img'); return image?.complete && image.naturalWidth > 0; }, null, { timeout: STEP_MS }).then(() => check(`${v} failed image: retry loads it`, true), () => check(`${v} failed image: retry loads it`, false));
 
   // 12. Unknown addresses stay real 404s; full-res stays closed
@@ -280,6 +309,14 @@ async function run(browser, viewportName, viewport) {
     const response = await page.goto(`${BASE}${missing}`, { timeout: STEP_MS });
     check(`${v} ${missing} is 404`, response.status() === 404, String(response.status()));
   }
+  await englishOnly(page, `${v} 404 page`);
+  for (const other of ['/about', '/takedown', '/login', '/products/scbam.com']) {
+    await page.goto(`${BASE}${other}`, { timeout: STEP_MS });
+    await pageHealth(page, `${v} ${other}`);
+  }
+  await page.goto(`${BASE}/products/scbam.com`, { timeout: STEP_MS });
+  await settleImages(page, `${v} product`);
+  await shot(page, `${v}-08-product`);
   const publicSrc = (await (await page.request.get(`${BASE}${screenPath}`)).text()).match(/\/img\/public\/([0-9a-f]{64}\.jpg)/)?.[1];
   const fullResponse = await page.request.get(`${BASE}/img/full/${publicSrc}`);
   check(`${v} full-res route stays closed`, fullResponse.status() === 404, String(fullResponse.status()));

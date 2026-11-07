@@ -23,10 +23,10 @@ export default function ScreenImage({ canRetry = false, src, ...image }: ImgHTML
     <span className="screen-image" data-state={state}>
       {state === 'failed' ? (
         <span className="screen-image-failed" role={canRetry ? 'alert' : undefined}>
-          <span>โหลดภาพไม่สำเร็จ</span>
+          <span>Image didn't load</span>
           {canRetry ? (
             <button type="button" className="button button-quiet" onClick={() => { setState('loading'); setAttempt((count) => count + 1); }}>
-              ลองอีกครั้ง
+              Try again
             </button>
           ) : null}
         </span>

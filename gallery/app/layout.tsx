@@ -15,16 +15,16 @@ const plexThai = IBM_Plex_Sans_Thai({
 });
 
 export const metadata: Metadata = {
-  title: { default: 'Thai UI Library — คลังอ้างอิง UI ของผลิตภัณฑ์ดิจิทัลไทย', template: '%s · Thai UI Library' },
-  description: 'หน้าจอจริงจากเว็บไซต์และผลิตภัณฑ์ดิจิทัลไทย จัดตามประเภทหน้า สำหรับนักออกแบบและเอเจนต์ AI ที่ต้องการดูว่าผลิตภัณฑ์ไทยแก้โจทย์ UI อย่างไร',
+  title: { default: 'Thai UI Library — UI reference from Thai digital products', template: '%s · Thai UI Library' },
+  description: 'Real Screens from Thai websites, sorted by page type, for designers and AI agents who want to see how Thai products solve UI problems.',
   robots: { index: true, follow: true },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="th" className={plexThai.className}>
+    <html lang="en" className={plexThai.className}>
       <body>
-        <a className="skip-link" href="#main">ข้ามไปยังเนื้อหา</a>
+        <a className="skip-link" href="#main">Skip to content</a>
         <SampleStrip />
         <SiteHeader />
         <main id="main">{children}</main>

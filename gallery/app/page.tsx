@@ -2,7 +2,7 @@ import Link from 'next/link';
 import ScreenGrid from '@/components/screen-grid';
 import { ACCESS, query } from '@/lib/library';
 import { homeSample } from '@/lib/home-sample';
-import { flavorTitle } from '@/lib/words';
+import { count, flavorTitle } from '@/lib/words';
 
 export default function HomePage() {
   const flavors = query.listFlavors({ access: ACCESS });
@@ -16,20 +16,20 @@ export default function HomePage() {
       <section className="hero">
         <div className="wrap hero-grid">
           <div>
-            <p className="eyebrow">คลังอ้างอิง UI ของผลิตภัณฑ์ดิจิทัลไทย</p>
-            <h1>ดูว่าผลิตภัณฑ์ไทยออกแบบแต่ละหน้าจออย่างไร</h1>
+            <p className="eyebrow">UI reference from Thai digital products</p>
+            <h1>See how Thai products design each screen</h1>
             <p className="hero-lead">
-              หน้าจอจริงจากเว็บไซต์ไทย จัดตามประเภทหน้า
-              ให้นักออกแบบและเอเจนต์ AI ใช้เป็นข้อมูลอ้างอิงก่อนลงมือออกแบบ
+              Real Screens from Thai websites, sorted by page type,
+              for designers and AI agents to reference before they design.
             </p>
             <div className="hero-actions">
-              <Link href="/flavors" className="button">ดูตามประเภทหน้า</Link>
-              <Link href="/about" className="button button-quiet">เกี่ยวกับคลังนี้</Link>
+              <Link href="/flavors" className="button">Browse by page type</Link>
+              <Link href="/about" className="button button-quiet">About the library</Link>
             </div>
             <dl className="stats">
-              <div><dt>หน้าจอ</dt><dd>{screenCount.toLocaleString('th-TH')}</dd></div>
-              <div><dt>ผลิตภัณฑ์</dt><dd>{productCount.toLocaleString('th-TH')}</dd></div>
-              <div><dt>ประเภทหน้า</dt><dd>{flavors.length.toLocaleString('th-TH')}</dd></div>
+              <div><dt>Screens</dt><dd>{count(screenCount)}</dd></div>
+              <div><dt>Products</dt><dd>{count(productCount)}</dd></div>
+              <div><dt>Page types</dt><dd>{count(flavors.length)}</dd></div>
             </dl>
           </div>
           {sample.length >= 3 ? (
@@ -45,10 +45,10 @@ export default function HomePage() {
       <section className="section">
         <div className="wrap">
           <div className="section-head">
-            <h2>ตัวอย่างหน้าจอ</h2>
-            <Link href="/flavors" className="text-link">ดูตามประเภทหน้า</Link>
+            <h2>Sample Screens</h2>
+            <Link href="/flavors" className="text-link">Browse by page type</Link>
           </div>
-          {sample.length === 0 ? <p className="empty">ยังไม่มีหน้าจอในคลัง</p> : <ScreenGrid screens={sample} context={{ kind: 'home' }} />}
+          {sample.length === 0 ? <p className="empty">The library has no Screens yet.</p> : <ScreenGrid screens={sample} context={{ kind: 'home' }} />}
         </div>
       </section>
 
@@ -56,15 +56,15 @@ export default function HomePage() {
         <section className="section section-tinted">
           <div className="wrap">
             <div className="section-head">
-              <h2>ประเภทหน้า</h2>
-              <Link href="/flavors" className="text-link">ดูประเภทหน้าทั้งหมด</Link>
+              <h2>Page types</h2>
+              <Link href="/flavors" className="text-link">All page types</Link>
             </div>
             <ul className="chip-list">
               {popularFlavors.map((flavor) => (
                 <li key={flavor.id}>
                   <Link href={`/flavors/${flavor.id}`} className="chip">
                     {flavorTitle(flavor)}
-                    <span className="chip-count">{flavor.screenCount.toLocaleString('th-TH')}</span>
+                    <span className="chip-count">{count(flavor.screenCount)}</span>
                   </Link>
                 </li>
               ))}

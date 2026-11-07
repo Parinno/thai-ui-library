@@ -93,7 +93,7 @@ export function resultsHref(context: BrowseContext, screenId: string) {
 }
 
 export function contextLabel(context: BrowseContext) {
-  if (context.kind === 'home') return 'ตัวอย่างหน้าจอในหน้าแรก';
+  if (context.kind === 'home') return 'Home page sample';
   if (context.kind === 'product') return query.getProduct({ access: ACCESS, id: context.productId }).name;
   const parts = [flavorTitle(query.getFlavor({ access: ACCESS, id: context.flavorId }))];
   if (context.filters.device) parts.push(viewportLabel[context.filters.device]);

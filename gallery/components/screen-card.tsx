@@ -8,6 +8,7 @@ import ScreenImage from './screen-image';
 
 // What the list around the card already says, so the caption leads with what tells cards apart.
 // On a page type's list every card has the same type: lead with the product and the page it came from.
+// The page title is the source site's own (`source-text`), so it stays in whatever language the site used.
 export type CardLead = 'flavor' | 'product';
 
 export default function ScreenCard({ screen, href, lead, showProduct = true, priority = false }: {
@@ -42,12 +43,11 @@ export default function ScreenCard({ screen, href, lead, showProduct = true, pri
         {lead === 'product' ? (
           <>
             <span className="screen-card-title">{product.name}</span>
-            {source.pageTitle ? <span className="screen-card-page">{source.pageTitle}</span> : null}
+            {source.pageTitle ? <span className="screen-card-page source-text">{source.pageTitle}</span> : null}
           </>
         ) : (
           <>
             <span className="screen-card-title">{flavorTitle(flavor)}</span>
-            {flavor.nameTh ? <span className="screen-card-alt" lang="en">{flavor.name}</span> : null}
           </>
         )}
         <span className="screen-card-meta">{meta}</span>

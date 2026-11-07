@@ -57,12 +57,12 @@ export default function ScreenViewer({ src, alt, width, height, viewport }: {
       {isShrunk || isZoomed ? (
         <div className="viewer-tools">
           <button type="button" className={isZoomed ? 'button' : 'button button-quiet'} aria-pressed={isZoomed} onClick={() => setIsZoomed((zoomed) => !zoomed)}>
-            {isZoomed ? 'ย่อให้พอดี' : 'ขยายเต็มขนาดภาพ'}
+            {isZoomed ? 'Fit to screen' : 'View full size'}
           </button>
           {isZoomed ? (
             <span className="viewer-pan">
-              <button type="button" className="button button-quiet" aria-label="เลื่อนภาพไปทางซ้าย" disabled={!more.left} onClick={() => pan(-1)}>‹</button>
-              <button type="button" className="button button-quiet" aria-label="เลื่อนภาพไปทางขวา" disabled={!more.right} onClick={() => pan(1)}>›</button>
+              <button type="button" className="button button-quiet" aria-label="Pan left" disabled={!more.left} onClick={() => pan(-1)}>‹</button>
+              <button type="button" className="button button-quiet" aria-label="Pan right" disabled={!more.right} onClick={() => pan(1)}>›</button>
             </span>
           ) : null}
         </div>
@@ -75,7 +75,7 @@ export default function ScreenViewer({ src, alt, width, height, viewport }: {
           // Zoomed, the stage scrolls sideways; arrow keys then scroll it instead of changing Screen.
           tabIndex={isZoomed ? 0 : undefined}
           role={isZoomed ? 'region' : undefined}
-          aria-label={isZoomed ? 'ภาพขยายเต็มขนาด' : undefined}
+          aria-label={isZoomed ? 'Full-size image' : undefined}
           data-scroll-region={isZoomed ? '' : undefined}
         >
           <ScreenImage src={src} alt={alt} width={width} height={height} decoding="async" canRetry />

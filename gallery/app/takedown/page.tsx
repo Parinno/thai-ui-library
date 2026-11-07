@@ -1,17 +1,17 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'ขอให้นำภาพออก',
-  description: 'ช่องทางขอให้นำหน้าจอของผลิตภัณฑ์ออกจาก Thai UI Library',
+  title: 'Request removal',
+  description: 'How to ask for a product\'s Screens to be removed from Thai UI Library',
 };
 
 export default function TakedownPage() {
   return (
     <div className="wrap page prose">
       <header className="page-head">
-        <h1>ขอให้นำภาพออก</h1>
+        <h1>Request removal</h1>
       </header>
-      <p className="notice">แบบฟอร์มขอให้นำภาพออกยังไม่เปิดใช้งาน</p>
+      <p className="notice">The removal request form is not open yet.</p>
     </div>
   );
 }

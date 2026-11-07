@@ -160,7 +160,7 @@ img { display: block; max-width: 100%; }
   background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--radius);
 }
 .finder input::placeholder { color: var(--ink-soft); }
-/* The labelled ล้าง button clears; hide the browser's own clear cross so there is one way to do it. */
+/* The labelled Clear button clears; hide the browser's own clear cross so there is one way to do it. */
 .finder input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 .finder-status { color: var(--ink-soft); font-size: 0.9375rem; margin-top: 8px; }
 .finder-empty { display: flex; flex-direction: column; align-items: center; gap: 14px; }

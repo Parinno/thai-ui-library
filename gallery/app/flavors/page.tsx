@@ -6,8 +6,8 @@ import { flavorPreviewFrame } from '@/lib/tile-frames';
 import { flavorTitle } from '@/lib/words';
 
 export const metadata: Metadata = {
-  title: 'ประเภทหน้า',
-  description: 'ประเภทของหน้าจอ UI ในผลิตภัณฑ์ดิจิทัลไทย เช่น หน้ารายการกองทุน ตารางค่าธรรมเนียม และหน้าแสดงข้อผิดพลาด',
+  title: 'Page types',
+  description: 'Kinds of UI Screen in Thai digital products, such as fund lists, fee schedules and error pages.',
   alternates: { canonical: '/flavors' },
 };
 
@@ -20,8 +20,8 @@ export default async function FlavorsPage({ searchParams }: Props) {
   const flavors: FinderFlavor[] = [...query.listFlavors({ access: ACCESS })]
     .sort((a, b) => b.screenCount - a.screenCount)
     .map((flavor) => {
-      const english = flavor.nameTh ? flavor.name : null;
-      if (flavor.screenCount < 2) return { id: flavor.id, title: flavorTitle(flavor), english, screenCount: flavor.screenCount, preview: null };
+      const thai = flavor.nameTh; // not shown, but still matched by the finder
+      if (flavor.screenCount < 2) return { id: flavor.id, title: flavorTitle(flavor), thai, screenCount: flavor.screenCount, preview: null };
       // The hand-picked Screen if it is still in the public sample, otherwise the first one.
       const { results } = query.searchScreens({ access: ACCESS, flavor: flavor.id, limit: 100 });
       const first = results.find((result) => result.id === flavorPreviews[flavor.id]?.screen) ?? results[0];
@@ -29,7 +29,7 @@ export default async function FlavorsPage({ searchParams }: Props) {
       return {
         id: flavor.id,
         title: flavorTitle(flavor),
-        english,
+        thai,
         screenCount: flavor.screenCount,
         preview: {
           src: first.imageUrl,
@@ -44,10 +44,10 @@ export default async function FlavorsPage({ searchParams }: Props) {
   return (
     <div className="wrap page">
       <header className="page-head">
-        <h1>ประเภทหน้า</h1>
+        <h1>Page types</h1>
       </header>
       {flavors.length === 0 ? (
-        <p className="empty">ยังไม่มีประเภทหน้าในคลัง</p>
+        <p className="empty">The library has no page types yet.</p>
       ) : (
         <FlavorFinder flavors={flavors} initialText={initialText} previewAspectRatio={flavorPreviewFrame.aspectRatio} />
       )}

@@ -5,7 +5,7 @@ import ScreenKeyNav from '@/components/screen-key-nav';
 import ScreenViewer from '@/components/screen-viewer';
 import { ACCESS, orNotFound, query } from '@/lib/library';
 import { contextLabel, readScreenContext, resultsFor, resultsHref, screenHref, type BrowseContext } from '@/lib/browse-context';
-import { capturedDate, categoryName, flavorTitle, viewportLabel } from '@/lib/words';
+import { capturedDate, categoryName, count, flavorTitle, sectionLabel, viewportLabel } from '@/lib/words';
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { screen, flavor, product } = describe(id);
   return {
     title: `${flavorTitle(flavor)} · ${product.name}`,
-    description: `${flavorTitle(flavor)}ของ ${product.name} บน${viewportLabel[screen.viewport]} บันทึกเมื่อ ${capturedDate(screen.capturedAt)}`,
+    description: `${flavorTitle(flavor)} from ${product.name}, ${viewportLabel[screen.viewport].toLowerCase()}, captured ${capturedDate(screen.capturedAt)}`,
     alternates: { canonical: `/screens/${encodeURIComponent(id)}` },
   };
 }
@@ -41,6 +41,8 @@ export default async function ScreenPage({ params, searchParams }: Props) {
   const { id } = await params;
   const { screen, flavor, product } = describe(id);
   const size = query.getScreenSize({ access: ACCESS, id });
+  const source = query.getScreenSource({ access: ACCESS, id });
+  const section = sectionLabel(source);
   const category = categoryName(product.category);
 
   let place = placeIn(readScreenContext(await searchParams, screen), id);
@@ -59,30 +61,29 @@ export default async function ScreenPage({ params, searchParams }: Props) {
       <ScreenKeyNav previousHref={previousHref} nextHref={nextHref} />
 
       <Link href={backHref} className="back-link">
-        <span aria-hidden="true">←</span> กลับไปที่ {scope}
+        <span aria-hidden="true">←</span> Back to {scope}
       </Link>
 
       <header className="page-head">
         <h1>{flavorTitle(flavor)}</h1>
-        {flavor.nameTh ? <p className="page-alt" lang="en">{flavor.name}</p> : null}
       </header>
 
       <div className="screen-layout">
         <div className="screen-main">
           {position >= 0 && results.length > 1 ? (
-            <nav className="pager" aria-label="หน้าจอในรายการเดียวกัน">
+            <nav className="pager" aria-label="Screens in this list">
               {previousHref ? (
                 <Link href={previousHref} className="button button-quiet" aria-keyshortcuts="ArrowLeft" rel="prev">
-                  <span aria-hidden="true">←</span> ก่อนหน้า
+                  <span aria-hidden="true">←</span> Previous
                 </Link>
               ) : <span />}
               <span className="pager-count">
-                {(position + 1).toLocaleString('th-TH')} / {results.length.toLocaleString('th-TH')}
-                <span className="pager-scope">ใน{scope}</span>
+                {count(position + 1)} / {count(results.length)}
+                <span className="pager-scope">in {scope}</span>
               </span>
               {nextHref ? (
                 <Link href={nextHref} className="button button-quiet" aria-keyshortcuts="ArrowRight" rel="next">
-                  ถัดไป <span aria-hidden="true">→</span>
+                  Next <span aria-hidden="true">→</span>
                 </Link>
               ) : <span />}
             </nav>
@@ -91,7 +92,7 @@ export default async function ScreenPage({ params, searchParams }: Props) {
           <ScreenViewer
             key={id}
             src={screen.imageUrl}
-            alt={`ภาพหน้าจอ ${flavorTitle(flavor)} ของ ${product.name} บน${viewportLabel[screen.viewport]}`}
+            alt={`${flavorTitle(flavor)} Screen from ${product.name}, ${viewportLabel[screen.viewport].toLowerCase()}`}
             width={size.width}
             height={size.height}
             viewport={screen.viewport}
@@ -101,21 +102,25 @@ export default async function ScreenPage({ params, searchParams }: Props) {
         <aside className="screen-side">
           <dl className="facts">
             <div>
-              <dt>ผลิตภัณฑ์</dt>
+              <dt>Product</dt>
               <dd><Link href={`/products/${encodeURIComponent(product.id)}`}>{product.name}</Link>{category ? <span className="fact-note"> · {category}</span> : null}</dd>
             </div>
-            <div><dt>อุปกรณ์</dt><dd>{viewportLabel[screen.viewport]}</dd></div>
-            <div><dt>บันทึกเมื่อ</dt><dd>{capturedDate(screen.capturedAt)}</dd></div>
+            <div>
+              <dt>Page</dt>
+              <dd><span className="source-text">{source.pageTitle ?? source.pagePath}</span>{section ? <span className="fact-note"> · {section}</span> : null}</dd>
+            </div>
+            <div><dt>Device</dt><dd>{viewportLabel[screen.viewport]}</dd></div>
+            <div><dt>Captured</dt><dd>{capturedDate(screen.capturedAt)}</dd></div>
           </dl>
           {screen.thaiRatio !== null ? (
             <details className="more-facts">
-              <summary>รายละเอียดเพิ่มเติม</summary>
+              <summary>More details</summary>
               <dl className="facts">
-                <div><dt>สัดส่วนข้อความไทย</dt><dd>{Math.round(screen.thaiRatio * 100)}%</dd></div>
+                <div><dt>Thai text share</dt><dd>{Math.round(screen.thaiRatio * 100)}%</dd></div>
               </dl>
             </details>
           ) : null}
-          <PublicLimit title="ภาพความละเอียดต่ำสำหรับสาธารณะ" detail="ภาพความละเอียดเต็มสำหรับสมาชิก ซึ่งยังไม่เปิดให้บริการ" />
+          <PublicLimit title="Low-resolution public image" detail="Full resolution is for members. Membership is not open yet." />
         </aside>
       </div>
     </div>
