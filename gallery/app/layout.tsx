@@ -3,6 +3,7 @@ import { IBM_Plex_Mono, IBM_Plex_Sans_Thai } from 'next/font/google';
 import SiteHeader from '@/components/site-header';
 import SiteFooter from '@/components/site-footer';
 import SampleStrip from '@/components/sample-strip';
+import RowFocus from '@/components/row-focus';
 import './globals.css';
 
 // The pages read the published store on every request, so none of them are built ahead of time.
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <SiteHeader />
         <main id="main">{children}</main>
         <SiteFooter />
+        <RowFocus />
       </body>
     </html>
   );

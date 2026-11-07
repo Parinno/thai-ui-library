@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import ScreenGrid from '@/components/screen-grid';
 import PublicLimit from '@/components/public-limit';
+import SelectedInView from '@/components/selected-in-view';
 import { ACCESS, orNotFound, query } from '@/lib/library';
 import { applyFlavorFilters, flavorHref, flavorSample, flavorsHref, readFlavorFilters, type FlavorFilters } from '@/lib/browse-context';
 import { isCaptureProblem } from '@/lib/capture-flags';
@@ -47,6 +48,7 @@ function FilterGroup({ label, options, href }: { label: string; options: Option[
           </li>
         ))}
       </ul>
+      <SelectedInView selected={options.find((option) => option.isCurrent)?.label ?? ''} />
     </div>
   );
 }
