@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const BASE = process.argv[2] ?? 'http://localhost:3140';
-const OUT = path.dirname(fileURLToPath(import.meta.url));
+const OUT = process.env.QA_OUT ?? path.dirname(fileURLToPath(import.meta.url));
 const STEP_MS = 15_000;
 const watchdog = setTimeout(() => { console.error('gave up after 180s'); process.exit(2); }, 180_000);
 const results = [];
@@ -100,9 +100,9 @@ async function run(browser, reduced, slow = false) {
   else check(`${label}: back morphs the image to its card`, backMorph.length === 1, JSON.stringify(backMorph));
   await page.waitForTimeout(600);
 
-  // Filter change: kept cards move, others fade (short).
+  // Filter change (a product, within the Mobile list): kept cards move, others fade (short).
   const filter = await watchAnimations(page, async () => {
-    await Promise.all([page.waitForURL(/device=mobile/), page.locator('.filter-option', { hasText: 'Mobile' }).click()]);
+    await Promise.all([page.waitForURL(/product=/), page.locator('.filter-group[aria-label="Product"] .filter-option').nth(1).click()]);
   });
   const longest = Math.max(0, ...Object.values(filter));
   if (reduced) check(`${label}: filter change runs no animation`, longest === 0, JSON.stringify(filter));

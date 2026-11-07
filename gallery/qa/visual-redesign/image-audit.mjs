@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const BASE = process.argv[2] ?? 'http://localhost:3140';
-const OUT = path.dirname(fileURLToPath(import.meta.url));
-const PAGES = ['/', '/flavors', '/flavors/fund-list', '/screens/scbam.com__fund__mobile__t1', '/screens/finnomena.com__home__desktop__t0?in=home'];
+const OUT = process.env.QA_OUT ?? path.dirname(fileURLToPath(import.meta.url));
+const PAGES = ['/', '/?device=desktop', '/flavors', '/flavors?device=desktop', '/flavors/fund-list', '/flavors/article-page?device=desktop', '/products/dime.co.th', '/screens/scbam.com__fund__mobile__t1', '/screens/finnomena.com__home__desktop__t0?in=home&device=desktop'];
 const watchdog = setTimeout(() => { console.error('gave up after 180s'); process.exit(2); }, 180_000);
 
 const browser = await chromium.launch();

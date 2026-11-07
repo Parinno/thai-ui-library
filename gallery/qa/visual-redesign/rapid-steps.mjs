@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 const BASE='http://localhost:3140'; const N=Number(process.argv[2]??10); const MODE=process.argv[3]??'keys';
 const b=await chromium.launch(); const p=await b.newPage({viewport:{width:1440,height:900}});
-await p.goto(`${BASE}/flavors/fund-list?device=mobile`);
+await p.goto(`${BASE}/flavors/fund-list`);
 await Promise.all([p.waitForURL(/\/screens\//), p.locator('.screen-grid > li a').first().click()]);
 const start=p.url(); const ids=[]; 
 const res={};
