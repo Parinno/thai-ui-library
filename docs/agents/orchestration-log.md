@@ -281,3 +281,35 @@
   - P2 zoom pan hint and fit action
   - P2 mobile card density
 - Same worktree/branch `Parinno/gallery-mvp`. No new workers, merge, push, deploy, delete or spend. Keep the blurred-only image route, public cap, real 404s and browse context.
+
+## 2026-11-07 Asia/Bangkok — round-2 critique fixes and English copy landed (main session, `gallery-mvp`, local only)
+- Owner t39u (11:17) added: all gallery-owned text in English; visual redesign can wait. Queued after round 2, which continued.
+- Commits:
+  - `c6ef487` query service `getScreenSource` (page title, path, section n of m; outside the seven-field result; test watched red first)
+  - `5f7c26e` crops, captions, zoom, density, QA
+  - `951cb2f` English
+- P1 crop/scent:
+  - Classification was not wrong; the cause was cropping 2576px-tall Screens from the top. Checked by eye on contact sheets of all 25 multi-Screen types.
+  - "fund NAV prices": the preview was the KTAM award banner; it is now the BBLAM NAV table.
+  - "fund lineup grid": the preview was a Finnomena e-voucher promo; it is now "The Explorer" lineup.
+  - 18 of 25 previews now use a hand-picked Screen and crop (`gallery/lib/representative-crops.ts`), plus 2 card crops. Nothing was reclassified or invented. The crops need rechecking after a recapture.
+- P1 blank mobile cards: QA artifact, not a runtime bug. A full-page screenshot does not scroll, so lazy images were still loading. Proof: scrolling each card into view loaded 25/25, 9/9 and 8/8. QA now scrolls and awaits `decode()` before shots and takes scrolled phone views.
+- P1 comparison: cards on a page type's list lead with the product (domain; no invented names), then the source page title, then device and "Section n of m". All 7 fund-list captions are distinct and none repeats the type.
+- P2 zoom:
+  - Image pans sideways only; the page scrolls normally, so there is no nested scroll trap.
+  - Sticky bar with a primary "Fit to screen" button and ‹ › pan buttons that disable at the ends.
+  - Edge shading where more is hidden; focus moves to the image, so arrow keys pan.
+  - No written hint: the owner's UI-copy rule bans how-to helper text, so the affordance is visual.
+- P2 density: Screen cards use 2 columns at 390, about 3× less scrolling. Captions were checked by eye. Page-type previews stay 1 column.
+- English: nav, headings, buttons, finder, filters, counts, page-type names (English `name`), captions, details, empty/error/loading states, notices, footer, metadata, aria labels; `<html lang="en">`; en-GB dates. Kept as published: source page titles (`.source-text`) and screenshot pixels. The finder still matches Thai names.
+- Verified:
+  - `browse-flow` 154/154 at 390 + 1440: English-only check on 9 pages, decode after scroll, the 2 exact previews, distinct captions, zoom pan/keyboard/fit, filter context, 404s, full-res route closed. The English gate was watched failing on a Thai word put in the footer, then restored.
+  - `test:query` 16/16, pytest 6/6, `next build` green. 390 screenshots eyeballed for English fit.
+- Evidence: `gallery-mvp/gallery/qa/ux-review/` (26 PNGs + `results.json`). Server http://localhost:3140 on `951cb2f`.
+- Unresolved:
+  - 7 page types still crop from the top; they looked acceptable.
+  - Per-card crops cover only 2 cards.
+  - Product names are domains.
+  - The look is unchanged (owner: redesign can wait); the "T" brand mark replaced "ก".
+  - Takedown and membership are not built.
+- No merge/push/deploy/delete/spend.
