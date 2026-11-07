@@ -1,0 +1,59 @@
+// Seed queue merge: the weekly refresh adds new hosts to the capture queue without disturbing it.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { mergeIntoQueue, writeFileAtomically } from '../src/seed-queue-merge.mjs';
+
+const line = (host, source = 'crux') => JSON.stringify({ url: `https://www.${host}/`, host, source });
+const product = (domain, source = 'crux') => ({ domain, name: domain, category: 'News', kinds: ['website'], source, cruxRank: 1000 });
+
+test('existing lines keep their text and order, and new hosts go on the end', () => {
+  const queueText = `${line('b.com')}\nhttps://a.com/home\n${line('c.com')}\n`;
+  const { text, added } = mergeIntoQueue({ queueText, products: [product('z.com'), product('d.com', 'seed')], blocklist: [] });
+  assert.ok(text.startsWith(queueText));
+  assert.deepEqual(text.slice(queueText.length).trim().split('\n').map((l) => JSON.parse(l)), [
+    { url: 'https://z.com/', host: 'z.com', source: 'crux' },
+    { url: 'https://d.com/', host: 'd.com', source: 'seed' },
+  ]);
+  assert.deepEqual(added.map((e) => e.host), ['z.com', 'd.com']);
+});
+
+test('a host already in the queue is not added, whatever form its line has', () => {
+  const queueText = `${line('b.com')}\nwww.a.com/home\n# a note\n`;
+  const { text, added } = mergeIntoQueue({ queueText, products: [product('b.com'), product('a.com'), product('e.com'), product('e.com')], blocklist: [] });
+  assert.deepEqual(added.map((e) => e.host), ['e.com']);
+  assert.equal(text.split('\n').filter((l) => l.includes('e.com')).length, 1);
+});
+
+test('a blocklisted host or subdomain of one is never added', () => {
+  const { added } = mergeIntoQueue({ queueText: '', products: [product('bad.co.th'), product('news.bad.co.th'), product('ok.co.th')], blocklist: ['bad.co.th'] });
+  assert.deepEqual(added.map((e) => e.host), ['ok.co.th']);
+});
+
+test('a queue that does not end in a newline still gets its new line on its own line', () => {
+  const { text } = mergeIntoQueue({ queueText: line('b.com'), products: [product('z.com')], blocklist: [] });
+  assert.deepEqual(text.trim().split('\n').map((l) => JSON.parse(l).host), ['b.com', 'z.com']);
+});
+
+test('nothing new leaves the text unchanged', () => {
+  const queueText = `${line('b.com')}\n`;
+  assert.equal(mergeIntoQueue({ queueText, products: [product('b.com')], blocklist: [] }).text, queueText);
+});
+
+test('the atomic write replaces the file by rename and leaves no temp file behind', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'queue-'));
+  const file = path.join(dir, 'seed/queue.jsonl');
+  writeFileAtomically(file, 'one\n');
+  const inodeBefore = fs.statSync(file).ino;
+  const reader = fs.openSync(file, 'r');
+  writeFileAtomically(file, 'two\n');
+
+  assert.equal(fs.readFileSync(file, 'utf8'), 'two\n');
+  assert.notEqual(fs.statSync(file).ino, inodeBefore, 'written in place, not replaced');
+  assert.equal(fs.readFileSync(reader, 'utf8'), 'one\n', 'a reader that already opened the file saw it change');
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), ['queue.jsonl']);
+  fs.closeSync(reader);
+  fs.rmSync(dir, { recursive: true });
+});

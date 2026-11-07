@@ -1,7 +1,7 @@
 // Builds the run's Product list from CrUX Thailand + seed clusters and saves it to Postgres.
-//   node scripts/build-seed.mjs [--crux <file.csv[.gz]>] [--out <products.jsonl>] [--dry-run] [--scan-limit <n>]
+//   node scripts/build-seed.mjs [--crux <file.csv[.gz]>] [--crux-dir <dir>] [--out <products.jsonl>] [--dry-run] [--scan-limit <n>]
 // Without --crux, downloads the latest monthly Thailand top list from github.com/zakird/crux-top-lists
-// (public CrUX data, CC BY 4.0, no account needed) into data/seed/crux/.
+// (public CrUX data, CC BY 4.0, no account needed) into --crux-dir (default data/seed/crux/).
 // Env: DATABASE_URL (default: docker-compose database)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,6 +21,7 @@ const DATA = path.join(REPO_ROOT, 'data');
 const { values } = parseArgs({
   options: {
     crux: { type: 'string' },
+    'crux-dir': { type: 'string', default: path.join(DATA, 'seed/crux') },
     seeds: { type: 'string', default: path.join(DATA, 'seed/clusters.jsonl') },
     blocklist: { type: 'string', default: path.join(DATA, 'blocklist.txt') },
     overrides: { type: 'string', default: path.join(DATA, 'seed/category-overrides.txt') },
@@ -38,7 +39,7 @@ const readCsv = (file) => {
 };
 
 async function downloadLatestThailandList() {
-  const dir = path.join(DATA, 'seed/crux');
+  const dir = path.resolve(values['crux-dir']);
   fs.mkdirSync(dir, { recursive: true });
   const now = new Date();
   for (let back = 0; back < 6; back++) {
