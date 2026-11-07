@@ -31,7 +31,7 @@ export default async function ProductPage({ params }: Props) {
       </nav>
       <header className="page-head">
         <h1>{product.name}</h1>
-        <p className="page-alt">{product.domain}</p>
+        {product.name !== product.domain ? <p className="page-alt">{product.domain}</p> : null}
         <p className="page-lead">
           {category ? `${category} · ` : ''}{total.toLocaleString('th-TH')} หน้าจอในคลัง
         </p>

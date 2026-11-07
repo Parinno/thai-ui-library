@@ -13,7 +13,8 @@ export default function HomePage() {
   return (
     <>
       <section className="hero">
-        <div className="wrap">
+        <div className="wrap hero-grid">
+          <div>
           <p className="eyebrow">คลังอ้างอิง UI ของผลิตภัณฑ์ดิจิทัลไทย</p>
           <h1>ดูว่าผลิตภัณฑ์ไทยออกแบบแต่ละหน้าจออย่างไร</h1>
           <p className="hero-lead">
@@ -29,6 +30,14 @@ export default function HomePage() {
             <div><dt>ผลิตภัณฑ์</dt><dd>{productCount.toLocaleString('th-TH')}</dd></div>
             <div><dt>ประเภทหน้า</dt><dd>{flavors.length.toLocaleString('th-TH')}</dd></div>
           </dl>
+          </div>
+          {sample.length >= 3 ? (
+            <div className="hero-collage" aria-hidden="true">
+              {sample.slice(0, 3).map((screen) => (
+                <img key={screen.id} src={screen.imageUrl} alt="" decoding="async" />
+              ))}
+            </div>
+          ) : null}
         </div>
       </section>
 
