@@ -5,20 +5,17 @@ import { cardAnchor, screenHref, type BrowseContext } from '@/lib/browse-context
 import { isFeaturable } from '@/lib/capture-flags';
 import { groupByPage } from '@/lib/page-groups';
 import { flavorPreviews } from '@/lib/representative-crops';
-import { flavorTitle, viewportLabel } from '@/lib/words';
+import { widthWord } from '@/lib/words';
 import ScreenCard, { type CardText } from './screen-card';
 
 // What a card says depends on what its list already says:
 // a page type's list → product, then the source page's title;
-// a product's list → page type, then the source page's title;
-// the home sample → product, then page type.
+// a product's list, grouped by page type → the page's path, then the source page's title.
 function cardText(screen: ScreenResult, context: BrowseContext): CardText {
+  const source = query.getScreenSource({ access: ACCESS, id: screen.id });
+  if (context.kind === 'product') return { title: source.pagePath, subtitle: source.pageTitle, subtitleIsSource: true };
   const product = query.getProduct({ access: ACCESS, id: screen.product }).name;
-  const flavor = flavorTitle(query.getFlavor({ access: ACCESS, id: screen.flavor }));
-  const pageTitle = query.getScreenSource({ access: ACCESS, id: screen.id }).pageTitle;
-  if (context.kind === 'flavor') return { title: product, subtitle: pageTitle, subtitleIsSource: true };
-  if (context.kind === 'product') return { title: flavor, subtitle: pageTitle, subtitleIsSource: true };
-  return { title: product, subtitle: flavor, subtitleIsSource: false };
+  return { title: product, subtitle: source.pageTitle, subtitleIsSource: true };
 }
 
 // The section that shows a page best: the one hand-picked for its page type, else the first not
@@ -43,7 +40,7 @@ export default function ScreenGrid({ screens, context, priorityCount = 4 }: {
     <ul
       className={`screen-grid screen-grid-${device}${isFew ? ' is-few' : ''}`}
       style={{ '--cards': pages.length } as CSSProperties}
-      aria-label={`${viewportLabel[device]} pages`}
+      aria-label={`${widthWord(context.productKind, device)}pages`}
     >
       {pages.map((page, index) => {
         const [first] = page.screens;

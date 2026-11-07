@@ -7,6 +7,14 @@ const repoRoot = path.join(import.meta.dirname, '..');
 const config: NextConfig = {
   turbopack: { root: repoRoot },
   outputFileTracingRoot: repoRoot,
+  // The gallery was once organised by page type and Product alone; those addresses now live under Website.
+  async redirects() {
+    return [
+      { source: '/flavors', destination: '/website/page-types', permanent: true },
+      { source: '/flavors/:id', destination: '/website/page-types/:id', permanent: true },
+      { source: '/products/:id', destination: '/website/:id', permanent: true },
+    ];
+  },
 };
 
 export default config;

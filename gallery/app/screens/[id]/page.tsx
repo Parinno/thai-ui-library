@@ -8,7 +8,9 @@ import ScreenViewer from '@/components/screen-viewer';
 import { ACCESS, orNotFound, query } from '@/lib/library';
 import ScreenImage from '@/components/screen-image';
 import { isCaptureProblem } from '@/lib/capture-flags';
-import { contextLabel, counterpartOf, listHref, pageSections, productHref, readScreenContext, resultsFor, resultsHref, screenHref, type BrowseContext } from '@/lib/browse-context';
+import { contextLabel, counterpartOf, listHref, pageSections, readScreenContext, resultsFor, resultsHref, screenHref, type BrowseContext } from '@/lib/browse-context';
+import { productHref } from '@/lib/links';
+import { kindLabel } from '@/lib/product-kinds';
 import { namedDevice } from '@/lib/device-mode';
 import { tileFrame } from '@/lib/tile-frames';
 import { screenImageName } from '@/lib/view-names';
@@ -29,9 +31,10 @@ function describe(id: string) {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const { screen, flavor, product } = describe(id);
+  const { kind } = query.getScreenSource({ access: ACCESS, id });
   return {
     title: `${flavorTitle(flavor)} · ${product.name}`,
-    description: `${flavorTitle(flavor)} from ${product.name}, ${viewportLabel[screen.viewport].toLowerCase()}, captured ${capturedDate(screen.capturedAt)}`,
+    description: `${flavorTitle(flavor)} from ${product.name}, ${kindLabel[kind]}${kind === 'website' ? `, ${viewportLabel[screen.viewport].toLowerCase()}` : ''}, captured ${capturedDate(screen.capturedAt)}`,
     alternates: { canonical: `/screens/${encodeURIComponent(id)}` },
   };
 }
@@ -53,22 +56,26 @@ export default async function ScreenPage({ params, searchParams }: Props) {
   const category = categoryName(product.category);
 
   const search = await searchParams;
-  const asked = readScreenContext(search, screen);
+  const asked = readScreenContext(search, screen, source.kind);
+
+  // The address names the Kind the header shows (none means Website); make it the Screen's own.
+  const namedKind = Array.isArray(search.kind) ? search.kind[0] : search.kind;
+  if ((namedKind ?? 'website') !== source.kind) redirect(screenHref(id, asked));
 
   // The device switch names the other device: go to this page as captured there, in the same kind
   // of list, or to that device's list when the page was not captured (or is not public) there.
   const switchTo = namedDevice(search);
-  if (switchTo && switchTo !== screen.viewport) {
+  if (switchTo && switchTo !== screen.viewport && source.kind === 'website') {
     const target = { ...asked, device: switchTo };
     const counterpart = counterpartOf(screen, switchTo);
     redirect(counterpart ? screenHref(counterpart.id, target) : listHref(target));
   }
 
-  // An older link to a Desktop Screen names no device; give it one, so the header shows Desktop.
-  if (!switchTo && screen.viewport === 'desktop') redirect(screenHref(id, asked));
+  // An older link to a Wide Website Screen names no width; give it one, so the header shows Wide.
+  if (!switchTo && screen.viewport === 'desktop' && source.kind === 'website') redirect(screenHref(id, asked));
 
   let place = placeIn(asked, id);
-  if (place.position < 0) place = placeIn({ kind: 'flavor', flavorId: screen.flavor, device: screen.viewport, filters: {} }, id);
+  if (place.position < 0) place = placeIn({ kind: 'flavor', productKind: source.kind, flavorId: screen.flavor, device: screen.viewport, filters: {} }, id);
   const { context, results, position } = place;
 
   const previous = position > 0 ? results[position - 1] : null;
@@ -127,7 +134,7 @@ export default async function ScreenPage({ params, searchParams }: Props) {
       <header className="screen-head">
         <h1>{flavorTitle(flavor)}</h1>
         <p className="screen-head-source">
-          <Link href={productHref(product.id, screen.viewport)}>{product.name}</Link>
+          <Link href={productHref(source.kind, product.id, screen.viewport)}>{product.name}</Link>
           <span className="source-text">{source.pageTitle ?? source.pagePath}</span>
         </p>
       </header>
@@ -141,7 +148,7 @@ export default async function ScreenPage({ params, searchParams }: Props) {
           <ScreenViewer
             key={id}
             src={screen.imageUrl}
-            alt={`${flavorTitle(flavor)} Screen from ${product.name}, ${viewportLabel[screen.viewport].toLowerCase()}`}
+            alt={`${flavorTitle(flavor)} Screen from ${product.name}${source.kind === 'website' ? `, ${viewportLabel[screen.viewport].toLowerCase()}` : ''}`}
             width={size.width}
             height={size.height}
             viewport={screen.viewport}
@@ -156,14 +163,14 @@ export default async function ScreenPage({ params, searchParams }: Props) {
           <dl className="facts">
             <div>
               <dt>Product</dt>
-              <dd><Link href={productHref(product.id, screen.viewport)}>{product.name}</Link>{category ? <span className="fact-note"> · {category}</span> : null}</dd>
+              <dd><Link href={productHref(source.kind, product.id, screen.viewport)}>{product.name}</Link>{category ? <span className="fact-note"> · {category}</span> : null}</dd>
             </div>
             <div>
               <dt>Page</dt>
               <dd><span className="source-text">{source.pageTitle ?? source.pagePath}</span></dd>
             </div>
             {section ? <div><dt>Section</dt><dd>{section.replace('Section ', '')}</dd></div> : null}
-            <div><dt>Device</dt><dd>{viewportLabel[screen.viewport]}</dd></div>
+            {source.kind === 'website' ? <div><dt>Width</dt><dd>{viewportLabel[screen.viewport]}</dd></div> : null}
             <div><dt>Captured</dt><dd>{capturedOn}</dd></div>
             {screen.thaiRatio !== null ? <div><dt>Thai text</dt><dd>{Math.round(screen.thaiRatio * 100)}%</dd></div> : null}
           </dl>

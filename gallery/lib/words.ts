@@ -1,8 +1,9 @@
 // English wording and formatting for what the library data says. Source page titles stay as published.
 
+// The width a Website Screen was captured at. Never "Mobile" or "Desktop", which would read as a Product Kind (Mobile App).
 export const viewportLabel: Record<string, string> = {
-  desktop: 'Desktop',
-  mobile: 'Mobile',
+  desktop: 'Wide',
+  mobile: 'Narrow',
 };
 
 const categoryLabel: Record<string, string> = {
@@ -32,9 +33,20 @@ export function screensLabel(value: number) {
   return `${count(value)} ${value === 1 ? 'Screen' : 'Screens'}`;
 }
 
-// "1 Mobile Screen", "12 Desktop Screens"
+// "1 Narrow Screen", "12 Wide Screens"
 export function deviceScreensLabel(value: number, device: string) {
   return `${count(value)} ${viewportLabel[device]} ${value === 1 ? 'Screen' : 'Screens'}`;
+}
+
+// Only a Website has two widths, so only a Website's Screens are counted by width.
+// "12 Wide Screens" on a Website, "12 Screens" on a Web App or Mobile App.
+export function kindScreensLabel(kind: string, value: number, device: string) {
+  return kind === 'website' ? deviceScreensLabel(value, device) : screensLabel(value);
+}
+
+// "Wide " for a Website, nothing for the other kinds: goes before "Screens" in a sentence.
+export function widthWord(kind: string, device: string) {
+  return kind === 'website' ? `${viewportLabel[device]} ` : '';
 }
 
 // The capture date in Bangkok time, e.g. 6 November 2026.
@@ -50,4 +62,14 @@ export function sectionLabel({ section, sectionCount }: { section: number; secti
 // ", from 1 page", ", from 3 pages": ties a Screen count to the cards, one card per captured page.
 export function fromPagesLabel(value: number) {
   return `, from ${count(value)} ${value === 1 ? 'page' : 'pages'}`;
+}
+
+// "November 2026" for a capture month such as "2026-11".
+export function monthName(month: string) {
+  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+// "1 Flow", "3 Flows"
+export function flowsLabel(value: number) {
+  return `${count(value)} ${value === 1 ? 'Flow' : 'Flows'}`;
 }

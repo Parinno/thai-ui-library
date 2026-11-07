@@ -12,7 +12,7 @@ export default function NotFound() {
       <header className="page-head">
         <h1>Page not found</h1>
       </header>
-      <p><Link href="/flavors" className="button">Browse by page type</Link></p>
+      <p><Link href="/website" className="button">Browse Products</Link></p>
     </div>
   );
 }

@@ -3,10 +3,12 @@ import { isCaptureProblem, isFeaturable } from './capture-flags';
 import { cropPosition, flavorPreviews } from './representative-crops';
 import { flavorPreviewFrame } from './tile-frames';
 import type { Device } from './device-mode';
+import type { Kind } from './product-kinds';
 import { flavorTitle } from './words';
 
 export type FlavorSummary = {
   id: string;
+  productKind: Kind;
   device: Device;
   title: string;
   thai: string | null;
@@ -16,12 +18,12 @@ export type FlavorSummary = {
   preview: { src: string; width: number; height: number; position: string } | null;
 };
 
-// The page types that have Screens on one device, each with its count on that device and the Screen
+// The page types that have Screens of one Product Kind on one device, each with its count on that device and the Screen
 // that stands for it there: the hand-picked one if it is in that device's public sample, otherwise the
 // first featurable one. Capture problems get no preview. Most Screens first.
-export function flavorSummaries(device: Device): FlavorSummary[] {
+export function flavorSummaries(productKind: Kind, device: Device): FlavorSummary[] {
   return query.listFlavors({ access: ACCESS })
-    .map((flavor) => ({ flavor, sample: query.searchScreens({ access: ACCESS, flavor: flavor.id, viewport: device, limit: 100 }) }))
+    .map((flavor) => ({ flavor, sample: query.searchScreens({ access: ACCESS, kind: productKind, flavor: flavor.id, viewport: device, limit: 100 }) }))
     .filter(({ sample }) => sample.total > 0)
     .sort((a, b) => b.sample.total - a.sample.total)
     .map(({ flavor, sample }) => {
@@ -34,6 +36,7 @@ export function flavorSummaries(device: Device): FlavorSummary[] {
       const size = pick ? query.getScreenSize({ access: ACCESS, id: pick.id }) : null;
       return {
         id: flavor.id,
+        productKind,
         device,
         title: flavorTitle(flavor),
         thai: flavor.nameTh, // not shown, but still matched by the finder

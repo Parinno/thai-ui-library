@@ -34,8 +34,12 @@ export function libraryInfo() {
 export const query: LibraryQuery = {
   listFlavors: (options) => current().query.listFlavors(options),
   listProducts: (options) => current().query.listProducts(options),
+  listProductMonths: (options) => current().query.listProductMonths(options),
   getFlavor: (options) => current().query.getFlavor(options),
   getProduct: (options) => current().query.getProduct(options),
+  listFlows: (options) => current().query.listFlows(options),
+  listFlowNames: (options) => current().query.listFlowNames(options),
+  getFlow: (options) => current().query.getFlow(options),
   searchScreens: (options) => current().query.searchScreens(options),
   getScreen: (options) => current().query.getScreen(options),
   getScreenSize: (options) => current().query.getScreenSize(options),

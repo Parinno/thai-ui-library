@@ -11,32 +11,43 @@ and the only imagery; the interface around them stays neutral and quiet.
 UX designers looking for how Thai products handle a kind of page: find it, compare examples side by
 side, then inspect one closely.
 
-## Device mode
-The gallery shows one device at a time, so like is compared with like. Mobile is the default and
-needs nothing in the address; Desktop is `?device=desktop`, carried by every gallery link (header,
-cards, pager, Back, search). A Mobile/Desktop switch sits in the header on every page. Lists, counts,
-previews and Previous/Next hold only that device; there is no "All" and no mixed list. On a Screen
-the switch goes to the same captured page on the other device, or to that device's list. A list with
-nothing on the device says so and offers the other device with its count.
+## Product Kind and width
+The gallery is organised by Product Kind first (ADR 0007): Website, Web App, Mobile App, as the header's
+three links. Inside a Kind a second row holds Products, Page types and Flows. A Kind with no Products,
+page types or Flows shows one plain line.
+
+Width belongs to Website only. A Website shows one width at a time, so like is compared with like:
+Narrow is the default and needs nothing in the address; Wide is `?device=desktop`, carried by every
+Website link. The Narrow/Wide switch sits in the header on Website pages and on a Website Screen, and
+nowhere else (not on Web App, Mobile App, About, or any Flows page). It is never labelled Mobile or
+Desktop, which would read as a Product Kind. Web App Screens show wide and Mobile App Screens narrow,
+with no switch and no `device` in their addresses. Lists, counts, previews and Previous/Next hold one
+width; there is no "All". On a Screen the switch goes to the same captured page at the other width, or
+to that width's list. A list with nothing at the width says so and offers the other width with its count.
 
 ## Page shapes
-- Home: Ecosystem Index. One positioning line with the device's counts, then page types by task
-  (six tiles: a real preview from the task's biggest page type, its counts on the device, the first
-  page types in it), each opening its section of the index, then the product list. No marketing hero,
-  no call-to-action buttons, no Screen rail repeating the products.
-- Tasks: presentation-only groups read from the existing page-type ids (`lib/page-type-groups.ts`):
-  Whole pages · Funds and markets · News and media · Banners and promotions · Menus and guides ·
-  Company and documents. Labels are not changed; an unlisted type lands in Other page types; capture
-  problems keep their own section. Browse order: mode → task → page type → product → Screen.
-- Page types (/flavors): Catalogue by task. Heading with the count, one search field across every type,
-  a row of task links, then one section per task (equal cards in the device's frame). Searching hides
-  empty sections and the task row.
-- A page type's results (/flavors/[id]), product (/products/[id]): Catalogue. Equal cards in one grid in
-  the device's frame; a Product filter narrows a page type's list. On phones a filter or task row is one
-  line that scrolls sideways and fades over its last 2rem (the row ends with that much padding, so at
-  the end nothing is faded); a focused or chosen option is scrolled fully into view.
+- Kind home (/website): Catalogue of Products. Heading with the Product count, a Category filter when
+  there is more than one category, then equal cards (a Screen, name, domain, category, Screen count) in
+  the width's frame. No hero, no Screen rail repeating the Products.
+- Product (/website/[product]/[YYYY-MM]): Catalogue. Breadcrumb to the Kind, name, a Month switcher when
+  there is more than one capture month, then Page types and Flows tabs. Page types lists the Product's
+  Screens in one section per page type; Flows lists each Flow as a row: name and Screen count.
+- Flow (.../flows/[id]): the Flow's Screens as one numbered grid, in the order of the task.
+- Page types (/website/page-types): Catalogue by task. Heading with the count, one search field across every type,
+  a row of task links, then one section per task (equal cards in the width's frame). Searching hides
+  empty sections and the task row. Tasks are presentation-only groups read from the existing page-type
+  ids (`lib/page-type-groups.ts`): Whole pages · Funds and markets · News and media · Banners and
+  promotions · Menus and guides · Company and documents. Labels are not changed; an unlisted type lands
+  in Other page types; capture problems keep their own section.
+- A page type's results (/website/page-types/[id]): Catalogue. Equal cards in one grid in the width's
+  frame; a Product filter narrows the list. On phones a filter or task row is one line that scrolls
+  sideways and fades over its last 2rem (the row ends with that much padding, so at the end nothing is
+  faded); a focused or chosen option is scrolled fully into view.
+- Flows (/website/flows, /website/flows/[name]): rows. The first lists the tasks Flows exist for; the
+  second lists each Product's Flow for one task.
 - Screen (/screens/[id]): Workbench. The image stage leads; a slim toolbar on it holds Previous/Next and
-  zoom; a facts rail sits beside it; the page's other sections sit under it in order.
+  zoom; a facts rail sits beside it; the page's other sections sit under it in order. A Screen outside
+  Website carries `?kind=` so the header stays in its Kind.
 
 ## Colour (OKLCH, tokens only)
 - `--color-paper` cool near-white page; `--color-paper-2` raised bands; `--color-well` behind images.
@@ -52,7 +63,7 @@ nothing on the device says so and offers the other device with its count.
   data 500. No italic headings. Metadata never below 13 px.
 
 ## Images
-- One frame per device: desktop 16:10, mobile 9:16; page-type previews 3:4 on Mobile, 16:10 on Desktop. Cards in one grid share a
+- One frame per device: wide 16:10, narrow 9:16; page-type and Product previews 3:4 when narrow, 16:10 when wide. Cards in one grid share a
   frame and a scale. A Screen taller than its frame is cropped where its pattern starts
   (`lib/representative-crops.ts`), not at random.
 - Images sit in a `--color-well` frame with a hairline; no shadows, no drawn browser or phone chrome.
@@ -83,8 +94,9 @@ Built on React `<ViewTransition>` and CSS; no animation library.
 English only for gallery text; labels, not explanations. Counts are exact and come from the data.
 
 ## Navigation and footer
-- Nav: wordmark, Page types, About, the Mobile/Desktop switch and a page-type search field (hidden on
-  /flavors, which has its own). Phones: two rows (wordmark and links; switch and search); About moves
-  to the footer only below 360 px. Filters on phones are one row that scrolls sideways.
+- Nav: wordmark, Website, Web App, Mobile App, About, the Narrow/Wide switch (Website only) and a
+  page-type search field (hidden on a Kind's page types, which has its own). Phones: two rows (wordmark
+  and links; switch and search); About moves to the footer only below 360 px. Filters on phones are one
+  row that scrolls sideways.
 - Previous/Next replace the history entry, so the browser's Back returns to the list in one press.
 - Footer: one line, independence statement plus About and Request removal.

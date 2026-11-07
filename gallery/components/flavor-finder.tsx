@@ -2,7 +2,9 @@
 
 import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { withDevice, type Device } from '@/lib/device-mode';
+import { flavorHref } from '@/lib/links';
+import type { Device } from '@/lib/device-mode';
+import type { Kind } from '@/lib/product-kinds';
 import type { FlavorSummary } from '@/lib/flavor-previews';
 import { groupPageTypes } from '@/lib/page-type-groups';
 import { count, screensLabel } from '@/lib/words';
@@ -19,8 +21,8 @@ export function matchesFlavor(flavor: FinderFlavor, text: string) {
 // The page types gathered by task, with a row of links to each task, narrowed as the visitor types. The text stays in the address (?q=),
 // so Back and a shared link return to the same list. Without JavaScript the form submits ?q= instead.
 // The cards are rendered on the server and passed in by page-type id.
-export default function FlavorFinder({ title, flavors, cards, initialText, device }: {
-  title: string; flavors: FinderFlavor[]; cards: Record<string, ReactNode>; initialText: string; device: Device;
+export default function FlavorFinder({ title, productKind, flavors, cards, initialText, device }: {
+  title: string; productKind: Kind; flavors: FinderFlavor[]; cards: Record<string, ReactNode>; initialText: string; device: Device;
 }) {
   const [text, setText] = useState(initialText);
   const input = useRef<HTMLInputElement>(null);
@@ -55,7 +57,7 @@ export default function FlavorFinder({ title, flavors, cards, initialText, devic
             : `${count(flavors.length)} page types`}
         </p>
       </header>
-      <form role="search" className="finder" action="/flavors" onSubmit={(event) => event.preventDefault()}>
+      <form role="search" className="finder" action={`/${productKind}/page-types`} onSubmit={(event) => event.preventDefault()}>
         <label htmlFor={inputId} className="visually-hidden">Find a page type</label>
         <div className="finder-row">
           <input
@@ -82,7 +84,7 @@ export default function FlavorFinder({ title, flavors, cards, initialText, devic
               <p>Page types with the most Screens</p>
               <ul className="chip-list">
                 {suggestions.map((flavor) => (
-                  <li key={flavor.id}><Link href={withDevice(`/flavors/${flavor.id}`, device)} className="chip">{flavor.title}</Link></li>
+                  <li key={flavor.id}><Link href={flavorHref(productKind, flavor.id, device)} className="chip">{flavor.title}</Link></li>
                 ))}
               </ul>
             </div>
@@ -125,7 +127,7 @@ export default function FlavorFinder({ title, flavors, cards, initialText, devic
           <ul className="chip-list">
             {problems.map((flavor) => (
               <li key={flavor.id}>
-                <Link href={withDevice(`/flavors/${flavor.id}`, device)} className="chip">
+                <Link href={flavorHref(productKind, flavor.id, device)} className="chip">
                   {flavor.title}<span className="chip-count">{count(flavor.screenCount)}</span>
                 </Link>
               </li>
