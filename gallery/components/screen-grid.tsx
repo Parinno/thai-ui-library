@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import type { ScreenResult } from '../../src/library-query.mjs';
 import { ACCESS, query } from '@/lib/library';
 import { cardAnchor, screenHref, type BrowseContext } from '@/lib/browse-context';
@@ -35,10 +36,15 @@ export default function ScreenGrid({ screens, context, headingLevel = 2, priorit
   screens: ScreenResult[]; context: BrowseContext; headingLevel?: 2 | 3; priorityCount?: number; asRail?: boolean;
 }) {
   const groups = groupByPage(screens);
+  // Most page types hold only a page or two per device. Wide screens then size the cards to the
+  // images instead of leaving them in narrow columns, and one desktop page sits beside up to two
+  // mobile pages, so the two can be compared side by side.
+  const pagesOf = (device: string) => groups.find((group) => group.device === device)?.pages.length ?? 0;
+  const isPaired = groups.length === 2 && pagesOf('desktop') === 1 && pagesOf('mobile') <= 2;
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
   let shown = 0;
   return (
-    <div className="device-groups">
+    <div className={`device-groups${isPaired ? ' is-paired' : ''}`}>
       {groups.map((group) => {
         const screenTotal = group.pages.reduce((sum, page) => sum + page.screens.length, 0);
         return (
@@ -49,7 +55,10 @@ export default function ScreenGrid({ screens, context, headingLevel = 2, priorit
                 <span className="data">{count(group.pages.length)} {group.pages.length === 1 ? 'page' : 'pages'} · {count(screenTotal)} {screenTotal === 1 ? 'Screen' : 'Screens'}</span>
               </div>
             ) : null}
-            <ul className={`screen-grid screen-grid-${group.device}${asRail ? ' is-rail' : ''}`}>
+            <ul
+              className={`screen-grid screen-grid-${group.device}${asRail ? ' is-rail' : ''}${group.pages.length <= (group.device === 'desktop' ? 2 : 4) ? ' is-few' : ''}`}
+              style={{ '--cards': group.pages.length } as CSSProperties}
+            >
               {group.pages.map((page) => {
                 const [first] = page.screens;
                 const cover = coverOf(page.screens);

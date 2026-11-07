@@ -376,6 +376,21 @@ img { display: block; max-width: 100%; }
   .flavor-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 
+/* Few pages: cards take the images' own width (desktop public files are 720px wide; mobile ones
+   are shown up to 340px), not a narrow column with the rest of the row empty. */
+@media (min-width: 56.25rem) {
+  .screen-grid-desktop.is-few { grid-template-columns: repeat(var(--cards), minmax(0, 720px)); }
+  .screen-grid-mobile.is-few { grid-template-columns: repeat(var(--cards), minmax(0, 340px)); }
+}
+/* One desktop page beside its mobile pages. */
+@media (min-width: 75rem) {
+  .device-groups.is-paired { display: flex; align-items: flex-start; gap: var(--space-xl); }
+  .device-groups.is-paired > .device-group { margin-top: 0; min-width: 0; }
+  .device-groups.is-paired > .device-group:first-child { flex: 0 1 720px; }
+  .device-groups.is-paired > .device-group:last-child { flex: 1 1 0; }
+  .device-groups.is-paired .screen-grid-desktop.is-few { grid-template-columns: minmax(0, 1fr); }
+}
+
 .results-bar.is-quiet { min-height: 0; margin: 0; }
 
 /* Home rails: one swipeable row on phones, a grid from 35rem up. */
