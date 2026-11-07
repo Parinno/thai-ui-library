@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import ScreenCard from '@/components/screen-card';
+import ScreenGrid from '@/components/screen-grid';
 import MemberPrompt from '@/components/member-prompt';
 import { ACCESS, orNotFound, query } from '@/lib/library';
 import { categoryName } from '@/lib/words';
@@ -37,9 +37,7 @@ export default async function ProductPage({ params }: Props) {
         </p>
       </header>
 
-      <div className="screen-grid">
-        {results.map((screen, index) => <ScreenCard key={screen.id} screen={screen} priority={index < 4} />)}
-      </div>
+      <ScreenGrid screens={results} />
 
       {total > results.length ? (
         <MemberPrompt

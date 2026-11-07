@@ -38,6 +38,7 @@ export const query: LibraryQuery = {
   getProduct: (options) => current().query.getProduct(options),
   searchScreens: (options) => current().query.searchScreens(options),
   getScreen: (options) => current().query.getScreen(options),
+  getScreenSize: (options) => current().query.getScreenSize(options),
   resolveImage: (options) => current().query.resolveImage(options),
 };
 

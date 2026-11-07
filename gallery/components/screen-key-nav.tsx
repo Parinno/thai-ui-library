@@ -9,9 +9,9 @@ export default function ScreenKeyNav({ previousHref, nextHref }: { previousHref:
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const target = event.target as HTMLElement;
-      if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="slider"]')) return;
       if (event.key === 'ArrowLeft' && previousHref) router.push(previousHref);
       if (event.key === 'ArrowRight' && nextHref) router.push(nextHref);
     }

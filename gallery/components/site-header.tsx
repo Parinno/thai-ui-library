@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import NavLink from './nav-link';
 
 export default function SiteHeader() {
   return (
@@ -9,8 +10,8 @@ export default function SiteHeader() {
           <span>Thai UI Library</span>
         </Link>
         <nav aria-label="เมนูหลัก" className="site-nav">
-          <Link href="/flavors">ประเภทหน้า</Link>
-          <Link href="/about">เกี่ยวกับ</Link>
+          <NavLink href="/flavors">ประเภทหน้า</NavLink>
+          <NavLink href="/about">เกี่ยวกับ</NavLink>
         </nav>
         <Link href="/login" className="button button-quiet site-login">เข้าสู่ระบบ</Link>
       </div>

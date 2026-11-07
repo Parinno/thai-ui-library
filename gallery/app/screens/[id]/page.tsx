@@ -27,6 +27,7 @@ export default async function ScreenPage({ params }: Props) {
   const { id } = await params;
   const { screen, flavor, product } = describe(id);
 
+  const size = query.getScreenSize({ access: ACCESS, id });
   const siblings = query.searchScreens({ access: ACCESS, flavor: screen.flavor, limit: 100 }).results;
   const position = siblings.findIndex((sibling) => sibling.id === id);
   const previous = position > 0 ? siblings[position - 1] : null;
@@ -43,11 +44,13 @@ export default async function ScreenPage({ params }: Props) {
         <Link href="/flavors">ประเภทหน้า</Link>
         <span aria-hidden="true">/</span>
         <Link href={`/flavors/${flavor.id}`}>{flavorTitle(flavor)}</Link>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">{product.name}</span>
       </nav>
 
       <header className="page-head">
         <h1>{flavorTitle(flavor)}</h1>
-        {flavor.nameTh ? <p className="page-alt">{flavor.name}</p> : null}
+        {flavor.nameTh ? <p className="page-alt" lang="en">{flavor.name}</p> : null}
       </header>
 
       <div className="screen-layout">
@@ -71,7 +74,9 @@ export default async function ScreenPage({ params }: Props) {
           <figure className={`stage stage-${screen.viewport}`}>
             <img
               src={screen.imageUrl}
-              alt={`${flavorTitle(flavor)} ของ ${product.name} บน${viewportLabel[screen.viewport]}`}
+              alt={`ภาพหน้าจอ ${flavorTitle(flavor)} ของ ${product.name} บน${viewportLabel[screen.viewport]}`}
+              width={size.width}
+              height={size.height}
               decoding="async"
             />
           </figure>
