@@ -101,7 +101,7 @@ try {
       log(`[after-collector] ${outcome.result} exit=${exitCode}${outcome.reason ? ` (${outcome.reason})` : ''}${summary ? ` ${JSON.stringify(summary)}` : ''}${exitCode && stderr ? ` stderr: ${stderr}` : ''}`);
       writeJsonAtomically(STATUS_FILE, status);
     }
-    status.lastTick = { at: now.toISOString(), processed: work.length, waiting: waiting.length, collectorBusy: Boolean(busy) };
+    status.lastTick = { at: now.toISOString(), collectorStateFound: fs.existsSync(path.join(COLLECTOR_STATE_DIR, 'runs')), processed: work.length, waiting: waiting.length, collectorBusy: Boolean(busy) };
     writeJsonAtomically(STATUS_FILE, status);
   }
 } finally {

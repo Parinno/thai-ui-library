@@ -130,6 +130,7 @@ test('while the collector holds its lock, a finished run waits and nothing is wr
   assert.equal(await versionCount(), 0);
   assert.equal(libraryText(), libraryBefore);
   assert.equal(readStatus().lastTick.waiting, 1);
+  assert.equal(readStatus().lastTick.collectorStateFound, true);
   assert.equal(readStatus().runs.r1, undefined);
 });
 
