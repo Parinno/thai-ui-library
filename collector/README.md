@@ -2,7 +2,7 @@
 
 The daily capture run, fired by launchd on this Mac. Plain Node and Playwright; no bot or model takes part in a run. It grew out of `scripts/capture-batch.mjs` (cap 50, disk floor, lock, ledger, same-day skip, 3-strike quarantine) and adds a run record per run, a watchdog, retries for transient errors only, and immediate quarantine for sites that refuse us. It has no stealth mode: a blocked site gets recorded and skipped.
 
-It only captures. Blur, tagging, embeddings, publishing and gallery refresh happen elsewhere. The weekly seed refresh still owns `data/seed/queue.jsonl`, and the collector reads that file as one stable snapshot.
+It only captures. Blur, tagging, embeddings, publishing and gallery refresh happen elsewhere. The weekly seed refresh (`scripts/refresh-seed-queue.mjs`) owns the live queue, `~/thai-ui-library-data/seed/queue.jsonl`, and the collector reads that file as one stable snapshot. The Grok Bot routines are retired (2026-11-07); launchd runs both the daily capture and the weekly seed refresh.
 
 ## Files
 
@@ -10,7 +10,7 @@ It only captures. Blur, tagging, embeddings, publishing and gallery refresh happ
 |------|------|
 | `collect.mjs` | One run: guards, queue snapshot, site loop, run record |
 | `page-capture.mjs` | Captures one page (from `capture-batch.mjs`, stealth removed) |
-| `deploy.sh <commit>` | Pins a commit into `~/thai-ui-library-collector/releases/<sha12>/` and renders the plists |
+| `deploy.sh <commit>` | Pins a commit (collector, seed refresh scripts, `npm ci --omit=dev`) into `~/thai-ui-library-collector/releases/<sha12>/` and renders the plists for the collector and the weekly seed refresh |
 | `acceptance/run-proofs.sh` | Failure, lock, interruption and disk proofs, each with its own state |
 
 ## Status
@@ -33,7 +33,7 @@ Denied (401, 403, 407, 429, 451, a block or challenge page, or robots.txt disall
 
 ```bash
 CAPTURE_OUT=/tmp/c/out CAPTURE_STATE_DIR=/tmp/c/state LIMIT=1 \
-  QUEUE_FILE=~/thai-ui-library/data/seed/queue.jsonl node collector/collect.mjs
+  QUEUE_FILE=~/thai-ui-library-data/seed/queue.jsonl node collector/collect.mjs
 ```
 
 ## Install, check, roll back
@@ -46,6 +46,10 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/$L.plist
 launchctl print gui/$(id -u)/$L | grep -E 'state|last exit|runs'
 cat ~/thai-ui-library-data/state/last-run.json
 ```
+
+The weekly seed refresh installs the same way, with label `com.parin.thai-ui-library.seed-refresh` (Monday 10:00; logs `~/thai-ui-library-collector/logs/seed-refresh.{out,err}.log`). Do not `kickstart` it to test; run `node scripts/refresh-seed-queue.mjs --queue <copy>` on a copy instead.
+
+Moving the collector to a new queue path means re-rendering its plist with `deploy.sh`, then `bootout` and `bootstrap`. Do that only when no run is in progress.
 
 Roll back to an earlier release: run `deploy.sh <older commit>`, then `bootout`, copy, and `bootstrap` again. To remove the job:
 

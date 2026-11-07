@@ -1,13 +1,14 @@
 #!/bin/zsh
-# Pin a collector commit into its own release directory and render its launchd plists.
+# Pin a commit into its own release directory and render the launchd plists for the collector and the weekly seed refresh.
 # Does not install or load anything: see collector/README.md for that.
 #
 #   collector/deploy.sh <commit>
 #
 # Writes:
-#   ~/thai-ui-library-collector/releases/<sha12>/          the collector files at that commit, read-only
+#   ~/thai-ui-library-collector/releases/<sha12>/          collector, seed refresh scripts and their dependencies at that commit, read-only
 #   ~/thai-ui-library-collector/launchd/<label>.plist      production job, daily 09:30 local (Asia/Bangkok)
 #   ~/thai-ui-library-collector/launchd/<label>-acceptance.plist  LIMIT=1 every 4 min, separate state
+#   ~/thai-ui-library-collector/launchd/com.parin.thai-ui-library.seed-refresh.plist  weekly Monday 10:00 local (Asia/Bangkok)
 set -eu
 COMMIT=${1:?usage: deploy.sh <commit>}
 REPO=${0:A:h:h}
@@ -17,6 +18,7 @@ LABEL=com.parin.thai-ui-library.collector
 NODE=/opt/homebrew/bin/node
 MAIN_CHECKOUT=$HOME_DIR/thai-ui-library
 DATA=$HOME_DIR/thai-ui-library-data
+REFRESH_LABEL=com.parin.thai-ui-library.seed-refresh
 
 SHA=$(git -C $REPO rev-parse --verify "$COMMIT^{commit}")
 SHORT=${SHA[1,12]}
@@ -28,7 +30,8 @@ if [ -d $RELEASE ]; then
 else
   tmp=$COLLECTOR_HOME/releases/.$SHORT.tmp
   rm -rf $tmp; mkdir -p $tmp
-  git -C $REPO archive $SHA collector | tar -x -C $tmp
+  git -C $REPO archive $SHA collector scripts src package.json package-lock.json | tar -x -C $tmp
+  (cd $tmp && npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent)
   echo $SHA > $tmp/VERSION
   chmod -R a-w $tmp
   mv $tmp $RELEASE
@@ -62,7 +65,7 @@ $3
         <key>TZ</key><string>Asia/Bangkok</string>
         <key>LANG</key><string>en_US.UTF-8</string>
         <key>COLLECTOR_VERSION</key><string>$SHA</string>
-        <key>QUEUE_FILE</key><string>$MAIN_CHECKOUT/data/seed/queue.jsonl</string>
+        <key>QUEUE_FILE</key><string>$DATA/seed/queue.jsonl</string>
         <key>BLOCKLIST</key><string>$MAIN_CHECKOUT/data/blocklist.txt:$MAIN_CHECKOUT/data/quarantine.txt</string>
         <key>PLAYWRIGHT_DIR</key><string>$DATA/tooling</string>
         <key>PLAYWRIGHT_BROWSERS_PATH</key><string>$HOME_DIR/Library/Caches/ms-playwright</string>
@@ -107,5 +110,60 @@ render $LABEL-acceptance "\
     <key>StartInterval</key>
     <integer>240</integer>" acceptance-$SHORT > $COLLECTOR_HOME/launchd/$LABEL-acceptance.plist
 
-plutil -lint $COLLECTOR_HOME/launchd/$LABEL.plist $COLLECTOR_HOME/launchd/$LABEL-acceptance.plist
+cat > $COLLECTOR_HOME/launchd/$REFRESH_LABEL.plist <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>$REFRESH_LABEL</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>$NODE</string>
+        <string>$RELEASE/scripts/refresh-seed-queue.mjs</string>
+        <string>--queue</string>
+        <string>$DATA/seed/queue.jsonl</string>
+        <string>--blocklist</string>
+        <string>$MAIN_CHECKOUT/data/blocklist.txt</string>
+        <string>--seeds</string>
+        <string>$MAIN_CHECKOUT/data/seed/clusters.jsonl</string>
+        <string>--overrides</string>
+        <string>$MAIN_CHECKOUT/data/seed/category-overrides.txt</string>
+        <string>--crux-dir</string>
+        <string>$DATA/seed/crux</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>$RELEASE</string>
+
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Weekday</key><integer>1</integer>
+        <key>Hour</key><integer>10</integer>
+        <key>Minute</key><integer>0</integer>
+    </dict>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>HOME</key><string>$HOME_DIR</string>
+        <key>PATH</key><string>/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <key>TZ</key><string>Asia/Bangkok</string>
+        <key>LANG</key><string>en_US.UTF-8</string>
+    </dict>
+
+    <key>StandardOutPath</key>
+    <string>$COLLECTOR_HOME/logs/seed-refresh.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>$COLLECTOR_HOME/logs/seed-refresh.err.log</string>
+
+    <key>ProcessType</key>
+    <string>Standard</string>
+    <key>ExitTimeOut</key>
+    <integer>30</integer>
+</dict>
+</plist>
+EOF
+
+plutil -lint $COLLECTOR_HOME/launchd/$LABEL.plist $COLLECTOR_HOME/launchd/$LABEL-acceptance.plist $COLLECTOR_HOME/launchd/$REFRESH_LABEL.plist
 echo "pinned $SHA"
