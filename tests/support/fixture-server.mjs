@@ -1,5 +1,5 @@
 // Seam 1: a local static server standing in for real Websites.
-// Serves tests/fixtures/sites/<host>/<path> by the request's Host header.
+// Serves <sitesDir>/<host>/<path> by the request's Host header (default: tests/fixtures/sites).
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,13 +7,13 @@ import { fileURLToPath } from 'node:url';
 
 const SITES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures/sites');
 
-export async function startFixtureServer() {
+export async function startFixtureServer({ sitesDir = SITES } = {}) {
   const server = http.createServer((req, res) => {
     const host = (req.headers.host || '').replace(/:\d+$/, '');
     let urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (urlPath.endsWith('/')) urlPath += 'index.html';
-    const file = path.resolve(SITES, host, '.' + urlPath);
-    if (!file.startsWith(path.join(SITES, host) + path.sep) || !fs.existsSync(file)) {
+    const file = path.resolve(sitesDir, host, '.' + urlPath);
+    if (!file.startsWith(path.join(sitesDir, host) + path.sep) || !fs.existsSync(file)) {
       res.writeHead(404).end('not found');
       return;
     }

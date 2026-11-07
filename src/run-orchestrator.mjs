@@ -3,11 +3,14 @@
 // Stages built so far: seed (Product + home Page rows) → capture (capture at desktop + mobile,
 // cut into Screens, images to storage, rows to Postgres). Cutting stays inside capture until
 // raw page captures are stored between stages.
-// Not built yet: config stubs, page picking, change detect, blur, tag, review, embed, publish.
+// A tile becomes a new Screen Version only when the change detector says it changed;
+// otherwise the Screen's latest Version is marked seen.
+// Not built yet: config stubs, page picking, blur, tag, review, embed, publish.
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
 import { capturePage } from './page-capturer.mjs';
 import { cutScreens } from './screen-cutter.mjs';
+import { perceptualHash, hasChanged } from './change-detector.mjs';
 
 export const STAGES = ['seed', 'capture'];
 const VIEWPORT_ORDER = ['desktop', 'mobile'];
@@ -25,7 +28,7 @@ const earlierStagesDone = (progress, domain, stage) =>
 export async function runPipeline({ products, only = null, stage = null, store, storage, delayMs = 3000, settleMs = 2500, hostResolverRules }) {
   if (stage && !STAGES.includes(stage)) throw new Error(`unknown stage: ${stage}`);
   const run = await store.resumeOrStartRun({ only });
-  const report = { products: 0, pages: 0, screens: 0, failures: [], ...run.report, runId: run.id, resumed: run.resumed };
+  const report = { products: 0, pages: 0, screens: 0, newVersions: 0, unchanged: 0, failures: [], ...run.report, runId: run.id, resumed: run.resumed };
   const progress = run.progress;
   let browser;
   const stageContext = {
@@ -79,13 +82,22 @@ const STAGE_STEPS = {
         const page = await capturePage(await browser(), product.homeUrl, viewport, { settleMs });
         if (page.status && page.status >= 400) throw new Error(`HTTP ${page.status}`);
         for (const screen of await cutScreens(page)) {
+          report.screens++;
+          const screenId = await store.upsertScreen(pageId, viewport, screen.tileIndex);
+          const latest = await store.latestScreenVersion(screenId);
+          const hash = await perceptualHash(screen.image);
+          if (latest && !hasChanged(latest.perceptualHash, hash)) {
+            await store.markScreenVersionSeen(latest.id);
+            report.unchanged++;
+            continue;
+          }
           const imageKey = `screens/${createHash('sha256').update(screen.image).digest('hex')}.jpg`;
           await storage.put(imageKey, screen.image, 'image/jpeg');
           await store.addScreenVersion({
-            pageId, viewport, tileIndex: screen.tileIndex, runId, imageKey,
+            screenId, runId, imageKey, perceptualHash: hash,
             tileText: screen.text, thaiRatio: screen.thaiRatio,
           });
-          report.screens++;
+          report.newVersions++;
         }
       } catch (error) {
         failed = true;

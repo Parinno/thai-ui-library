@@ -120,6 +120,14 @@
 - Merge note: #14/#18 also edit `src/run-orchestrator.mjs`; their code goes in as stage steps in `STAGE_STEPS`.
 - Local commits only, no push. Waiting for Orca Bro.
 
+## 2026-11-06 — #18 change detector (AFK)
+- Done, all 3 ACs: `src/change-detector.mjs` (difference hash on a 32×64 grid = 2,048 bits, stored in `screen_version.perceptual_hash`; `CHANGE_THRESHOLD = 12` bits is the one tuning value). Orchestrator: tile within threshold of the Screen's latest Version → that Version's `last_seen_at` moves, no image written; otherwise new Version. Report gains `newVersions` / `unchanged`.
+- Tests: `tests/change-detector.test.mjs` runs a copied `changing.fixture.test` twice (unchanged / heading rewritten → only tile 1 per viewport gets a Version / date banner only → none). `npm test`-equivalent 8/8 pass. Mutation-checked: threshold 0 fails the banner test, 1000 fails the edit test.
+- Measured on fixtures: date banner 2–6 bits, rewritten heading ≥30 desktop / ~113 mobile. A 16×32 grid was too coarse (heading = 5 bits desktop), so 32×64.
+- For Parin to check: (1) dHash follows edges, not colour — a flat block recoloured alone moves ~3 bits and would not make a Version. (2) Real finnomena.com back-to-back: tiles 1–2 = 0 bits, hero tile = 116 desktop / 17 mobile (carousel/consent/chat bubble), so hero tiles will make a Version every run until #14 consent/hide-fixed lands; tune the threshold after that.
+- Test harness: worktrees share the main checkout's Postgres on :54329 (`npm run db:up` in a worktree fails with "port is already allocated" — compose project name is the folder). Test DB is now `thai_ui_test_<pid>`, dropped on close, so parallel worktrees stop dropping each other's DB. Ran tests with `node db/apply-schema.mjs && node --test …` instead of `npm test`.
+- Local commits only, no push. Waiting for Orca Bro.
+
 ## 2026-11-07 — #26 seed list builder (AFK)
 - Done, all 6 ACs, TDD (`/implement` isn't installed, so I used plain red-green). `npm test` 19/19. Each AC gate was mutation-checked: I broke the blocklist, seed source, `.th` rule, Thai filter, quota, biggest-first spare, rank order, and the re-run upsert one at a time, and the matching test failed every time.
 - Source: monthly CrUX Thailand top list from github.com/zakird/crux-top-lists (public CrUX BigQuery export, CC BY 4.0). Plain download, no signup, no BigQuery. `npm run seed` fetches the latest month into `data/seed/crux/` (gitignored). `--crux <file>`, `--dry-run`, `--out <jsonl>`, `--scan-limit` (default 6000).

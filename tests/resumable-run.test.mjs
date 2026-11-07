@@ -40,6 +40,11 @@ async function versionIdsByDomain(runId) {
   return Object.fromEntries(rows.map((r) => [r.domain, r.ids.map(Number)]));
 }
 
+// The change detector stores nothing for a page it already knows, so a test that needs a first capture starts empty.
+async function forgetCapturedScreens() {
+  await store.db.query('DELETE FROM screen_version');
+}
+
 async function waitFor(check, timeoutMs = 60_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -92,6 +97,7 @@ test('a run killed part-way finishes the remaining Products without redoing comp
 });
 
 test('--stage runs one stage for all pending Products; re-running a completed stage is a no-op', async () => {
+  await forgetCapturedScreens();
   const only = ['--only', 'short.fixture.test,mixed.fixture.test'];
 
   await runOrchestrator(store, fixtures, [...only, '--stage', 'seed']);
@@ -123,6 +129,7 @@ test('--stage runs one stage for all pending Products; re-running a completed st
 });
 
 test('--only limits the run to the listed domains', async () => {
+  await forgetCapturedScreens();
   await runOrchestrator(store, fixtures, ['--only', 'long.fixture.test']);
 
   const run = (await runs()).at(-1);
@@ -137,6 +144,7 @@ test('an unknown --stage is refused before anything runs', async () => {
 });
 
 test('an open run from an earlier month is not resumed; the new month is captured by a new run', async () => {
+  await forgetCapturedScreens();
   const domain = 'short.fixture.test';
   const staleProgress = JSON.stringify({ [domain]: { seed: 'done', capture: 'done' } });
   const { rows: [stale] } = await store.db.query(
@@ -155,6 +163,7 @@ test('an open run from an earlier month is not resumed; the new month is capture
 });
 
 test('a run another process is already working on is refused and leaves its Versions alone; after it lets go the run resumes', async () => {
+  await forgetCapturedScreens();
   const domain = 'short.fixture.test';
   const args = ['--only', domain];
   await runOrchestrator(store, fixtures, [...args, '--stage', 'seed']);
