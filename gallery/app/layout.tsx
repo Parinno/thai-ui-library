@@ -4,7 +4,6 @@ import SiteHeader from '@/components/site-header';
 import { Suspense } from 'react';
 import AppRail, { StaticAppRail } from '@/components/app-rail';
 import SiteFooter from '@/components/site-footer';
-import SampleStrip from '@/components/sample-strip';
 import RowFocus from '@/components/row-focus';
 import './globals.css';
 
@@ -29,7 +28,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning className={`${plexThai.className}`}>
       <body>
         <a className="skip-link" href="#main">Skip to content</a>
-        <SampleStrip />
         <SiteHeader />
         <div className="app-shell">
           <Suspense fallback={<StaticAppRail />}><AppRail /></Suspense>

@@ -110,9 +110,6 @@ img { display: block; max-width: 100%; }
 }
 .skip-link:focus { top: var(--space-sm); }
 
-/* Sample data marker */
-.sample-strip { background: var(--color-notice); color: var(--color-notice-ink); font-size: var(--text-xs); line-height: 1.5; }
-.sample-strip p { padding-top: var(--space-2xs); padding-bottom: var(--space-2xs); display: flex; flex-wrap: wrap; gap: 0 var(--space-xs); }
 
 /* Header: wordmark, a page-type search and About, on the page tone with no line under it. Two rows on
    phones (wordmark and About; search), one row from 56.25rem with the search starting where the content does. */
@@ -203,9 +200,11 @@ body { padding-bottom: 72px; }
 /* With a logo the tile is light and neutral, so dark and transparent logos show; the logo sits inside padding. */
 .product-icon.has-logo { background: var(--color-icon-tile); }
 .product-icon.has-logo img { width: 100%; height: 100%; object-fit: contain; }
+.product-icon.has-logo img[style] { height: auto; }
 .product-icon-large.has-logo { padding: 18px; }
 .product-icon-small.has-logo { padding: 4px; }
-.product-card-title { display: flex; align-items: center; gap: var(--space-xs); }
+.product-card-title { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; }
+.product-card-title > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .product-head-text { display: flex; flex-direction: column; align-items: center; gap: var(--space-xs); min-width: 0; }
 .product-head h1 { font-size: 28px; line-height: 1.2; letter-spacing: -0.015em; overflow-wrap: anywhere; }
 .product-domain, .product-lead { color: var(--color-ink-2); font-size: var(--text-sm); font-weight: 400; }

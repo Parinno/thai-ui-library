@@ -28,7 +28,7 @@ export default function ProductCard({ product, priority = false }: { product: Pr
       <span className="card-text">
         <span className="card-title product-card-title">
           <ProductIcon name={product.name} iconUrl={product.iconUrl} iconWidth={product.iconWidth} iconHeight={product.iconHeight} size="small" />
-          <span>{product.name}</span>
+          <span title={product.name}>{product.name}</span>
         </span>
         {product.name !== product.domain ? <span className="card-subtitle">{product.domain}</span> : null}
         <span className="card-data data">{category ? `${category} · ` : ''}{pagesLabel(product.pageCount)}</span>

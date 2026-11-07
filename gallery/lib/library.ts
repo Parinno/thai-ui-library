@@ -78,11 +78,6 @@ function current(): Loaded {
   return holder.loaded;
 }
 
-export function libraryInfo() {
-  const { sample, sampleNote, generatedAt } = current().library;
-  return { sample, sampleNote, generatedAt };
-}
-
 export const query: LibraryQuery = {
   listFlavors: (options) => current().query.listFlavors(options),
   listProducts: (options) => current().query.listProducts(options),
