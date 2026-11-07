@@ -13,7 +13,6 @@ export default function SiteHeader() {
           <NavLink href="/flavors">ประเภทหน้า</NavLink>
           <NavLink href="/about">เกี่ยวกับ</NavLink>
         </nav>
-        <Link href="/login" className="button button-quiet site-login">เข้าสู่ระบบ</Link>
       </div>
     </header>
   );

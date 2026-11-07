@@ -1,11 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import ScreenGrid from '@/components/screen-grid';
-import MemberPrompt from '@/components/member-prompt';
+import PublicLimit from '@/components/public-limit';
+import { productTeaser } from '@/lib/browse-context';
 import { ACCESS, orNotFound, query } from '@/lib/library';
 import { categoryName } from '@/lib/words';
-
-const TEASER_SIZE = 6;
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -21,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ProductPage({ params }: Props) {
   const { id } = await params;
   const product = orNotFound(() => query.getProduct({ access: ACCESS, id }));
-  const { total, results } = query.searchScreens({ access: ACCESS, product: id, limit: TEASER_SIZE });
+  const { total, results } = productTeaser(id);
   const category = categoryName(product.category);
 
   return (
@@ -37,12 +36,12 @@ export default async function ProductPage({ params }: Props) {
         </p>
       </header>
 
-      <ScreenGrid screens={results} />
+      <ScreenGrid screens={results} context={{ kind: 'product', productId: id }} />
 
       {total > results.length ? (
-        <MemberPrompt
-          title={`แสดง ${results.length.toLocaleString('th-TH')} จาก ${total.toLocaleString('th-TH')} หน้าจอ`}
-          detail="สมาชิกดูหน้าจอทั้งหมดของผลิตภัณฑ์นี้ได้"
+        <PublicLimit
+          title={`ตัวอย่างสาธารณะ ${results.length.toLocaleString('th-TH')} จาก ${total.toLocaleString('th-TH')} หน้าจอ`}
+          detail="ส่วนที่เหลือสำหรับสมาชิก ซึ่งยังไม่เปิดให้บริการ"
         />
       ) : null}
     </div>

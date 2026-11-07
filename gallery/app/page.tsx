@@ -19,7 +19,7 @@ export default function HomePage() {
             <p className="eyebrow">คลังอ้างอิง UI ของผลิตภัณฑ์ดิจิทัลไทย</p>
             <h1>ดูว่าผลิตภัณฑ์ไทยออกแบบแต่ละหน้าจออย่างไร</h1>
             <p className="hero-lead">
-              หน้าจอจริงจากเว็บไซต์ของธนาคาร ร้านค้า และบริการภาครัฐ จัดตามประเภทหน้า
+              หน้าจอจริงจากเว็บไซต์ไทย จัดตามประเภทหน้า
               ให้นักออกแบบและเอเจนต์ AI ใช้เป็นข้อมูลอ้างอิงก่อนลงมือออกแบบ
             </p>
             <div className="hero-actions">
@@ -46,9 +46,9 @@ export default function HomePage() {
         <div className="wrap">
           <div className="section-head">
             <h2>ตัวอย่างหน้าจอ</h2>
-            <Link href="/flavors" className="text-link">ดูทั้งหมด</Link>
+            <Link href="/flavors" className="text-link">ดูตามประเภทหน้า</Link>
           </div>
-          {sample.length === 0 ? <p className="empty">ยังไม่มีหน้าจอในคลัง</p> : <ScreenGrid screens={sample} />}
+          {sample.length === 0 ? <p className="empty">ยังไม่มีหน้าจอในคลัง</p> : <ScreenGrid screens={sample} context={{ kind: 'home' }} />}
         </div>
       </section>
 
@@ -57,7 +57,7 @@ export default function HomePage() {
           <div className="wrap">
             <div className="section-head">
               <h2>ประเภทหน้า</h2>
-              <Link href="/flavors" className="text-link">ดูทั้งหมด</Link>
+              <Link href="/flavors" className="text-link">ดูประเภทหน้าทั้งหมด</Link>
             </div>
             <ul className="chip-list">
               {popularFlavors.map((flavor) => (
