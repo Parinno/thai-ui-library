@@ -1,7 +1,9 @@
 import type { ScreenResult } from '../../src/library-query.mjs';
 import { ACCESS, query } from '@/lib/library';
 import { cardAnchor, screenHref, type BrowseContext } from '@/lib/browse-context';
+import { isFeaturable } from '@/lib/capture-flags';
 import { groupByPage } from '@/lib/page-groups';
+import { flavorPreviews } from '@/lib/representative-crops';
 import { count, flavorTitle, viewportLabel } from '@/lib/words';
 import ScreenCard, { type CardText } from './screen-card';
 
@@ -16,6 +18,14 @@ function cardText(screen: ScreenResult, context: BrowseContext): CardText {
   if (context.kind === 'flavor') return { title: product, subtitle: pageTitle, subtitleIsSource: true };
   if (context.kind === 'product') return { title: flavor, subtitle: pageTitle, subtitleIsSource: true };
   return { title: product, subtitle: flavor, subtitleIsSource: false };
+}
+
+// The section that shows a page best: the one hand-picked for its page type, else the first not
+// covered by blur or a popup, else the first.
+function coverOf(screens: ScreenResult[]) {
+  return screens.find((screen) => flavorPreviews[screen.flavor]?.screen === screen.id)
+    ?? screens.find((screen) => isFeaturable(screen.id))
+    ?? screens[0];
 }
 
 // Desktop pages and mobile pages in separate grids, each with its own frame, one card per captured page.
@@ -42,10 +52,12 @@ export default function ScreenGrid({ screens, context, headingLevel = 2, priorit
             <ul className={`screen-grid screen-grid-${group.device}${asRail ? ' is-rail' : ''}`}>
               {group.pages.map((page) => {
                 const [first] = page.screens;
+                const cover = coverOf(page.screens);
                 const priority = shown++ < priorityCount;
+                // Anchored at the page's first section, which is where Back returns to.
                 return (
                   <li key={page.key} id={cardAnchor(first.id)}>
-                    <ScreenCard screen={first} href={screenHref(first.id, context)} text={cardText(first, context)} sectionCount={page.screens.length} priority={priority} />
+                    <ScreenCard screen={cover} href={screenHref(cover.id, context)} text={cardText(cover, context)} sectionCount={page.screens.length} priority={priority} />
                   </li>
                 );
               })}
