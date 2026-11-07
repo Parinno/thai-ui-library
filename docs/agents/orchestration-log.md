@@ -688,3 +688,10 @@
 - Additive schema applied to thai_ui. Ingest 47 Versions (2 shots skipped, byte-identical to sample source); second ingest 0. Publish while pending 0. Blur 47 done / 71 faces. Found 11 tiles identical to sample tiles → new publish rule (778f7ed), republished: library.json 213 = 177 sample (identical) + 36 new; 72 image files added, none removed.
 - Query check via gallery-mvp library-query (separate process): 36 public, cap 12, 720 px, full keys refused, 0 key overlap. Deny check read-only on live rows.
 - Not done: gallery on :3140 still caches the old library (new URLs 404) → Parin restart needed; no post-collector automation; Neon/R2 still blocked on approval.
+
+## 2026-11-07 17:10 +07 — Data service: after-collector automation live (owner t55u)
+
+- `scripts/after-collector.mjs` + `src/after-collector.mjs` (34f4be1, a4b89d9): reads collector run records/lock read-only, waits while the collector holds its lock, runs `data-service run` per finished capture folder with the run's own blocklist/quarantine added, status file + backoff retry (10→60 min, gave_up after 8), own O_EXCL lock.
+- Tests 8/8 (gates proven by breaking them), existing 13/13. Real-data tick on live DB vs acceptance runs: 0 new Versions, library.json unchanged except generatedAt.
+- LaunchAgent `com.parin.thai-ui-library.data-service-after-collector` loaded (every 10 min, pinned copy `tooling/data-service-a4b89d9`); first tick no-op (production collector state appears after its 09:30 run). Collector launchd/pin/state untouched.
+- Still needs Parin: gallery restart after each publish (library cached per process) or an mtime reload in `gallery/lib/library.ts`.

@@ -8,6 +8,7 @@
 |---|---|
 | Local: capture folder → Postgres → face blur → published store → gallery query | **Works.** Smoke-tested on real collector output with an isolated DB and scratch store (evidence below) |
 | Local wiring on the dev DB `thai_ui` and the live store `~/thai-ui-library-data/published-sample` | **Live since 2026-11-07 ~16:55 +07** (owner-authorized). 36 new Screens from a real collector launchd run are published next to the 177 unchanged sample Screens. See "Live activation" |
+| After-collector automation | **Live since 2026-11-07 17:03 +07.** LaunchAgent `com.parin.thai-ui-library.data-service-after-collector` ticks every 10 min and runs ingest → blur → publish for each finished collector run, with lock, status and retry. No hand-run needed. See "After-collector automation" |
 | Running gallery on :3140 | **Still shows the old 177.** It caches `library.json` per process (started 14:51); new URLs 404 until Parin restarts it. Not restarted |
 | Hosted (Neon + R2, ADR 0001) | **Blocked: not configured.** There's no Neon or R2 account config, CLI, or env var on this Mac. See "Hosted blocker" |
 | Frontend | **No code change needed** for new Screens to appear. Two small adoption points are listed under "For the gallery" |
@@ -186,9 +187,69 @@ Examples:
 **Running services:**
 - Docker Postgres `thai-ui-library-db-1` (unchanged).
 - The gallery `next-server` on :3140 (Parin's, untouched).
-- Nothing new is scheduled. No post-collector automation was added; for now the command is run by hand after a collector run.
+- Since 17:03 +07, the after-collector LaunchAgent (below). It never starts a capture.
 
 Evidence files: `~/thai-ui-library-data/backups/data-service-20261107T164814/` holds `thai_ui.before.sql`, `library.before.json`, `db-counts.{before,after}.txt`, `store-images.{before,after,added}.txt`, `ingest1/2.json`, `blur.json`, `publish0..3.json`, `verify.after.json`, `deny-check.json`.
+
+## After-collector automation (2026-11-07)
+
+**What it does.** Every 10 minutes, one tick of `scripts/after-collector.mjs`:
+
+1. Reads the collector's run records `<COLLECTOR_STATE_DIR>/runs/<runId>.json`. That's the collector's own contract (`collector/collect.mjs` at `def3a15170ee`): files written atomically, with `status`, `endedAt`, `counts.captured` and `config.{out, blocklists, quarantine}`. Read only. The collector's launchd, pin and state are unchanged.
+2. Takes runs with `status` `success` or `partial`, an `endedAt`, and `captured > 0`. Runs that share a capture folder (several runs on one day) go together. A run still `running`, or one with nothing captured, is recorded as `nothing_to_do`. A folder whose `shots/` is in `KNOWN_SHOTS` (the sample's source, `dry-run-20261106`) is recorded as `excluded` and never processed.
+3. **Waits while the collector holds `capture-batch.lock`** (the lock file names a live pid). Nothing is written, and the next tick tries again. It never creates, removes or competes for that lock.
+4. Runs `node scripts/data-service.mjs run <out> --name <folder name>`, under the data service's own Postgres advisory lock. Blocklist and quarantine are the configured files **plus the files that collector run used**, so a host the collector skips is never published.
+5. Writes the outcome to the status file (atomically).
+
+| Outcome | State | Retry |
+|---|---|---|
+| exit 0 | `done` | never again |
+| exit 1, only failed blurs (those Versions stay `failed`, never public) | `done_with_problems` | never again |
+| exit 4 (another data-service command holds the lock) | `waiting` | next tick, not counted |
+| ingest error, blur still pending, DB down, crash | `retrying` | after 10, 20, 40, then every 60 min; `gave_up` after 8 attempts |
+
+Each step is idempotent (`capture_id`, raw-bytes dedupe, atomic `library.json`), so a retry only adds what's missing. A second tick instance exits 4 on `after-collector.lock`; a stale lock with a dead pid is replaced.
+
+**Where things are:**
+
+| What | Path |
+|---|---|
+| Job | `~/Library/LaunchAgents/com.parin.thai-ui-library.data-service-after-collector.plist` (copy of `launchd/` in this repo). `StartInterval` 600, `RunAtLoad` |
+| Code it runs | pinned copy `~/thai-ui-library-data/tooling/data-service-a4b89d9` (`git archive a4b89d9` + `node_modules`, read-only), like the collector's release folder |
+| Status | `~/thai-ui-library-data/data-service/after-collector.json`: per run `state`, `attempts`, `nextTryAt`, `lastError`, `summary`; `lastTick` with `collectorStateFound`, `processed`, `waiting`, `collectorBusy` |
+| Log | `~/thai-ui-library-data/data-service/after-collector.log`, plus `launchd.{out,err}.log` |
+| Collector input | `COLLECTOR_STATE_DIR=~/thai-ui-library-data/state` (the production collector's, 09:30 daily). It doesn't exist until that job's first run, so ticks are no-ops (`collectorStateFound: false`) |
+
+The env names set in the plist: `COLLECTOR_STATE_DIR`, `DATA_SERVICE_STATE_DIR`, `PUBLISHED_STORE`, `STORAGE_DIR`, `PUBLISHER_DIR`, `PUBLISHER_PYTHON` (gallery-mvp `.venv`), `YUNET_MODEL_DIR`, `BLOCKLIST` (main checkout's live `data/blocklist.txt` + the pinned copy's), and `QUARANTINE` (main checkout's, the collector's auto-quarantine `~/thai-ui-library-data/state/quarantine.txt`, the pinned copy's). `DATABASE_URL` isn't set, so the compose DB is used. No secrets are in the plist.
+
+**Commands:**
+
+```sh
+node scripts/after-collector.mjs --status            # status file (no lock, no DB)
+node scripts/after-collector.mjs --retry <runId>     # clear gave_up/backoff; the next tick tries it
+launchctl print gui/$(id -u)/com.parin.thai-ui-library.data-service-after-collector | grep -E 'state|last exit'
+launchctl kickstart gui/$(id -u)/com.parin.thai-ui-library.data-service-after-collector   # one tick now
+```
+
+To deploy a new version: `git archive <sha> | tar -x -C ~/thai-ui-library-data/tooling/data-service-<sha>`, copy `node_modules`, point the plist's three paths at it, then `launchctl bootout` and `bootstrap` the job.
+
+**Evidence:**
+
+- `tests/after-collector.test.mjs`: 8/8 on its own test DB, with the real Python blur. The tests cover:
+  - picking and grouping runs, and backoff;
+  - the collector lock (waits, writes nothing);
+  - DB unreachable (attempt 1, backoff, an early tick doesn't retry, `--retry` clears it);
+  - the collector run's quarantine file honored (its host gives 0 Versions);
+  - end to end, a finished run is ingested, blurred and published, and a second tick changes nothing;
+  - an unreadable shot keeps the run `retrying` while its good shots are already published.
+- Each gate was broken on purpose and its test failed: ignore the collector lock, drop the run's quarantine, ignore `nextTryAt`, re-run `done` runs. All passed again after restoring.
+- `data-service`, `run` and `storage` tests: 13/13.
+- **Real data, live DB and store** (pinned copy, scratch status dir, against the acceptance collector state with its 3 runs, already ingested under another label): 1 folder processed and `done`. 16 usable shots skipped (14 as already-ingested bytes, 2 as sample bytes), **0 new Versions** (59 → 59). `library.json` is byte-for-byte the same JSON apart from `generatedAt` (213 = 177 + 36), and no image files were added. Backup first: `~/thai-ui-library-data/backups/after-collector-20261107T170305/library.json`.
+- After the LaunchAgent loaded, the first tick at 17:03 exited 0 with `collectorStateFound: false, processed: 0`. The collector job is unchanged (`not running`, never exited).
+
+**Stop or roll back (not executed):** `launchctl bootout gui/$(id -u)/com.parin.thai-ui-library.data-service-after-collector`, then optionally move the plist out of `~/Library/LaunchAgents`. That stops all automatic writes. What it already published rolls back as below. The status file, the log and the pinned folders are inert. Deleting them is optional; ask first.
+
+**Limits:** it needs Docker Postgres up; if it's down, attempts back off and reach `gave_up` after about 5.5 h (fix, then `--retry`). `PUBLISHER_PYTHON` lives in the gallery-mvp worktree; if that `.venv` moves, blur fails, Versions stay `pending` (never public) and the run keeps `retrying`. A blocklist change reaches `library.json` only at the next publish.
 
 ## Rollback (not executed)
 
@@ -230,7 +291,10 @@ Leftover: `thai_ui_ds_smoke_1107` (smoke DB, kept as evidence; drop it when done
 - `d24b866` Write the data service handoff and log the result
 - `bd8b720` Skip shots whose bytes are already published or ingested
 - `778f7ed` Do not list a tile twice when the sample already shows the same image
-- (this update)
+- `59dbd78` Record the local activation of the data service
+- `34f4be1` Run the data service after each finished collector run, with lock, status and retry
+- `a4b89d9` Say in the status file whether the collector's state folder was found
+- (this update: LaunchAgent plist, handoff)
 
 ## Hosted blocker
 
@@ -250,7 +314,7 @@ Recommended minimal setup, free tiers, on Parin's approval:
 
 No edit is needed for new Screens to show. Things to know:
 
-- **Restart to pick up a publish (needed now: 36 new Screens are waiting).** `gallery/lib/library.ts` caches the loaded library for the life of the process (`loaded ??= open()`), so a running `next start` or `dev` keeps the old `library.json` until it restarts. To make it live, re-read when the file's mtime changes.
+- **Restart to pick up a publish (needed now: 36 new Screens are waiting; and after every automatic publish).** The after-collector job only rewrites `library.json`; it doesn't (and must not) restart the gallery. `gallery/lib/library.ts` caches the loaded library for the life of the process (`loaded ??= open()`), so a running `next start` or `dev` keeps the old `library.json` until it restarts. To make it live, re-read when the file's mtime changes.
 - **`untagged` page type.** New Screens show under "Other page types" as `untagged` until a tagger runs. Its name comes from `UNTAGGED_FLAVOR` in `src/library-publish.mjs`; say if you want a different label or a Thai name.
 - **Product names are domains** for hosts the seed doesn't know (`product.name` is set from the domain on first sight). The 525 seeded Products keep their names.
 - `thaiRatio` and `tileText` are null for new Screens, because the collector doesn't record tile text.
