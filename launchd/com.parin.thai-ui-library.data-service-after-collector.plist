@@ -30,10 +30,10 @@
         <key>COLLECTOR_STATE_DIR</key><string>/Users/parin/thai-ui-library-data/state</string>
         <key>DATA_SERVICE_STATE_DIR</key><string>/Users/parin/thai-ui-library-data/data-service</string>
         <key>PUBLISHED_STORE</key><string>/Users/parin/thai-ui-library-data/published-sample</string>
+        <key>DATA_SERVICE_ENV_FILE</key><string>/Users/parin/thai-ui-library-data/.env</string>
         <key>STORAGE_DIR</key><string>/Users/parin/thai-ui-library-data/storage</string>
         <key>PUBLISHER_DIR</key><string>/Users/parin/thai-ui-library-data/tooling/publisher-e4546fc</string>
         <key>PUBLISHER_PYTHON</key><string>/Users/parin/orca/workspaces/thai-ui-library/gallery-mvp/.venv/bin/python</string>
-        <key>YUNET_MODEL_DIR</key><string>/Users/parin/thai-ui-library-data/models</string>
         <key>BLOCKLIST</key><string>/Users/parin/thai-ui-library/data/blocklist.txt,/Users/parin/thai-ui-library-data/tooling/data-service-a4b89d9/data/blocklist.txt</string>
         <key>QUARANTINE</key><string>/Users/parin/thai-ui-library/data/quarantine.txt,/Users/parin/thai-ui-library-data/state/quarantine.txt,/Users/parin/thai-ui-library-data/tooling/data-service-a4b89d9/data/quarantine.txt</string>
     </dict>

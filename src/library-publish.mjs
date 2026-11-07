@@ -35,8 +35,14 @@ export async function servableRows(db) {
   return rows;
 }
 
+export async function iconsByDomain(db) {
+  const { rows } = await db.query('SELECT domain, icon_key, width, height FROM product_icon WHERE icon_key IS NOT NULL');
+  return new Map(rows.map((row) => [row.domain, { key: row.icon_key, width: row.width, height: row.height }]));
+}
+
 // Pure: (library already in the store or null, servable rows, blocklist) -> new library.
-export function buildLibrary(existing, rows, { blocklist = new Set(), storeHas = () => true, now = new Date() } = {}) {
+// icons: Map of domain -> { key, width, height }. Every Product gets iconKey, null when it has no icon file in the store.
+export function buildLibrary(existing, rows, { blocklist = new Set(), storeHas = () => true, now = new Date(), icons = new Map() } = {}) {
   const base = existing ?? { sample: false, sampleNote: null, products: [], flavors: [], screens: [] };
   const allowed = (domain) => !inDomainList(blocklist, String(domain).toLowerCase());
 
@@ -91,12 +97,18 @@ export function buildLibrary(existing, rows, { blocklist = new Set(), storeHas =
   }
   if (ours.size > 0) flavors.push(UNTAGGED_FLAVOR);
 
+  const withIcon = ({ iconKey: _key, iconWidth: _width, iconHeight: _height, ...product }) => {
+    const icon = icons.get(product.domain ?? product.id);
+    if (!icon || !storeHas(icon.key)) return { ...product, iconKey: null };
+    return { ...product, iconKey: icon.key, ...(icon.width && icon.height ? { iconWidth: icon.width, iconHeight: icon.height } : {}) };
+  };
+
   return {
     sameImageAsExisting,
     sample: base.sample === true,
     sampleNote: base.sampleNote ?? null,
     generatedAt: now.toISOString().replace(/\.\d{3}Z$/, 'Z'),
-    products,
+    products: products.map(withIcon),
     flavors,
     screens: [...screens, ...ours.values()],
   };
@@ -119,7 +131,7 @@ export async function publishLibrary({ db, storeDir, blocklist }) {
   const existing = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
   const rows = await servableRows(db);
   const storeHas = (key) => fs.existsSync(path.join(storeDir, key));
-  const { sameImageAsExisting, ...library } = buildLibrary(existing, rows, { blocklist, storeHas });
+  const { sameImageAsExisting, ...library } = buildLibrary(existing, rows, { blocklist, storeHas, icons: await iconsByDomain(db) });
   fs.mkdirSync(storeDir, { recursive: true });
   writeAtomically(file, `${JSON.stringify(library, null, 2)}\n`);
   const ours = library.screens.filter((screen) => screen.publishedBy === PUBLISHED_BY);

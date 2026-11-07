@@ -1,11 +1,13 @@
 // Image storage interface. Every image the run writes goes through one of these.
-//   put(key, bytes, contentType) -> Promise<void>
+//   put(key, bytes, contentType, { cacheControl }?) -> Promise<void>   (the local folder ignores cacheControl)
 //   get(key)                     -> Promise<Buffer>
 //   exists(key)                  -> Promise<boolean>
-//   pathOf(key)                  -> local file path (local folder only; the blur worker reads it)
-// Implementations: local folder (now), Cloudflare R2 (later, ADR 0001).
+//   pathOf(key)                  -> local file path (local folder only; the blur worker reads it; B2 throws)
+// Implementations: local folder, Backblaze B2 (ADR 0001, replacing Cloudflare R2).
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 
 export function createLocalFolderStorage(root) {
   const base = path.resolve(root);
@@ -31,3 +33,80 @@ export function createLocalFolderStorage(root) {
     },
   };
 }
+
+export class B2CapExceededError extends Error {
+  constructor(detail) {
+    super(`Backblaze B2 usage cap exceeded (${detail}). Raise the cap in the B2 account, or free space; not retrying.`);
+    this.name = 'B2CapExceededError';
+  }
+}
+
+export const B2_ENV_NAMES = ['B2_BUCKET', 'B2_ENDPOINT', 'B2_REGION', 'B2_KEY_ID', 'B2_APPLICATION_KEY'];
+
+// null when no B2 variable is set (B2 is off); throws when only some are set. B2_MASTER_* is never read.
+export function b2ConfigFromEnv(env = process.env) {
+  const missing = B2_ENV_NAMES.filter((name) => !env[name]);
+  if (missing.length === B2_ENV_NAMES.length) return null;
+  if (missing.length) throw new Error(`Backblaze B2 is half configured; missing: ${missing.join(', ')}`);
+  return { bucket: env.B2_BUCKET, endpoint: env.B2_ENDPOINT, region: env.B2_REGION, keyId: env.B2_KEY_ID, applicationKey: env.B2_APPLICATION_KEY };
+}
+
+// Keys live under `prefix` in the bucket. Besides the interface it offers:
+//   list()         -> [{ key, size, md5 }] under the prefix, keys without the prefix
+//   bucketBytes()  -> total bytes of everything in the bucket, prefix or not
+export function createB2Storage({ bucket, endpoint, region, keyId, applicationKey, prefix = '' }) {
+  const client = new S3Client({ endpoint, region, credentials: { accessKeyId: keyId, secretAccessKey: applicationKey }, forcePathStyle: true });
+  const objectKey = (key) => {
+    if (key.startsWith('/') || key.split('/').includes('..')) throw new Error(`storage key escapes the storage prefix: ${key}`);
+    return prefix + key;
+  };
+  // A 403 naming a cap is the $0 spending cap; it will not pass on retry.
+  async function send(command) {
+    try {
+      return await client.send(command);
+    } catch (error) {
+      const text = `${error.name} ${error.Code ?? ''} ${error.message}`;
+      if (error.$metadata?.httpStatusCode === 403 && /cap_exceeded/i.test(text)) throw new B2CapExceededError(error.message);
+      throw error;
+    }
+  }
+  async function listAll(listPrefix) {
+    const objects = [];
+    let token;
+    do {
+      const page = await send(new ListObjectsV2Command({ Bucket: bucket, Prefix: listPrefix, ContinuationToken: token }));
+      objects.push(...(page.Contents ?? []));
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+    return objects;
+  }
+  return {
+    async put(key, bytes, contentType, { cacheControl } = {}) {
+      await send(new PutObjectCommand({ Bucket: bucket, Key: objectKey(key), Body: bytes, ContentType: contentType, CacheControl: cacheControl }));
+    },
+    async get(key) {
+      const { Body } = await send(new GetObjectCommand({ Bucket: bucket, Key: objectKey(key) }));
+      return Buffer.from(await Body.transformToByteArray());
+    },
+    async exists(key) {
+      try {
+        await send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey(key) }));
+        return true;
+      } catch (error) {
+        if (error.$metadata?.httpStatusCode === 404) return false;
+        throw error;
+      }
+    },
+    pathOf(key) {
+      throw new Error(`Backblaze B2 storage has no local path (asked for ${key}); use get() or a local folder storage`);
+    },
+    async list() {
+      return (await listAll(prefix)).map((object) => ({ key: object.Key.slice(prefix.length), size: object.Size, md5: object.ETag.replaceAll('"', '') }));
+    },
+    async bucketBytes() {
+      return (await listAll('')).reduce((sum, object) => sum + object.Size, 0);
+    },
+  };
+}
+
+export const md5Of = (bytes) => createHash('md5').update(bytes).digest('hex');

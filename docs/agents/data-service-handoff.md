@@ -2,11 +2,39 @@
 
 2026-11-07. Branch `Parinno/data-service` (from main `19d8ea4`), local commits only. Nothing merged, pushed, deployed or signed up.
 
+## Face blur removed (2026-11-07, Parin's decision, ADR 0004)
+
+The `blur` step no longer detects or blurs faces. New Screens are published as captured. Everything else it did stays: tile cutting, the full image, the 720 px public variant, content-addressed keys, the store layout.
+
+- `scripts/blur_worker.py` now needs only Pillow. It uses the pinned publisher's `screen_cutter`, `public_variant` and `published_store`, and no longer imports `face_blur` or `blurred_version`, so OpenCV, the YuNet model and `YUNET_MODEL_DIR` are not needed. The publisher package itself is not edited.
+- `library.json` is unchanged: a Version still ends `blurState: "done"` when both images are written, and `facesBlurred` is always `0` for new Versions. **Follow-up, not done here:** rename `blurState` / `facesBlurred` (and the `blur_state`, `faces_blurred` columns), once the gallery contract change another agent is making has landed.
+- Screens published before this change keep their blurred images. Nothing is re-published.
+- Deploy: re-pin the data service, then reload the LaunchAgent (steps in the branch report; the running job keeps the old code until then).
+- Still says blurred, left for the contract owner: the MCP server's `instructions` and `get_screen_image` description in `src/mcp-server.mjs`, and the older sections below.
+
+The rest of this file describes the data service as built on 2026-11-07 with face blur; read "blur" below as "publish images".
+
+## Product icons (contract addition for `library.json`)
+
+Every Product in `library.json` has an icon field. `gallery-contract.md` lives on the gallery branches, so this is the text to merge into its "library.json" section:
+
+```jsonc
+{ "id": "bblam.co.th", "name": "BBLAM", "domain": "bblam.co.th", "category": "finance-investment",
+  "iconKey": "images/icons/<sha256>.png",   // or null when no icon was found
+  "iconWidth": 256, "iconHeight": 256 }     // present only when iconKey is not null
+```
+
+- The file sits in the published store at `iconKey` and is uploaded to B2 with the other images (`image/png`, immutable cache). `<sha256>` is the hash of the file's own bytes.
+- `iconKey` may be `png`, `jpg`, `webp`, `svg` or `ico` in the contract, but the data service writes only PNG: raster icons are normalized to at most 256x256 with transparency kept, and SVG is rasterized (never published as is).
+- `iconKey: null` means no icon. The gallery shows its own placeholder.
+- `node scripts/data-service.mjs icons [--refresh]` fetches the icons: home page `<head>` (apple-touch-icon, then `<link rel=icon>`, then the web manifest, then `/favicon.ico`), robots.txt honoured, the collector's user agent, 15 s timeout, 1 s between requests. An icon of 128 px or more (or an SVG) is taken at once; otherwise the largest found is kept. It covers Products in `library.json` and Products with servable Versions, minus the blocklist. It also runs inside `run`, before `publish`, so the after-collector flow gets it once it is re-pinned.
+- Results live in the `product_icon` table (new, additive in `db/schema.sql`). A Product with no usable icon gets a `failure` (`blocked`, `none-found`, `unreachable` and why), is listed in the report's `icons.failed`, and is tried again on the next run. It never fails the run.
+
 ## Where it stands
 
 | Path | State |
 |---|---|
-| Local: capture folder → Postgres → face blur → published store → gallery query | **Works.** Smoke-tested on real collector output with an isolated DB and scratch store (evidence below) |
+| Local: capture folder → Postgres → images → published store → gallery query | **Works.** Smoke-tested on real collector output with an isolated DB and scratch store (evidence below) |
 | Local wiring on the dev DB `thai_ui` and the live store `~/thai-ui-library-data/published-sample` | **Live since 2026-11-07 ~16:55 +07** (owner-authorized). 36 new Screens from a real collector launchd run are published next to the 177 unchanged sample Screens. See "Live activation" |
 | After-collector automation | **Live since 2026-11-07 17:03 +07.** LaunchAgent `com.parin.thai-ui-library.data-service-after-collector` ticks every 10 min and runs ingest → blur → publish for each finished collector run, with lock, status and retry. No hand-run needed. See "After-collector automation" |
 | Local MCP server (stdio, public access) | **Works since 2026-11-07 17:40 +07** over the same published store; a real client smoke passed. Not registered in any client. See `docs/agents/backend-mcp-readiness.md` |
@@ -20,7 +48,7 @@
 collector (launchd, other worker)          data service (this branch)                          gallery (Parin)
 captures/<date>/results.json  ─ ingest ─▶  Postgres: product/page/screen/screen_version        reads PUBLISHED_STORE
 captures/<date>/shots/*.jpg                 blur_state 'pending', raw shot → STORAGE_DIR/raw/   via src/library-query.mjs
-                                 ─ blur ──▶ publisher (YuNet + 720 px watermark), unchanged
+                                 ─ blur ──▶ publisher cutting + 720 px public variant, no face detection
                                             → PUBLISHED_STORE/images/{full,public}/<sha256>.jpg
                                             blur_state 'done' | 'failed' | stays 'pending'
                                  ─ publish ▶ PUBLISHED_STORE/library.json (atomic rename)  ───▶ isServable, public cap 12
@@ -28,7 +56,7 @@ captures/<date>/shots/*.jpg                 blur_state 'pending', raw shot → S
 
 - `scripts/data-service.mjs ingest|blur|publish|run`: the CLI. It holds one Postgres advisory lock, so two data-service commands never run at once (exit 4).
 - `src/capture-ingest.mjs`: picks usable shots and records them. Each shot is one transaction.
-- `src/blur-pending.mjs` + `scripts/blur_worker.py`: run the gallery-mvp `publisher` package as is (cutting, YuNet blur, public variant, watermark). The package is pinned by `git archive e4546fc publisher` into `~/thai-ui-library-data/tooling/publisher-e4546fc/`. The worker never writes the unblurred tile.
+- `src/blur-pending.mjs` + `scripts/blur_worker.py`: run the gallery-mvp `publisher` package's cutting, public variant and store (no face detection since 2026-11-07). The package is pinned by `git archive e4546fc publisher` into `~/thai-ui-library-data/tooling/publisher-e4546fc/`. 
 - `src/library-publish.mjs`: builds `library.json` from Versions where blur is `done` and both blurred files exist in the store.
 - `db/schema.sql`: additive only (`ADD COLUMN IF NOT EXISTS`) plus a partial unique index on `capture_id`. Existing rows are untouched.
 
@@ -39,7 +67,7 @@ captures/<date>/shots/*.jpg                 blur_state 'pending', raw shot → S
 | Postgres | Docker `thai-ui-library-db-1`, `localhost:54329`, pgvector pg17, dev DB `thai_ui` (525 Products, 12 Versions, 2 Runs) | healthy; read-only checks only. Credentials are the compose dev defaults in `docker-compose.yml` |
 | Private storage | `STORAGE_DIR` (default `~/thai-ui-library-data/storage`); raw shots are kept at `raw/<sha256>.jpg` | local only, never served |
 | Published store | `PUBLISHED_STORE`; the gallery's default is `~/thai-ui-library-data/published-sample` (177 sample Screens) | not written by this branch |
-| Python | gallery-mvp `.venv` (opencv 5.0.0, pillow 13.0.0), YuNet model in `~/thai-ui-library-data/models` | present (machine-specific) |
+| Python | gallery-mvp `.venv` (pillow 13.0.0; opencv and the YuNet model are no longer needed) | present (machine-specific) |
 | Neon / R2 | none | see blocker |
 
 ## Collector contract (input)
@@ -81,7 +109,7 @@ Postgres provenance per Version (`screen_version.capture` jsonb): folder, file, 
 - **Idempotent ingest:** `capture_id` includes the shot's sha256 prefix, so re-ingesting the same folder adds nothing. A same-day re-capture with new bytes becomes a new Version.
 - **Interrupted ingest:** one transaction per shot. A killed run leaves only whole shots, and the next run fills in the rest.
 - **Not served before done:** `library.json` lists only `done` Versions whose blurred files already exist in the store, and it is replaced by rename after fsync.
-- **Blur:** a detector error marks the Version `failed`, which is never public. A store write error leaves it `pending`, and the next `blur` retries it.
+- **Images:** a tile that cannot be cut marks the Version `failed`, which is never public. A store write error leaves it `pending`, and the next `blur` retries it.
 - **Not touched:** existing corpus and images, the 720 px public width, the watermark, YuNet settings, public cap, `isServable`, the collector's files, lock, launchd and routines.
 
 ## Wire it locally (done once, 2026-11-07; repeat on a new machine)
@@ -99,11 +127,11 @@ After each collector run (manually or as a step after the collector; this branch
 
 ```bash
 PUBLISHED_STORE=~/thai-ui-library-data/published-sample \
-PUBLISHER_PYTHON=<python with opencv, numpy, pillow> \
+PUBLISHER_PYTHON=<python with pillow> \
   node scripts/data-service.mjs run ~/thai-ui-library-data/captures/<YYYY-MM-DD>
 ```
 
-Env names: `DATABASE_URL`, `STORAGE_DIR`, `PUBLISHED_STORE` (required for blur, publish and run), `PUBLISHER_DIR`, `PUBLISHER_PYTHON`, `BLOCKLIST`, `QUARANTINE` (comma-separated files), `YUNET_MODEL_DIR`. Exit codes: 0 ok, 1 a shot or blur problem (in the report), 2 usage, 4 lock held.
+Env names: `DATABASE_URL`, `STORAGE_DIR`, `PUBLISHED_STORE` (required for blur, publish and run), `PUBLISHER_DIR`, `PUBLISHER_PYTHON`, `BLOCKLIST`, `QUARANTINE` (comma-separated files). Exit codes: 0 ok, 1 a shot or blur problem (in the report), 2 usage, 4 lock held.
 
 Do not run it on `captures/dry-run-20261106`. Those shots are already the published sample. As a guard, ingest skips any shot byte-identical to a file in `KNOWN_SHOTS` (default: that folder), and publish skips any tile whose blurred image the sample already shows.
 

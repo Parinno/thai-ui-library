@@ -22,6 +22,18 @@ let store;
 let scratch;
 let env;
 
+// A copy of the publisher whose face detection and OpenCV modules fail the moment anything imports them.
+function publisherWithoutFaceDetection(into) {
+  const poisoned = ['face_blur.py', 'blurred_version.py'];
+  const source = path.join(PUBLISHER_DIR, 'publisher');
+  fs.mkdirSync(path.join(into, 'publisher'), { recursive: true });
+  for (const file of fs.readdirSync(source).filter((name) => name.endsWith('.py'))) {
+    const contents = poisoned.includes(file) ? 'raise RuntimeError("face detection must not be loaded")\n' : fs.readFileSync(path.join(source, file));
+    fs.writeFileSync(path.join(into, 'publisher', file), contents);
+  }
+  return into;
+}
+
 const run = (args) => promisify(execFile)('node', ['scripts/data-service.mjs', ...args], { cwd: REPO, env, timeout: 300_000 })
   .then(({ stdout }) => ({ code: 0, report: JSON.parse(stdout) }))
   .catch((error) => ({ code: error.code, report: error.stdout ? JSON.parse(error.stdout) : null, stderr: error.stderr }));
@@ -59,7 +71,7 @@ before(async () => {
     BLOCKLIST: path.join(scratch, 'blocklist.txt'),
     QUARANTINE: path.join(scratch, 'quarantine.txt'),
     KNOWN_SHOTS: path.join(scratch, 'known-shots'),
-    PUBLISHER_DIR,
+    PUBLISHER_DIR: canBlur ? publisherWithoutFaceDetection(path.join(scratch, 'publisher-without-faces')) : PUBLISHER_DIR,
     ...(PUBLISHER_PYTHON ? { PUBLISHER_PYTHON } : {}),
   };
 });
@@ -120,7 +132,7 @@ test('pending Versions are not published, and the existing entries stay as they 
   assert.equal(library.sample, true);
 });
 
-test('blur then publish lists done Versions with public images, never failed ones', { skip: !canBlur && 'set PUBLISHER_PYTHON (opencv, numpy, pillow) and PUBLISHER_DIR to run the real blur' }, async () => {
+test('images are written and listed without face detection running; failed Versions are never listed', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) and PUBLISHER_DIR to run the real image step' }, async () => {
   await store.db.query(`UPDATE screen_version SET blur_state = 'failed', blur_error = 'test' WHERE capture->>'file' = 'good.fixture.test__fund__desktop.jpg'`);
   const blur = await run(['blur']);
   assert.equal(blur.code, 0, blur.stderr);
