@@ -551,3 +551,17 @@
 - Same unsent draft: "Keep desktop at 720px and the watermark as is" — left untouched. Context still ~210k; /compact still deferred while draft sits.
 - Image-policy Q1–Q3 still open (draft covers keep-720 + keep-watermark intent; face-blur Q3 unanswered). No new authorized work to advance without submitting/overwriting draft.
 - Secondary #14–#18/#26 idle left alone. No terminal send / compact / merge / push / deploy. No WakeParent (unchanged since 13:14 handoff).
+
+## 2026-11-07 13:22 +07 — Orca Bro watch (delivery → parent: critique-fix settle + policy)
+
+- Main term_8e0aba64 still **IDLE** (agent done ~13:13) after t40u critique-fix. gallery-mvp HEAD `cf41ed1` local unchanged. Gallery :3140 home/flavors 200.
+- Unsent draft still: "Keep desktop at 720px and the watermark as is" — **left untouched** (may be Parin typing; covers Q1+Q2 keep intent only). Context footer 210k dump-zone; /compact deferred while draft sits.
+- QA/evidence unchanged: browse-flow 172/172×3, motion 18/18 + normal/slow4x/reduced webms, image-audit 136 public OK, final/ 64 PNGs. Secondary #14–#18/#26 idle left alone.
+- Image-policy Q1–Q3 still open (delivery-blocking). Prior 13:14/13:18 watches logged handoff without WakeParent — waking parent now for independent review + Parin/Agent Ops policy questions. No terminal send / compact / merge / push / deploy.
+
+## 2026-11-07 13:33 +07 — Orca Bro watch (quiet: unchanged)
+
+- Main term_8e0aba64 still **IDLE** (agent done ~13:13) after t40u critique-fix. gallery-mvp HEAD `cf41ed1` local unchanged. Gallery :3140 home/flavors 200.
+- Unsent draft still: "Keep desktop at 720px and the watermark as is" — **left untouched**. Context footer 210k dump-zone; /compact deferred while draft sits.
+- Image-policy Q1–Q3 still open. 13:22 already WakeParent for review+policy — no re-wake.
+- Secondary #14–#18/#26 idle left alone. No terminal send / compact / merge / push / deploy.
