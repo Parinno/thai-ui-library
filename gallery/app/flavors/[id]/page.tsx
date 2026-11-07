@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import ScreenCard from '@/components/screen-card';
+import ScreenGrid from '@/components/screen-grid';
 import MemberPrompt from '@/components/member-prompt';
 import { ACCESS, orNotFound, query } from '@/lib/library';
 import { flavorTitle } from '@/lib/words';
@@ -25,16 +25,16 @@ export default async function FlavorPage({ params }: Props) {
     <div className="wrap page">
       <nav aria-label="เส้นทาง" className="breadcrumb">
         <Link href="/flavors">ประเภทหน้า</Link>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">{flavorTitle(flavor)}</span>
       </nav>
       <header className="page-head">
         <h1>{flavorTitle(flavor)}</h1>
-        {flavor.nameTh ? <p className="page-alt">{flavor.name}</p> : null}
+        {flavor.nameTh ? <p className="page-alt" lang="en">{flavor.name}</p> : null}
         <p className="page-lead">{total.toLocaleString('th-TH')} หน้าจอในคลัง</p>
       </header>
 
-      <div className="screen-grid">
-        {results.map((screen, index) => <ScreenCard key={screen.id} screen={screen} priority={index < 4} />)}
-      </div>
+      <ScreenGrid screens={results} />
 
       {total > results.length ? (
         <MemberPrompt
