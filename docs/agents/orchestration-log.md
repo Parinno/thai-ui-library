@@ -109,6 +109,23 @@
 - Freed slot → spawn AFK #16 site config (ticket-16-site-config). No Parin ping.
 - #16 launch: ticket-16-site-config / term_f710d3a3… (prompt handed-to-terminal). #18 /clear (draft discarded).
 
+## 2026-11-07 — #26 seed list builder (AFK)
+- Done, all 6 ACs, TDD (`/implement` isn't installed, so I used plain red-green). `npm test` 19/19. Each AC gate was mutation-checked: I broke the blocklist, seed source, `.th` rule, Thai filter, quota, biggest-first spare, rank order, and the re-run upsert one at a time, and the matching test failed every time.
+- Source: monthly CrUX Thailand top list from github.com/zakird/crux-top-lists (public CrUX BigQuery export, CC BY 4.0). Plain download, no signup, no BigQuery. `npm run seed` fetches the latest month into `data/seed/crux/` (gitignored). `--crux <file>`, `--dry-run`, `--out <jsonl>`, `--scan-limit` (default 6000).
+- Code: `src/seed-list-builder.mjs` (selection), `src/category-rules.mjs` (12 categories + `excluded`), `src/origin-probe.mjs` (one GET per origin: lang/title/meta/og:site_name), `src/domain-name.mjs` (registrable domain, so e-service.rd.go.th → rd.go.th), `store.saveSeedProduct` (upsert by domain, unions kinds), `scripts/build-seed.mjs`.
+- Data: `data/seed/clusters.jsonl` holds the 20 capture-20 hosts as cluster `finnomena-like` (sec.or.th → Government/State, the rest Fintech/Investment). `data/seed/category-overrides.txt` is the hand-edited file: `<domain> <Category|excluded>`. `data/blocklist.txt` is honoured: blocked domains are never probed or saved.
+- Real run (scan 4,000 origins, ~10 min, $0): 520 Products written to the dev DB (500 crux + 20 seed). A second run left 525 rows, all distinct domains (no duplicates). The extra 5 are origins that answered differently between runs. The builder never deletes Products.
+- Decisions for Parin to check:
+  1. Spare slots are shared one at a time between categories that still have origins, biggest first, each giving its next best-ranked origin. Plain rank order would hand all the spare to one category.
+  2. **Should `Other` get spare slots?** It's the biggest bucket in real data (158 of 500): manga/anime piracy, gambling (`*888`, punycode lucky-number domains), global sites. Recommend: no spare for `Other`, and a junk review via the override file before the first big capture. Not changed, because it's your call.
+  3. Probe Thai test: `.th`, or `<html lang="th…">`, or ≥30% Thai letters in title+description. Origins that don't answer are dropped, `.th` included (they can't be captured).
+  4. Global sites (YouTube, Google, Facebook…) geolocate by IP and serve `lang="th"` to this Mac whatever the headers say. I listed them as `excluded` in the override file. The probe no longer sends `Accept-Language: th`.
+  5. I added an `excluded` rule for gambling/adult/piracy (keywords, `.vip/.bet/.pub/.win/.cool/.casino`, names ending in 3+ digits). Not an AC, but without it the list fills with them. It's still leaky; see 2.
+  6. Seed entries win over CrUX (source `seed`, CrUX rank kept) and don't use quota slots ("on top").
+  7. Thin categories in the top 4,000: Banking 7, Food 7, Utilities 7, Telecom 10, Health 10. Fill them via clusters/overrides or a larger `--scan-limit`.
+- Dev DB now holds those 525 Products, including a few later marked `excluded` (youtube.com etc.). I left them in place because re-runs don't delete.
+- 3 local commits (9b2f40b, f43a8ce, 4a78126), no push, no signup, no spend. Waiting for Orca Bro.
+
 ## 2026-11-07 08:58 +07 — Orca Bro
 - Overnight gap closed: Parin corrected cutoff; session-watch stays every 5m around the clock.
 - Workers #14/#15/#16/#17/#18/#26 all idle with local commits (self-reported done; not independently verified as integrated).

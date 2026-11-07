@@ -1,0 +1,42 @@
+# Category overrides for the seed list builder (scripts/build-seed.mjs). Wins over every rule.
+# One per line: <domain> <Category>. Category is one of the 12 in src/category-rules.mjs, or "excluded" to drop the domain.
+kasikornbank.com Banking
+scb.co.th Banking
+krungsri.com Banking
+krungthai.com Banking
+bangkokbank.com Banking
+ttbbank.com Banking
+gsb.or.th Banking
+baac.or.th Banking
+ais.th Telecom
+dtac.co.th Telecom
+true.th Telecom
+ntplc.co.th Telecom
+mea.or.th Utilities/Billing
+pea.co.th Utilities/Billing
+mwa.co.th Utilities/Billing
+pwa.co.th Utilities/Billing
+shopee.co.th E-commerce/Marketplace
+lazada.co.th E-commerce/Marketplace
+thairath.co.th Media/News
+sanook.com Media/News
+kapook.com Media/News
+pantip.com Media/News
+bitkub.com Fintech/Investment
+scbbusinessnet.com Banking
+truemoney.com Fintech/Investment
+
+# Global sites that answer in Thai because they geolocate by IP, not Thai Products
+google.com excluded
+google.co.th excluded
+youtube.com excluded
+ssyoutube.com excluded
+facebook.com excluded
+bing.com excluded
+netflix.com excluded
+bilibili.tv excluded
+vk.ru excluded
+weather.com excluded
+4shared.com excluded
+savefrom.net excluded
+pages.dev excluded
