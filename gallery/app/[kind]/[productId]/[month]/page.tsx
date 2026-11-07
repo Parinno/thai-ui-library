@@ -12,7 +12,6 @@ import { productHref } from '@/lib/links';
 import { groupPageTypes } from '@/lib/page-type-groups';
 import { inPageOrder } from '@/lib/page-groups';
 import { kindDevice, kindLabel } from '@/lib/product-kinds';
-import { productMark } from '@/lib/product-previews';
 import { readProductRoute } from '@/lib/product-route';
 import { count, flavorTitle, kindScreensLabel, monthName, widthWord } from '@/lib/words';
 
@@ -61,7 +60,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
 
   return (
     <ProductShell
-      kind={kind} product={product} preview={productMark(results)} month={month} months={months} device={device}
+      kind={kind} product={product} month={month} months={months} device={device}
       tab="page-types" lead={lead} items={items} selectedId={selected?.id ?? ''}
     >
       {total === 0 || !selected ? (

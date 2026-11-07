@@ -4,8 +4,9 @@ The design system for every gallery page. Read it before changing a page; amend 
 system needs to grow, rather than overriding it on one page. Tokens live in `app/globals.css` `:root`.
 
 ## Genre
-modern-minimal, used as a utilitarian reference workbench. The captured Screens are the only colour
-and the only imagery; the interface around them stays neutral and quiet.
+Dark, modern-minimal, a utilitarian reference workbench. The captured Screens are the only imagery;
+the interface around them is a neutral dark scale and areas are told apart by tone, not by lines. The
+layout follows ui-pocket.com's app page (rail, top bar, sidebar tree, pane); its brand does not.
 
 ## Audience and job
 UX designers looking for how Thai products handle a kind of page: find it, compare examples side by
@@ -55,24 +56,24 @@ there is no "All". A Product with nothing at the chosen size says so and offers 
   zoom; a facts rail sits beside it; the page's other sections sit under it in order. A Screen outside
   Website carries `?kind=` so the header stays in its Kind.
 
-## Colour (OKLCH, tokens only)
-- `--color-paper` cool near-white page; `--color-paper-2` raised bands; `--color-well` behind images.
-- `--color-ink` text; `--color-ink-2` secondary text (≥ 7:1 on paper).
-- `--color-rule` hairlines; `--color-control` control borders (≥ 3:1).
-- `--color-accent` cobalt, only for links, focus, the current filter/section. Never a fill larger
-  than a control.
+## Colour (OKLCH, tokens only, dark only: `color-scheme: dark`)
+Tone scale, darkest to lightest, all neutrals leaning cool (hue 260):
+- `--color-bg` 20.5% page, header, rail. `--color-surface-1` 22% sidebar. `--color-surface-2` 23.5% the main panel.
+- `--color-raised` 27% cards, inputs, chips, the segmented track. `--color-raised-2` 30% hover, the selected row, the segmented thumb.
+- `--color-hairline` 31%: the only lines left are the one under the month and tabs row and the tree connectors.
+- Text: `--color-ink` 98% (15.7:1 on the panel), `--color-ink-2` 74% (7.2:1), `--color-ink-3` 66% (5.4:1, counts only; use ink-2 on a raised-2 selection, 4.4:1 otherwise). `--color-on-ink` is for ink-filled buttons.
+- `--color-accent` cobalt lightened for dark (74% 0.14 263, 7.1:1 on the panel): links, focus, the current tab underline, the monogram. `--color-accent-wash` 32% for current filters and the month in its menu.
+- Contrast is checked against WCAG AA for every text pairing above.
 
 ## Type
-- `--font-body`: IBM Plex Sans Thai (Latin and Thai; source titles stay in the site's language).
-- `--font-data`: IBM Plex Mono, only for counts (Screen and page counts, n / m, section numbers). Dates and names stay in the body face.
-- Sizes: 13 / 14 / 16 / 20 / 25 / 31 px (`--text-xs` … `--text-xl`). Headings 700, body 400,
-  data 500. No italic headings. Metadata never below 13 px.
+- `--font-body`: IBM Plex Sans Thai (Latin and Thai; source titles stay in the site's language). The only family: counts and meta use it with tabular numbers, in muted colour.
+- Scale: 13 / 14 / 16 / 20 / 25 / 31 px (`--text-xs` … `--text-xl`) plus 15 for tabs and 28 for a Product's name. Product name 28/700; meta 14/400 muted; tabs 15/500 (current: full ink and an underline); pane title 20/600; tree group 14/500 ink, page type 14/400 muted (selected: tone and full ink, weight unchanged); counts 13/400 muted. Metadata never below 13 px.
 
 ## Images
 - One frame per device: desktop 16:10, mobile 9:16; page-type and Product previews 3:4 when mobile, 16:10 when desktop. Cards in one grid share a
   frame and a scale. A Screen taller than its frame is cropped where its pattern starts
   (`lib/representative-crops.ts`), not at random.
-- Images sit in a `--color-well` frame with a hairline; no shadows, no drawn browser or phone chrome.
+- Images sit in a `--color-raised` frame with a 12 px radius; no border, no shadows, no drawn browser or phone chrome. In a Product pane the phone frame is 256 by 554 and a desktop frame 480 wide at 16:10, 16 px apart.
 - One card per captured page; its sections are counted on the card and shown in order on the Screen page.
 - Captures that show a block or blank page are never featured and say what they are.
 - The public files are face-blurred and at most 720 px wide. The gallery never works around either.
@@ -82,9 +83,14 @@ there is no "All". A Product with nothing at the chosen size says so and offers 
 `--space-xl` 40 · `--space-2xl` 64. Page gutter 16 px on phones, 32 px from 900 px.
 
 ## Controls
-6 px radius on buttons, inputs, segmented filters and image wells. Primary button: ink fill. Quiet
-button: hairline control border. Every control at least 44 px tall. Focus: 2 px accent ring, offset 2,
-never animated.
+12 px radius on cards, inputs and the segmented control; 6 px on buttons, chips and rows. No control has a
+border: it is a raised tone. Primary button: ink fill. Quiet button: raised tone. Every control has at
+least a 44 px hit area. Focus: 2 px accent ring, offset 2, never animated.
+Desktop/Mobile is a segmented control (see Product Kind and width): a borderless track on `--color-raised`
+about 34 px tall, the chosen option a `--color-raised-2` thumb with a soft shadow, one weight (500) in
+both states, 44 px to hit, vertically centred in the month and tabs row.
+A Product's monogram tile is 122 px with a 28 px radius, the first letter in accent on `--color-accent-wash`,
+until real app icons are captured (the capture data holds no favicon or og:image).
 
 ## Motion
 Built on React `<ViewTransition>` and CSS; no animation library.

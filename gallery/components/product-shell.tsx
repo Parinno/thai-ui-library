@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import DeviceSwitch from './device-switch';
 import ItemSelect from './item-select';
+import MonthMenu from './month-menu';
 import ItemTree from './item-tree';
-import ScreenImage from './screen-image';
 import type { Device } from '@/lib/device-mode';
 import { everyItem, type TreeItem } from '@/lib/item-tree';
 import { productFlowsHref, productHref, withItem } from '@/lib/links';
@@ -12,7 +12,6 @@ import { categoryName, monthName } from '@/lib/words';
 type Props = {
   kind: Kind;
   product: { id: string; name: string; domain: string; category: string | null };
-  preview: { src: string; width: number; height: number; position: string } | null;
   month: string;
   months: string[];
   device: Device;
@@ -25,7 +24,7 @@ type Props = {
 
 // What every page of one Product in one capture month shares: its header, the month and tab row, and
 // the two columns below (the item tree on the left, the selected item's pane on the right).
-export default function ProductShell({ kind, product, preview, month, months, device, tab, lead, items, selectedId, children }: Props) {
+export default function ProductShell({ kind, product, month, months, device, tab, lead, items, selectedId, children }: Props) {
   const category = categoryName(product.category);
   const tabHref = (name: Props['tab'], forMonth: string) => name === 'flows'
     ? productFlowsHref(kind, product.id, forMonth, device)
@@ -37,9 +36,8 @@ export default function ProductShell({ kind, product, preview, month, months, de
   return (
     <div className="product">
       <header className="product-head">
-        <span className="product-mark">
-          {preview ? <ScreenImage src={preview.src} alt="" width={preview.width} height={preview.height} style={{ objectPosition: preview.position }} decoding="async" /> : null}
-        </span>
+        {/* A monogram until real app icons are captured. */}
+        <span className="product-mark" aria-hidden="true">{[...product.name][0].toUpperCase()}</span>
         <div className="product-head-text">
           {category ? <span className="tag">{category}</span> : null}
           <h1>{product.name}</h1>
@@ -49,7 +47,9 @@ export default function ProductShell({ kind, product, preview, month, months, de
       </header>
 
       <div className="product-bar">
-        <MonthMenu key={month} month={month} months={months} hrefFor={(forMonth) => tabHref(tab, forMonth)} />
+        {months.length > 1
+          ? <MonthMenu key={month} month={month} months={months} hrefs={Object.fromEntries(months.map((candidate) => [candidate, tabHref(tab, candidate)]))} />
+          : <span className="month-menu"><span className="month-menu-current">{monthName(month)}</span></span>}
         <nav aria-label={`${product.name} views`} className="tabs">
           <ul>
             <li><Link href={tabHref('page-types', month)} aria-current={tab === 'page-types' ? 'page' : undefined}>Page types</Link></li>
@@ -71,20 +71,5 @@ export default function ProductShell({ kind, product, preview, month, months, de
         </section>
       </div>
     </div>
-  );
-}
-
-// The capture month: a menu of the months to switch to, or just the month when there is only one.
-function MonthMenu({ month, months, hrefFor }: { month: string; months: string[]; hrefFor: (month: string) => string }) {
-  if (months.length < 2) return <span className="month-menu"><span className="month-menu-current">{monthName(month)}</span></span>;
-  return (
-    <details className="month-menu">
-      <summary className="month-menu-current">{monthName(month)}<span className="month-menu-chevron" aria-hidden="true" /></summary>
-      <ul>
-        {months.map((candidate) => (
-          <li key={candidate}><Link href={hrefFor(candidate)} aria-current={candidate === month ? 'true' : undefined}>{monthName(candidate)}</Link></li>
-        ))}
-      </ul>
-    </details>
   );
 }

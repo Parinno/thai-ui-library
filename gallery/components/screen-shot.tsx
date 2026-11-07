@@ -4,7 +4,7 @@ import type { ScreenResult } from '../../src/library-query.mjs';
 import { query, ACCESS } from '@/lib/library';
 import { cardAnchor } from '@/lib/browse-context';
 import { cropPosition } from '@/lib/representative-crops';
-import { tileFrame } from '@/lib/tile-frames';
+import { paneFrame } from '@/lib/tile-frames';
 import { screenImageName } from '@/lib/view-names';
 import ScreenImage from './screen-image';
 
@@ -14,7 +14,7 @@ export default function ScreenShot({ screen, href, label, priority = false }: {
   screen: ScreenResult; href: string; label: string; priority?: boolean;
 }) {
   const size = query.getScreenSize({ access: ACCESS, id: screen.id });
-  const frame = tileFrame[screen.viewport];
+  const frame = paneFrame[screen.viewport];
   return (
     <li id={cardAnchor(screen.id)} className={`pane-shot pane-shot-${screen.viewport}`}>
       <Link href={href} aria-label={label} className="screen-card">

@@ -6,9 +6,7 @@ import { readDevice } from '@/lib/device-mode';
 import { selectedItem, type TreeItem } from '@/lib/item-tree';
 import { ACCESS, query } from '@/lib/library';
 import { kindDevice, kindLabel } from '@/lib/product-kinds';
-import { productMark } from '@/lib/product-previews';
 import { readProductRoute } from '@/lib/product-route';
-import { productSample } from '@/lib/browse-context';
 import { capturedDate, count, flavorTitle, flowsLabel, monthName, screensLabel } from '@/lib/words';
 
 type Props = {
@@ -38,7 +36,7 @@ export default async function ProductFlowsPage({ params, searchParams }: Props) 
 
   return (
     <ProductShell
-      kind={kind} product={product} preview={productMark(productSample(kind, product.id, month, device).results)} month={month} months={months} device={device}
+      kind={kind} product={product} month={month} months={months} device={device}
       tab="flows" lead={flows.length > 0 ? flowsLabel(flows.length) : ''} items={items} selectedId={selected?.id ?? ''}
     >
       {flow ? (

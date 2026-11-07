@@ -12,3 +12,9 @@ export const flavorPreviewFrame = {
   desktop: tileFrame.desktop,
   mobile: { aspectRatio: '3 / 4', heightPerWidth: 4 / 3 },
 } as const;
+
+// A Screen in a Product page's pane: the phone frame is taller than a card's, as in the reference (256 by 554).
+export const paneFrame = {
+  desktop: tileFrame.desktop,
+  mobile: { aspectRatio: '256 / 554', heightPerWidth: 554 / 256 },
+} as const;
