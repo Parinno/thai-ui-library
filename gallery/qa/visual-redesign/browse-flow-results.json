@@ -35,6 +35,16 @@
     "detail": "/flavors/article-page /flavors/home-page /flavors/about-page /flavors/news-list /flavors/product-marketing-page /flavors/fund-list /flavors/how-to-steps /flavors/promo-banner /flavors/document-download-list /flavors/fund-lineup-grid /flavors/app-feature-showcase /flavors/company-history-timeline"
   },
   {
+    "name": "mobile390 home: rail starts aligned with the next card peeking",
+    "ok": true,
+    "detail": "{\"scrollLeft\":0,\"first\":16,\"peek\":true,\"more\":true}"
+  },
+  {
+    "name": "mobile390 home: rail cards reached by Tab are fully in view",
+    "ok": true,
+    "detail": ""
+  },
+  {
     "name": "mobile390 finder: no-results message",
     "ok": true,
     "detail": ""
@@ -205,7 +215,27 @@
     "detail": ""
   },
   {
-    "name": "mobile390 screen: quick → ← acts once, from the current Screen",
+    "name": "mobile390 screen: quick → ← ends on the starting Screen",
+    "ok": true,
+    "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t1?device=mobile · 2 / 7"
+  },
+  {
+    "name": "mobile390 screen: quick → → ← ends one Screen on",
+    "ok": true,
+    "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t2?device=mobile · 3 / 7"
+  },
+  {
+    "name": "mobile390 screen: pager matches after quick keys",
+    "ok": true,
+    "detail": "3 / 7"
+  },
+  {
+    "name": "mobile390 screen: two quick clicks on Next go two Screens on",
+    "ok": true,
+    "detail": "4 / 7 · http://localhost:3140/screens/scbam.com__fund__mobile__t3?device=mobile"
+  },
+  {
+    "name": "mobile390 screen: browser Back after quick steps returns to a Screen of the list",
     "ok": true,
     "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t1?device=mobile"
   },
@@ -610,9 +640,29 @@
     "detail": ""
   },
   {
-    "name": "desktop1440 screen: quick → ← acts once, from the current Screen",
-    "ok": false,
-    "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t0?device=mobile"
+    "name": "desktop1440 screen: quick → ← ends on the starting Screen",
+    "ok": true,
+    "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t1?device=mobile · 2 / 7"
+  },
+  {
+    "name": "desktop1440 screen: quick → → ← ends one Screen on",
+    "ok": true,
+    "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t2?device=mobile · 3 / 7"
+  },
+  {
+    "name": "desktop1440 screen: pager matches after quick keys",
+    "ok": true,
+    "detail": "3 / 7"
+  },
+  {
+    "name": "desktop1440 screen: two quick clicks on Next go two Screens on",
+    "ok": true,
+    "detail": "4 / 7 · http://localhost:3140/screens/scbam.com__fund__mobile__t3?device=mobile"
+  },
+  {
+    "name": "desktop1440 screen: browser Back after quick steps returns to a Screen of the list",
+    "ok": true,
+    "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t1?device=mobile"
   },
   {
     "name": "desktop1440 zoom: same public image at its own width",
@@ -687,7 +737,7 @@
   {
     "name": "desktop1440 browser back: filter and scroll kept",
     "ok": true,
-    "detail": "list 0px, after back 129px"
+    "detail": "list 154px, after back 295px"
   },
   {
     "name": "desktop1440 filter: product options offered",
