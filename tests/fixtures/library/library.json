@@ -1,0 +1,240 @@
+{
+  "sample": true,
+  "sampleNote": "Example data for tests. No real product is shown.",
+  "generatedAt": "2026-11-07T05:00:00Z",
+  "products": [
+    {
+      "id": "example-bank.test",
+      "name": "Example Bank",
+      "domain": "example-bank.test",
+      "category": "finance-investment"
+    },
+    {
+      "id": "example-shop.test",
+      "name": "Example Shop",
+      "domain": "example-shop.test",
+      "category": "shopping"
+    },
+    {
+      "id": "example-gov.test",
+      "name": "Example Gov",
+      "domain": "example-gov.test",
+      "category": null
+    },
+    {
+      "id": "example-hidden.test",
+      "name": "Example Hidden",
+      "domain": "example-hidden.test",
+      "category": "shopping"
+    }
+  ],
+  "flavors": [
+    {
+      "id": "fund-list",
+      "name": "fund list",
+      "nameTh": "หน้ารายการกองทุน"
+    },
+    {
+      "id": "checkout",
+      "name": "checkout",
+      "nameTh": null
+    },
+    {
+      "id": "otp-step",
+      "name": "otp step",
+      "nameTh": "ขั้นตอน OTP"
+    },
+    {
+      "id": "empty-flavor",
+      "name": "empty flavor",
+      "nameTh": null
+    }
+  ],
+  "screens": [
+    {
+      "id": "example-bank.test__funds__desktop__t0",
+      "productId": "example-bank.test",
+      "flavor": "fund-list",
+      "viewport": "desktop",
+      "pageUrl": "https://example-bank.test/funds",
+      "pageTitle": "กองทุนทั้งหมด Example Bank",
+      "tileIndex": 0,
+      "versions": [
+        {
+          "id": "example-bank.test__funds__desktop__t0@2026-10-01",
+          "capturedAt": "2026-10-01T09:00:00Z",
+          "thaiRatio": 0.7,
+          "blurState": "done",
+          "facesBlurred": 0,
+          "imageKeyFull": "images/full/8cfb7fb27823dc10280946981efc3d8e2a17339ecf7507a999fb2a9b36ab735c.jpg",
+          "imageKeyPublic": "images/public/a7bd5bd116536e8b7b63288ed67f90232117fd806bfbc2d0617014f59d7e9076.jpg",
+          "width": 320,
+          "height": 200,
+          "tileText": "กองทุนรวม ผลตอบแทน"
+        },
+        {
+          "id": "example-bank.test__funds__desktop__t0@2026-11-06",
+          "capturedAt": "2026-11-06T09:00:00Z",
+          "thaiRatio": 0.7,
+          "blurState": "pending",
+          "facesBlurred": 0,
+          "imageKeyFull": null,
+          "imageKeyPublic": null,
+          "width": 320,
+          "height": 200,
+          "tileText": "PENDING-ONLY-TEXT"
+        }
+      ]
+    },
+    {
+      "id": "example-bank.test__funds__mobile__t0",
+      "productId": "example-bank.test",
+      "flavor": "fund-list",
+      "viewport": "mobile",
+      "pageUrl": "https://example-bank.test/funds",
+      "pageTitle": "กองทุนทั้งหมด Example Bank",
+      "tileIndex": 0,
+      "versions": [
+        {
+          "id": "example-bank.test__funds__mobile__t0@2026-11-05",
+          "capturedAt": "2026-11-05T09:00:00Z",
+          "thaiRatio": null,
+          "blurState": "done",
+          "facesBlurred": 0,
+          "imageKeyFull": "images/full/0917df0e209e9a7dc143b0a623a0870e08a58084aeac543e3a62ce74d3caa26b.jpg",
+          "imageKeyPublic": "images/public/933f8b8bd1e3f1e41fb8ff0cfaa81ec8f60187bcf7f5f9838155c21c48658c2e.jpg",
+          "width": 120,
+          "height": 260,
+          "tileText": "ค้นหากองทุน"
+        },
+        {
+          "id": "example-bank.test__funds__mobile__t0@2026-11-06",
+          "capturedAt": "2026-11-06T09:00:00Z",
+          "thaiRatio": 0.55,
+          "blurState": "done",
+          "facesBlurred": 0,
+          "imageKeyFull": "images/full/243fc398adee9267394f8d5a600435623f03ef16aedbb2d75b9f24b9d4362c0d.jpg",
+          "imageKeyPublic": "images/public/4522cf16c9b63b0689ccabf556579442d336684e840cbacfe31051e548fdf289.jpg",
+          "width": 120,
+          "height": 260,
+          "tileText": "ค้นหากองทุน ใหม่"
+        }
+      ]
+    },
+    {
+      "id": "example-bank.test__home__desktop__t0",
+      "productId": "example-bank.test",
+      "flavor": "page-chrome",
+      "viewport": "desktop",
+      "pageUrl": "https://example-bank.test/",
+      "pageTitle": "Example Bank",
+      "tileIndex": 0,
+      "versions": [
+        {
+          "id": "example-bank.test__home__desktop__t0@2026-11-06",
+          "capturedAt": "2026-11-06T09:00:00Z",
+          "thaiRatio": 0.2,
+          "blurState": "done",
+          "facesBlurred": 0,
+          "imageKeyFull": "images/full/de65569f955267ec13bb8347ab44be7f5ce801d7a60deacfab0b095099505f82.jpg",
+          "imageKeyPublic": "images/public/eb664faacfb3fae518412c37981aa1db82617d42f05e8b5c74811b6d1f1e38e3.jpg",
+          "width": 320,
+          "height": 200,
+          "tileText": "CHROME-ONLY-TEXT"
+        }
+      ]
+    },
+    {
+      "id": "example-shop.test__pay__desktop__t0",
+      "productId": "example-shop.test",
+      "flavor": "checkout",
+      "viewport": "desktop",
+      "pageUrl": "https://example-shop.test/pay",
+      "pageTitle": "ชำระเงิน",
+      "tileIndex": 0,
+      "versions": [
+        {
+          "id": "example-shop.test__pay__desktop__t0@2026-11-04",
+          "capturedAt": "2026-11-04T09:00:00Z",
+          "thaiRatio": 0.4,
+          "blurState": "done",
+          "facesBlurred": 0,
+          "imageKeyFull": "images/full/4ab0a137f6c8d8ab0499ef380e4195655e1ca6effa4b98fd57a1bddeafb6a008.jpg",
+          "imageKeyPublic": "images/public/ad54cdec554473731c8caa87961a77d8926e0f889c075d3ee44aee9dceb04d3b.jpg",
+          "width": 320,
+          "height": 200,
+          "tileText": "ตะกร้าสินค้า ชำระเงิน"
+        }
+      ]
+    },
+    {
+      "id": "example-shop.test__pay__desktop__t1",
+      "productId": "example-shop.test",
+      "flavor": "checkout",
+      "viewport": "desktop",
+      "pageUrl": "https://example-shop.test/pay",
+      "pageTitle": "ชำระเงิน",
+      "tileIndex": 1,
+      "versions": [
+        {
+          "id": "example-shop.test__pay__desktop__t1@2026-11-04",
+          "capturedAt": "2026-11-04T09:00:00Z",
+          "thaiRatio": 0.4,
+          "blurState": "failed",
+          "facesBlurred": 0,
+          "imageKeyFull": null,
+          "imageKeyPublic": null,
+          "width": 320,
+          "height": 200,
+          "tileText": "FAILED-ONLY-TEXT"
+        }
+      ]
+    },
+    {
+      "id": "example-gov.test__login__mobile__t0",
+      "productId": "example-gov.test",
+      "flavor": "otp-step",
+      "viewport": "mobile",
+      "pageUrl": "https://example-gov.test/login",
+      "pageTitle": "เข้าสู่ระบบ",
+      "tileIndex": 0,
+      "versions": [
+        {
+          "id": "example-gov.test__login__mobile__t0@2026-11-03",
+          "capturedAt": "2026-11-03T09:00:00Z",
+          "thaiRatio": 0.9,
+          "blurState": "done",
+          "facesBlurred": 0,
+          "imageKeyFull": "images/full/69ebe6aa7bf23ead7888db15eeb1167f1d16a9484b0f56dad83b249cffb96a16.jpg",
+          "imageKeyPublic": "images/public/93f1a290304bec38efcb3c4f523afe9845896d2ee637b1d0c601080ae8ac7fa4.jpg",
+          "width": 120,
+          "height": 260,
+          "tileText": "กรอกรหัส OTP"
+        }
+      ]
+    },
+    {
+      "id": "example-hidden.test__a__desktop__t0",
+      "productId": "example-hidden.test",
+      "flavor": "checkout",
+      "viewport": "desktop",
+      "pageUrl": "https://example-hidden.test/a",
+      "pageTitle": "Hidden",
+      "tileIndex": 0,
+      "versions": [
+        {
+          "id": "example-hidden.test__a__desktop__t0@2026-11-03",
+          "capturedAt": "2026-11-03T09:00:00Z",
+          "thaiRatio": 0.1,
+          "blurState": "pending",
+          "facesBlurred": 0,
+          "imageKeyFull": null,
+          "imageKeyPublic": null,
+          "width": 320,
+          "height": 200,
+          "tileText": "PENDING-ONLY-TEXT"
+        }
+      ]
+    }
+  ]
+}
