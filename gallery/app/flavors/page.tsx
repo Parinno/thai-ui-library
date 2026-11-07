@@ -29,13 +29,13 @@ export default async function FlavorsPage({ searchParams }: Props) {
 
   return (
     <div className="wrap page">
-      <header className="page-head">
-        <h1>Page types</h1>
-      </header>
       {flavors.length === 0 ? (
-        <p className="empty">The library has no page types with {viewportLabel[device]} Screens yet.</p>
+        <>
+          <header className="page-head"><h1>Page types</h1></header>
+          <p className="empty">The library has no page types with {viewportLabel[device]} Screens yet.</p>
+        </>
       ) : (
-        <FlavorFinder flavors={flavors} cards={cards} initialText={initialText} device={device} />
+        <FlavorFinder title="Page types" flavors={flavors} cards={cards} initialText={initialText} device={device} />
       )}
       {otherOnly.length > 0 ? (
         <p className="other-device-note">

@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { withDevice, type Device } from '@/lib/device-mode';
 import type { FlavorSummary } from '@/lib/flavor-previews';
-import { count } from '@/lib/words';
+import { groupPageTypes } from '@/lib/page-type-groups';
+import { count, screensLabel } from '@/lib/words';
 
 export type FinderFlavor = Pick<FlavorSummary, 'id' | 'title' | 'thai' | 'screenCount' | 'isCaptureProblem'>;
 
@@ -15,11 +16,11 @@ export function matchesFlavor(flavor: FinderFlavor, text: string) {
   return flavor.title.toLocaleLowerCase().includes(needle) || (flavor.thai ?? '').toLocaleLowerCase().includes(needle);
 }
 
-// Narrows the page-type list as the visitor types. The text stays in the address (?q=),
+// The page types gathered by task, with a row of links to each task, narrowed as the visitor types. The text stays in the address (?q=),
 // so Back and a shared link return to the same list. Without JavaScript the form submits ?q= instead.
 // The cards are rendered on the server and passed in by page-type id.
-export default function FlavorFinder({ flavors, cards, initialText, device }: {
-  flavors: FinderFlavor[]; cards: Record<string, ReactNode>; initialText: string; device: Device;
+export default function FlavorFinder({ title, flavors, cards, initialText, device }: {
+  title: string; flavors: FinderFlavor[]; cards: Record<string, ReactNode>; initialText: string; device: Device;
 }) {
   const [text, setText] = useState(initialText);
   const input = useRef<HTMLInputElement>(null);
@@ -29,6 +30,7 @@ export default function FlavorFinder({ flavors, cards, initialText, device }: {
   const shown = useMemo(() => flavors.filter((flavor) => matchesFlavor(flavor, text)), [flavors, text]);
   const patterns = shown.filter((flavor) => !flavor.isCaptureProblem);
   const problems = shown.filter((flavor) => flavor.isCaptureProblem);
+  const groups = groupPageTypes(patterns);
   const suggestions = flavors.filter((flavor) => !flavor.isCaptureProblem).slice(0, 5);
 
   useEffect(() => {
@@ -45,8 +47,16 @@ export default function FlavorFinder({ flavors, cards, initialText, device }: {
 
   return (
     <>
+      <header className="page-head finder-head">
+        <h1>{title}</h1>
+        <p id={statusId} className="finder-status data" aria-live="polite">
+          {text.trim()
+            ? `${count(shown.length)} of ${count(flavors.length)} page types`
+            : `${count(flavors.length)} page types`}
+        </p>
+      </header>
       <form role="search" className="finder" action="/flavors" onSubmit={(event) => event.preventDefault()}>
-        <label htmlFor={inputId} className="finder-label">Find a page type</label>
+        <label htmlFor={inputId} className="visually-hidden">Find a page type</label>
         <div className="finder-row">
           <input
             ref={input}
@@ -56,17 +66,12 @@ export default function FlavorFinder({ flavors, cards, initialText, device }: {
             value={text}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Escape' && text) { event.preventDefault(); clear(); } }}
-            placeholder="e.g. fund list"
+            placeholder="Find a page type"
             autoComplete="off"
             aria-describedby={statusId}
           />
           {text ? <button type="button" className="button button-quiet" onClick={clear}>Clear</button> : null}
         </div>
-        <p id={statusId} className="finder-status data" aria-live="polite">
-          {text.trim()
-            ? `${count(shown.length)} of ${count(flavors.length)} page types`
-            : `${count(flavors.length)} page types`}
-        </p>
       </form>
 
       {shown.length === 0 ? (
@@ -85,11 +90,33 @@ export default function FlavorFinder({ flavors, cards, initialText, device }: {
         </div>
       ) : null}
 
-      {patterns.length > 0 ? (
-        <ul className="flavor-grid">
-          {patterns.map((flavor) => <li key={flavor.id}>{cards[flavor.id]}</li>)}
-        </ul>
+      {groups.length > 1 ? (
+        <nav className="jump-row" aria-label="Tasks">
+          <ul className="filter-options">
+            {groups.map((group) => (
+              <li key={group.id}>
+                <a href={`#${group.id}`} className="filter-option">
+                  {group.title}<span className="filter-count">{count(group.flavors.length)}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
       ) : null}
+
+      {groups.map((group) => (
+        <section key={group.id} id={group.id} className="page-type-group" aria-labelledby={`${group.id}-title`}>
+          <div className="section-head">
+            <h2 id={`${group.id}-title`}>{group.title}</h2>
+            <span className="data">
+              {count(group.flavors.length)} {group.flavors.length === 1 ? 'page type' : 'page types'} · {screensLabel(group.flavors.reduce((sum, flavor) => sum + flavor.screenCount, 0))}
+            </span>
+          </div>
+          <ul className="flavor-grid">
+            {group.flavors.map((flavor) => <li key={flavor.id}>{cards[flavor.id]}</li>)}
+          </ul>
+        </section>
+      ))}
 
       {problems.length > 0 ? (
         <section className="flavor-problems" aria-labelledby="problems-title">

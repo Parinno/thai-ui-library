@@ -31,9 +31,8 @@ function coverOf(screens: ScreenResult[]) {
 
 // One device's pages in one grid, in that device's frame, one card per captured page.
 // Each card carries the list it sits in, so the Screen page can step through it and link back here.
-// `asRail` lays the grid out as one swipeable row on phones (the home page's rail).
-export default function ScreenGrid({ screens, context, priorityCount = 4, asRail = false }: {
-  screens: ScreenResult[]; context: BrowseContext; priorityCount?: number; asRail?: boolean;
+export default function ScreenGrid({ screens, context, priorityCount = 4 }: {
+  screens: ScreenResult[]; context: BrowseContext; priorityCount?: number;
 }) {
   const { device } = context;
   const pages = groupByPage(screens).flatMap((group) => group.pages);
@@ -42,7 +41,7 @@ export default function ScreenGrid({ screens, context, priorityCount = 4, asRail
   const isFew = pages.length <= (device === 'desktop' ? 2 : 4);
   return (
     <ul
-      className={`screen-grid screen-grid-${device}${asRail ? ' is-rail' : ''}${isFew ? ' is-few' : ''}`}
+      className={`screen-grid screen-grid-${device}${isFew ? ' is-few' : ''}`}
       style={{ '--cards': pages.length } as CSSProperties}
       aria-label={`${viewportLabel[device]} pages`}
     >
