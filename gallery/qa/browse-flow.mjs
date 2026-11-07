@@ -37,7 +37,8 @@ async function settleImages(page, label) {
   )));
   const loaded = states.filter(Boolean).length;
   check(`${label}: every Screen image decodes once scrolled to`, loaded === count, `${loaded}/${count}`);
-  await page.evaluate(() => window.scrollTo(0, 0));
+  // Scrolling each image into view swiped the home rails; put them back where a fresh visit has them.
+  await page.evaluate(() => { document.querySelectorAll('.is-rail').forEach((rail) => { rail.scrollLeft = 0; }); window.scrollTo(0, 0); });
 }
 
 // A phone-sized view partway down the page, to show below-the-fold images as a visitor sees them.
@@ -111,6 +112,25 @@ async function run(browser, viewportName, viewport) {
   check(`${v} home: no block page or covered tile featured`, homeCards.length > 0 && featuredProblems.length === 0, featuredProblems.join(', '));
   const flavorLinks = await page.locator('.flavor-card').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
   check(`${v} home: capture-problem page types not in the rail`, !flavorLinks.some((href) => /error-page|blank-page/.test(href)), flavorLinks.join(' '));
+  // Rails on phones: the first card lines up with the page edge, the next one peeks in, and every
+  // card Tab reaches is brought fully into view.
+  if (v === 'mobile390') {
+    const rail = await page.locator('.is-rail').first().evaluate((element) => ({
+      scrollLeft: element.scrollLeft, first: element.children[0].getBoundingClientRect().left,
+      peek: element.children[1].getBoundingClientRect().left < innerWidth, more: element.scrollWidth > element.clientWidth,
+    }));
+    check(`${v} home: rail starts aligned with the next card peeking`, rail.scrollLeft === 0 && rail.first === 16 && rail.peek && rail.more, JSON.stringify(rail));
+    await page.locator('.is-rail a').first().focus();
+    const hidden = [];
+    for (let index = 0; index < 5; index++) {
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(400);
+      const box = await page.evaluate(() => { const card = document.activeElement.closest('.is-rail > li'); if (!card) return null; const r = card.getBoundingClientRect(); return { left: r.left, right: r.right, text: card.textContent.slice(0, 20) }; });
+      if (box && (box.left < 0 || box.right > 390)) hidden.push(`${box.text} ${Math.round(box.left)}–${Math.round(box.right)}`);
+    }
+    check(`${v} home: rail cards reached by Tab are fully in view`, hidden.length === 0, hidden.join('; '));
+    await page.evaluate(() => { document.querySelectorAll('.is-rail').forEach((rail) => { rail.scrollLeft = 0; }); window.scrollTo(0, 0); });
+  }
 
   // 2. Find a page type
   await page.goto(`${BASE}/flavors`, { timeout: STEP_MS });

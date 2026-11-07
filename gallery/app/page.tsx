@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import FlavorCard from '@/components/flavor-card';
+import RailFocus from '@/components/rail-focus';
 import ScreenGrid from '@/components/screen-grid';
 import { ACCESS, query } from '@/lib/library';
 import { flavorSummaries } from '@/lib/flavor-previews';
@@ -18,6 +19,7 @@ export default function HomePage() {
 
   return (
     <>
+      <RailFocus />
       <section className="wrap intro">
         <h1>Screens from Thai digital products, sorted by page type</h1>
         <p className="intro-counts data">
