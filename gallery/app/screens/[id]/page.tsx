@@ -145,10 +145,10 @@ export default async function ScreenPage({ params, searchParams }: Props) {
               <dt>Page</dt>
               <dd><span className="source-text">{source.pageTitle ?? source.pagePath}</span></dd>
             </div>
-            {section ? <div><dt>Section</dt><dd className="data">{section.replace('Section ', '')}</dd></div> : null}
+            {section ? <div><dt>Section</dt><dd>{section.replace('Section ', '')}</dd></div> : null}
             <div><dt>Device</dt><dd>{viewportLabel[screen.viewport]}</dd></div>
-            <div><dt>Captured</dt><dd className="data">{capturedOn}</dd></div>
-            {screen.thaiRatio !== null ? <div><dt>Thai text</dt><dd className="data">{Math.round(screen.thaiRatio * 100)}%</dd></div> : null}
+            <div><dt>Captured</dt><dd>{capturedOn}</dd></div>
+            {screen.thaiRatio !== null ? <div><dt>Thai text</dt><dd>{Math.round(screen.thaiRatio * 100)}%</dd></div> : null}
           </dl>
           <PublicLimit title="Low-resolution public image" detail="Full resolution is for members. Membership is not open yet." />
         </aside>

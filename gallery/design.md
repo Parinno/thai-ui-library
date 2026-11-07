@@ -28,7 +28,7 @@ side, then inspect one closely.
 
 ## Type
 - `--font-body`: IBM Plex Sans Thai (Latin and Thai; source titles stay in the site's language).
-- `--font-data`: IBM Plex Mono, only for counts and data (Screen counts, n / m, sections, dates).
+- `--font-data`: IBM Plex Mono, only for counts (Screen and page counts, n / m, section numbers). Dates and names stay in the body face.
 - Sizes: 13 / 14 / 16 / 20 / 25 / 31 px (`--text-xs` … `--text-xl`). Headings 700, body 400,
   data 500. No italic headings. Metadata never below 13 px.
 
