@@ -462,3 +462,75 @@
   - The count of 164 is 177 captures minus 13 `page-chrome` tiles; 40 page types includes the 2 capture-problem types.
 
 - Correction: the entry above headed 13:05 was written at 12:43, and the checkpoint headed 12:45 was written at about 12:33.
+
+## 2026-11-07 12:45 — Orca Bro watch (delivery → parent review)
+
+- Main term_8e0aba64 **idle then /compact** after t40u redesign delivery at ~12:43 (context was 352k/176% >200k).
+- gallery-mvp HEAD `0d2efc3` local-only; main orch log through `aaecdcf`. Gallery http://localhost:3140 (node:69447) home/flavors 200, /flavors/nope 404.
+- Evidence ready: `gallery-mvp/gallery/qa/visual-redesign/` before/26 after/42 PNGs, motion-card-to-screen.webm (~1.6MB), motion 11/11, image-audit 136 public identical, browse-flow-results.json 162 entries (watcher saw 1 ok:false — parent must verify).
+- Dirty left: gallery-mvp orchestration-log.md + untracked browse-flow/ dir.
+- Secondary #14–#18/#26 idle local-done left alone. No merge/push/deploy/send. Handed to parent for independent visual review + Parin delivery.
+
+## 2026-11-07 12:48 — Orca Bro watch (quiet: rapid-nav fix in flight)
+
+- Main term_8e0aba64 **WORKING** post-compact (~106k): parent CRITICAL rapid-nav regression (browse-flow 161/162, quick then back race) — reproducing via gallery/qa/visual-redesign/wip/race.mjs (~1m shell). Not stuck.
+- Parent additive visual critique queued/in-flight alongside (1440 sparse flavors, 390 density/rail clip, image-policy limits) + watchVideo notes (zoom toolbar occlusion at 00:02; hard-cut cadence TBD). Leave alone — no duplicate send/workers.
+- gallery-mvp HEAD 0d2efc3 local; :3140 node:69447 home/flavors 200. Dirty: orch-log + untracked browse-flow/ + parent-review-1246.zip (do not commit zip).
+- Secondary #14–#18/#26 idle left alone. No WakeParent / merge / push / deploy.
+
+## 2026-11-07 12:57 — Orca Bro watch (quiet: critique fixes in flight)
+
+- Main term_8e0aba64 **WORKING** (~149k/74% dump-zone footer; actual <200k so no /compact). Rapid-nav race fix committed as gallery-mvp `7711dc1` (browse-flow 170 incl. strict quick-step + 50/50 stress). Mid-turn on parent visual/video critique: zoom stage clip (no toolbar occlusion), sparse page-type layouts, flavor-card data-line wrap; dirty WIP on globals.css / screen-grid / screen-viewer / flavor-card + orch-log. Fresh after-fix/vp/zoomframes evidence landing under `gallery/qa/visual-redesign/wip/`.
+- Gallery http://localhost:3140 live; Mac-only. Secondary #14–#18/#26 idle local-done left alone.
+- Leave alone — no duplicate prompt/workers. No WakeParent / merge / push / deploy. Prior 12:45 evidence handoff to parent still stands; wait for this critique round to settle before re-review.
+
+## 2026-11-07 13:10 — Orca Bro watch (quiet: final evidence shots in flight)
+
+- Main term_8e0aba64 **WORKING** post-critique on Parinno/gallery-mvp (HEAD `7711dc1` + dirty critique/motion/rail WIP). Mid-turn Playwright `shots.mjs` → `qa/visual-redesign/final` at 320/375/390/414/768/1440. Leave alone — no duplicate send.
+- Fresh QA already on disk this turn: browse-flow **172/172** (`browse-flow-results.json` ~13:08), motion **18/18** + webms (normal / reduced / slow4x ~13:06–13:07), image-audit 136 public identical (~13:09). Gallery :3140 node:11202 home/flavors 200.
+- Dirty (do not commit zip): globals.css, page.tsx, flavor-card, screen-grid, screen-viewer, browse-flow.mjs, motion-check/results, shots.mjs, orch-log; untracked `rail-focus.tsx`, browse-flow/, parent-review-1246.zip.
+- Context footer ~197k dump-zone (<200k) — no /compact. Secondary #14–#18/#26 idle local-done left alone.
+- No WakeParent / merge / push / deploy. Prior parent-review handoff stands; wait for final/ shots + local commit before re-wake for independent visual review.
+
+## 2026-11-07 13:12 — Main (t40u): rapid-navigation regression fixed, parent visual and video critiques actioned
+
+- **The earlier report was wrong.** The committed `browse-flow-results.json` (12:40) read 161/162, not the 162/162 reported. The failing check was desktop1440 "quick → ← acts once", which landed on `scbam.com__fund__mobile__t0`. The 3-of-3 passes came from runs made after `0d2efc3`, and their JSON was never committed.
+- **Root cause.** `screen-key-nav.tsx` ignored every key pressed while a navigation was loading (`isMoving`), so → then ← lost the ←. Reproduced 15 of 15 times. The pointer path had the same flaw: two quick clicks on Next went one Screen, not two. A lost press is a defect, not a timing quirk, so the old check's "← may be ignored" pass was wrong.
+- **Fix** (`7711dc1`). A shared intent chain (`components/screen-steps.tsx`). Each key press or pager click steps from the Screen being navigated to, and the newest navigation replaces any still loading. Intermediate Screens that never render stay out of history. No arbitrary waits, and the 500 ms settle was removed from the test.
+  - New checks: quick → ← lands on the start Screen; → → ← lands one Screen on, with the pager matching; two rapid real mouse clicks go two Screens on; browser Back afterwards stays in the list.
+  - On the old build they fail at both widths (4 of 5 fail per width). With the fix they pass, and a stress repeat (`qa/visual-redesign/rapid-steps.mjs`, 50 runs) ended exactly as intended every time.
+- **Video critique.**
+  - The zoom did overflow: it ran as a page-level view transition, drawing over the facts and section strip. Reproduced from runtime frames.
+  - Fix (`3d87cef`): a transform-only animation inside the stage, which clips it.
+  - That work found a second bug: the built CSS writes the duration as `.26s`, which was read as 0.26 ms, so zoom was effectively not animated. Fixed.
+  - The motion check now tests containment by hit-testing the toolbar and facts on every frame while the zoom runs.
+  - The "hard cuts" were not missing motion: at 25 fps each transition spans 5–7 changing frames.
+  - A real craft flaw was fixed: the card crop and the full image ghosted during the morph, so the hand-over is now 120 ms. A faint copy remains for about 2 frames in the 4× slow recording.
+- **Composition critique** (`a8e1ff5`). 25 of 40 types have one or two pages per device.
+  - At ≥ 56.25rem, groups with few cards size them to the image: desktop ≤ 720px, matching the public file, and mobile ≤ 340px.
+  - At ≥ 75rem, one desktop page sits beside up to two mobile pages. Fund list keeps its 3 pages, with no invented cards.
+  - On `/flavors` at 390, the 2-column previews were judged at viewport scale: page patterns are recognisable (PDF rows, fund grid, timeline). The dangling "·" is fixed.
+- **Rails at 390** (`6e4a55b`). On a fresh load the first card is aligned at 16px with the next one peeking. The clipped leading card came from the capture script, which scrolled rails sideways while loading images.
+  - The script now scrolls only vertically, and adds viewport shots and a separate swiped shot.
+  - Found and fixed: Tab left a focused rail card mostly off-screen. It is now brought fully into view, and browse-flow checks this.
+- **Image quality: policy blocker, not fixable in markup.**
+  - Desktop public files are 720px wide, from a 1440 CSS-px capture. The audit measures 0.5 file px per device px on retina at 1440, a 2× upscale wherever a desktop Screen is shown at its 720px cap. Mobile public files are 720px, from a ~390px capture, so they are near or above 1:1 at our sizes.
+  - The tiled watermark is baked into every public pixel (about 3%) and crosses small text.
+  - **Decisions needed from the owner:**
+    1. Allow a 1440px-wide public desktop variant, or keep 720.
+    2. Whether the watermark can be lighter, smaller or corner-only, which would mean republishing.
+    3. Rerun face-blur on the two false positives (`scbam.com__fund__desktop__t0`, `dime.co.th__account__mobile__t2`).
+  - Nothing was lifted, removed or republished.
+  - Weak covers: at viewport scale the News list and Document download list previews now read as their patterns, so no change was made.
+- **Final results.**
+  - browse-flow: 172/172, three consecutive runs.
+  - motion: 18/18, normal, quarter-speed and reduced motion.
+  - image audit: 136 requests, all public, hash-identical.
+  - node tests 21/21, pytest 6/6, tsc and build green.
+  - No overflow at 320/375/390/414/768/1440.
+- **Evidence** (`gallery-mvp/gallery/qa/visual-redesign/`):
+  - `final/` (full-page plus `-viewport`, plus `390-home-rail-swiped` and the like, for 6 widths)
+  - `motion-card-to-screen.webm` (normal), `motion-card-to-screen-slow4x.webm`, `motion-reduced.webm`
+  - `browse-flow-results.json`, `motion-results.json`, `image-audit.json`, `browse-flow/`
+  - `after/` and the parent's box copy are pre-fix evidence.
+- **Commits** (gallery-mvp, local only): `7711dc1` `3d87cef` `a8e1ff5` `6e4a55b` `cf41ed1`. `parent-review-1246.zip` is left untracked and not committed. No merge, push or deploy.
