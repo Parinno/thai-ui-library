@@ -633,3 +633,8 @@
 - Evidence: `gallery/qa/device-modes-impeccable/` — before/ (cf41ed1, 4 widths × 6 routes), after/mobile + after/desktop (320/390/768/1440, viewport + full-page incl. below-the-fold decoded, empty states, 404, rail-swiped), browse-flow/ screenshots + log, motion videos + results, image-audit.json, critique.md. Snapshot `.impeccable/critique/2026-11-07T07-23-29Z__gallery.md`.
 - Deferred: /flavors grouping by job (taxonomy decision), more preview recrops, compare view, Thai-pattern coverage (data), sample-scope wording, counter in full-size, `flat-type-hierarchy` at phones (accepted for product register). Evidence folder is ~101 MB committed.
 - Independent code review sub-agent running; **parent independent review requested** before calling it great. `browse-flow/`, `parent-review-1246.zip` and the worktree's watch-note edit left uncommitted.
+
+## 2026-11-07 14:45 — Main: independent code review done, one low item fixed
+
+- Code-review sub-agent on cf41ed1..62a39d3: ship, no real bugs. Low item: an older Desktop Screen link with no device param showed Mobile as current in the header. Fixed: redirect to the same Screen with `?device=desktop` (curl: 307 → explicit; mobile Screens 200; `/screens/nope` still 404). New browse-flow check for direct entry (not watched failing separately; the old build returned 200 with no device, which this check rejects).
+- Final: browse-flow 203/203, motion 18/18. Commits on gallery-mvp now through the evidence refresh after the redirect fix. Parent independent review still requested before calling it great.
