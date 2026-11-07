@@ -49,6 +49,7 @@ before(async () => {
   fs.writeFileSync(path.join(scratch, 'blocklist.txt'), 'takedown.fixture.test\n');
   fs.writeFileSync(path.join(scratch, 'quarantine.txt'), 'quarantined.fixture.test\n');
   fs.mkdirSync(path.join(scratch, 'store'));
+  fs.mkdirSync(path.join(scratch, 'known-shots'));
   fs.writeFileSync(path.join(scratch, 'store/library.json'), JSON.stringify(BASE_LIBRARY));
   env = {
     ...process.env,
@@ -57,6 +58,7 @@ before(async () => {
     PUBLISHED_STORE: path.join(scratch, 'store'),
     BLOCKLIST: path.join(scratch, 'blocklist.txt'),
     QUARANTINE: path.join(scratch, 'quarantine.txt'),
+    KNOWN_SHOTS: path.join(scratch, 'known-shots'),
     PUBLISHER_DIR,
     ...(PUBLISHER_PYTHON ? { PUBLISHER_PYTHON } : {}),
   };
@@ -149,4 +151,20 @@ test('buildLibrary skips Versions whose files are not in the store yet', () => {
   assert.equal(buildLibrary(null, [row], { storeHas: () => false }).screens.length, 0);
   assert.equal(buildLibrary(null, [row], { storeHas: () => true }).screens.length, 1);
   assert.equal(buildLibrary(null, [row], { blocklist: new Set(['x.test']) }).screens.length, 0);
+});
+
+test('shots already published or already ingested from another capture are skipped before any write', async () => {
+  const copy = path.join(scratch, 'capture-copy');
+  fs.cpSync(CAPTURE, copy, { recursive: true });
+  fs.copyFileSync(path.join(CAPTURE, 'shots/good.fixture.test__home__mobile.jpg'), path.join(scratch, 'known-shots/sample-source.jpg'));
+  const before = (await store.db.query('SELECT count(*)::int AS n FROM screen_version')).rows[0].n;
+
+  const { report } = await run(['ingest', copy, '--name', 'acceptance-copy']);
+  const [ingest] = report.ingest;
+  assert.equal(ingest.capture, 'acceptance-copy');
+  assert.equal(ingest.newVersions, 0);
+  const reasonOf = Object.fromEntries(ingest.skipped.map((s) => [s.file, s.reason]));
+  assert.equal(reasonOf['good.fixture.test__home__mobile.jpg'], 'same bytes as an already published shot');
+  assert.equal(reasonOf['good.fixture.test__home__desktop.jpg'], 'same bytes already ingested from 2026-11-08');
+  assert.equal((await store.db.query('SELECT count(*)::int AS n FROM screen_version')).rows[0].n, before);
 });

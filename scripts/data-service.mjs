@@ -1,5 +1,6 @@
 // Data service: collector captures -> Postgres -> face blur -> published store the gallery reads.
-//   node scripts/data-service.mjs ingest <capture folder>…   record usable shots (blur 'pending')
+//   node scripts/data-service.mjs ingest <capture folder>… [--name N]  record usable shots (blur 'pending');
+//                                                            --name labels a single folder (default: its folder name)
 //   node scripts/data-service.mjs blur [--limit N]           blur pending Versions into the published store
 //   node scripts/data-service.mjs publish                    rewrite library.json from 'done' Versions
 //   node scripts/data-service.mjs run <capture folder>…      all three, in that order
@@ -12,6 +13,8 @@
 //   PUBLISHER_PYTHON   Python with opencv, numpy, pillow [python3]
 //   BLOCKLIST          comma-separated domain list files [data/blocklist.txt]
 //   QUARANTINE         comma-separated domain list files [data/quarantine.txt]
+//   KNOWN_SHOTS        comma-separated shot folders already in the library; byte-identical shots are skipped
+//                      [~/thai-ui-library-data/captures/dry-run-20261106/shots, the sample's source]
 //   YUNET_MODEL_DIR    passed through to the face detector [~/thai-ui-library-data/models]
 // Exit codes: 0 ok, 1 error or problems reported, 2 usage, 4 another data-service command holds the lock.
 import os from 'node:os';
@@ -21,7 +24,7 @@ import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { DEFAULT_DATABASE_URL } from '../db/apply-schema.mjs';
 import { createLocalFolderStorage } from '../src/storage.mjs';
-import { ingestCapture, loadDomainList } from '../src/capture-ingest.mjs';
+import { ingestCapture, knownShotHashes, loadDomainList } from '../src/capture-ingest.mjs';
 import { blurPending } from '../src/blur-pending.mjs';
 import { publishLibrary } from '../src/library-publish.mjs';
 
@@ -29,7 +32,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
 const LOCK_KEY = 'thai-ui-library data-service';
 
-const { positionals, values } = parseArgs({ allowPositionals: true, options: { limit: { type: 'string', default: '500' } } });
+const { positionals, values } = parseArgs({ allowPositionals: true, options: { limit: { type: 'string', default: '500' }, name: { type: 'string' } } });
 const [command, ...captureDirs] = positionals;
 if (!['ingest', 'blur', 'publish', 'run'].includes(command) || (['ingest', 'run'].includes(command) && captureDirs.length === 0)) {
   console.error('usage: node scripts/data-service.mjs ingest|run <capture folder>… | blur [--limit N] | publish');
@@ -49,7 +52,12 @@ const config = {
   python: process.env.PUBLISHER_PYTHON || 'python3',
   blocklist: loadDomainList(listFiles(process.env.BLOCKLIST, path.join(REPO_ROOT, 'data/blocklist.txt'))),
   quarantine: loadDomainList(listFiles(process.env.QUARANTINE, path.join(REPO_ROOT, 'data/quarantine.txt'))),
+  knownShotFolders: listFiles(process.env.KNOWN_SHOTS, path.join(DATA_ROOT, 'captures/dry-run-20261106/shots')),
 };
+if (values.name && captureDirs.length !== 1) {
+  console.error('[data-service] --name labels one capture folder');
+  process.exit(2);
+}
 
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL || DEFAULT_DATABASE_URL });
 await db.connect();
@@ -63,8 +71,12 @@ try {
     const report = {};
     if (command === 'ingest' || command === 'run') {
       report.ingest = [];
+      const knownHashes = knownShotHashes(config.knownShotFolders);
       for (const dir of captureDirs) {
-        report.ingest.push(await ingestCapture({ db, storage: config.storage, captureDir: path.resolve(dir), blocklist: config.blocklist, quarantine: config.quarantine }));
+        report.ingest.push(await ingestCapture({
+          db, storage: config.storage, captureDir: path.resolve(dir), captureName: values.name,
+          blocklist: config.blocklist, quarantine: config.quarantine, knownHashes,
+        }));
       }
       if (report.ingest.some((r) => r.errors.length)) exitCode = 1;
     }

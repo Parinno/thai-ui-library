@@ -88,9 +88,23 @@ export function usableShots(captureDir, { blocklist = new Set(), quarantine = ne
   return { shots, skipped };
 }
 
-function captureFacts(captureName, file, record, size, capturedAt, rawKey) {
+// sha256 of every .jpg in the given folders: shots that already reached the library another way
+// (the published sample was cut from captures/dry-run-20261106/shots). Byte-identical new shots are skipped.
+export function knownShotHashes(folders) {
+  const hashes = new Set();
+  for (const folder of folders) {
+    if (!fs.existsSync(folder)) continue;
+    for (const file of fs.readdirSync(folder)) {
+      if (file.endsWith('.jpg')) hashes.add(createHash('sha256').update(fs.readFileSync(path.join(folder, file))).digest('hex'));
+    }
+  }
+  return hashes;
+}
+
+function captureFacts(captureName, captureDir, file, record, size, capturedAt, rawKey) {
   return {
     folder: captureName,
+    folderPath: path.resolve(captureDir),
     file,
     site: record.site,
     pageKind: record.pageKind,
@@ -109,10 +123,11 @@ function captureFacts(captureName, file, record, size, capturedAt, rawKey) {
 
 // Records every usable shot of one capture folder. Safe to run again: a Version is keyed by capture_id.
 // One shot = one transaction, so an interrupted ingest leaves whole shots or nothing.
-export async function ingestCapture({ db, storage, captureDir, blocklist, quarantine }) {
-  const captureName = path.basename(path.resolve(captureDir));
+// captureName defaults to the folder name (the collector's YYYY-MM-DD); pass one when the folder is a generic "out".
+// knownHashes: see knownShotHashes. A shot whose bytes are already ingested from another capture is skipped too.
+export async function ingestCapture({ db, storage, captureDir, captureName = path.basename(path.resolve(captureDir)), blocklist, quarantine, knownHashes = new Set() }) {
   const { shots, skipped } = usableShots(captureDir, { blocklist, quarantine });
-  const report = { capture: captureName, shots: shots.length, newVersions: 0, alreadyIngested: 0, skipped, errors: [] };
+  const report = { capture: captureName, folder: path.resolve(captureDir), shots: shots.length, newVersions: 0, alreadyIngested: 0, skipped, errors: [] };
 
   for (const { file, record } of shots) {
     try {
@@ -121,6 +136,18 @@ export async function ingestCapture({ db, storage, captureDir, blocklist, quaran
       const size = jpegSize(bytes);
       const sha = createHash('sha256').update(bytes).digest('hex');
       const rawKey = `raw/${sha}.jpg`;
+      if (knownHashes.has(sha)) {
+        report.skipped.push({ file, reason: 'same bytes as an already published shot' });
+        continue;
+      }
+      const { rows: sameBytes } = await db.query(
+        `SELECT capture->>'folder' AS folder FROM screen_version WHERE image_key_full = $1 AND capture_id IS NOT NULL AND capture->>'folder' <> $2 LIMIT 1`,
+        [rawKey, captureName],
+      );
+      if (sameBytes.length) {
+        report.skipped.push({ file, reason: `same bytes already ingested from ${sameBytes[0].folder}` });
+        continue;
+      }
       const capturedAt = fs.statSync(shotPath).mtime.toISOString();
       const tiles = planTiles(size.height, record.viewport);
       await storage.put(rawKey, bytes, 'image/jpeg');
@@ -144,7 +171,7 @@ export async function ingestCapture({ db, storage, captureDir, blocklist, quaran
             [page.id, record.viewport, tile.tileIndex],
           );
           const captureId = `${captureName}/${file}@${sha.slice(0, 12)}#t${tile.tileIndex}`;
-          const facts = { ...captureFacts(captureName, file, record, size, capturedAt, rawKey), tile: { ...tile, count: tiles.length } };
+          const facts = { ...captureFacts(captureName, captureDir, file, record, size, capturedAt, rawKey), tile: { ...tile, count: tiles.length } };
           const { rowCount } = await db.query(
             `INSERT INTO screen_version (screen_id, captured_at, image_key_full, capture_id, capture)
              VALUES ($1, $2, $3, $4, $5)
