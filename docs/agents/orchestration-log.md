@@ -695,3 +695,11 @@
 - Tests 8/8 (gates proven by breaking them), existing 13/13. Real-data tick on live DB vs acceptance runs: 0 new Versions, library.json unchanged except generatedAt.
 - LaunchAgent `com.parin.thai-ui-library.data-service-after-collector` loaded (every 10 min, pinned copy `tooling/data-service-a4b89d9`); first tick no-op (production collector state appears after its 09:30 run). Collector launchd/pin/state untouched.
 - Still needs Parin: gallery restart after each publish (library cached per process) or an mtime reload in `gallery/lib/library.ts`.
+
+## 2026-11-07 17:35 +07 — Backend + MCP readiness (owner t59u), plan
+
+- Verified: no MCP server, MCP config or MCP SDK on any local branch/worktree (git grep over main 19d8ea4, gallery-mvp e4546fc, data-service 72427e9, collector-launchd d352ef3, tickets). #24 (open) asks for it; query module `src/library-query.mjs` exists only on gallery-mvp e4546fc.
+- Owner: this data-service agent, files only in this worktree: `src/mcp-server.mjs`, `scripts/mcp-server.mjs`, `scripts/mcp-smoke.mjs`, `tests/mcp-server.test.mjs`, `package.json`/lock (+ `@modelcontextprotocol/sdk@1.32.2`, `zod`), `docs/agents/backend-mcp-readiness.md`, an ADR draft for MCP access.
+- Query module reused unmodified via a pinned `git archive e4546fc src/library-query.mjs` (same pattern as the publisher pin); gallery-mvp worktree not edited.
+- Transport stdio only, spawned per client, no port, no registration in any client config. Access fixed server-side to `public`.
+- Not touched: gallery :3140, frontend, collector + after-collector jobs, live DB/store (read-only use).
