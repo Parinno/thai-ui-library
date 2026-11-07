@@ -666,3 +666,10 @@
 - Context **251k actual** dump-zone. Leftover automation draft `continue, don't wait idle` replaced (Parin prior auth to clear non-owner drafts). First submit became `/compact/compact` (ordinary msg); second submit `/compact` alone → **Compacted** (footer may stay stale at 251k). Agent idle at ❯, draft empty, state done.
 - Secondary #14–#18/#26 idle left alone. No merge/push/deploy. No new UI steering this cycle (evidence frozen for parent independent review before polish).
 - WakeParent: discovery-IA delivery + evidence path for independent review → Parin in this Grok Bot chat.
+
+## 2026-11-07 16:20 +07 — Data service: ownership and file plan (data-service worktree)
+
+- Owner: this backend agent, worktree `data-service`, branch `Parinno/data-service` (from main 19d8ea4). Not touched: gallery-mvp worktree and gallery/ files (Parin), collector-launchd worker files/launchd/routines, ticket-14..26 checkouts, shared `thai_ui` DB (read-only checks only).
+- Found: the gallery reads a file store (`PUBLISHED_STORE`: `library.json` + `images/{full,public}/<sha256>.jpg`) through gallery-mvp `src/library-query.mjs`, not Postgres. Collector output is `captures/<date>/results.json {sites, results}` + `shots/<site>__<kind>__<viewport>.jpg`. Local Postgres `thai-ui-library-db-1` (:54329) healthy, `thai_ui` has 525 Products. No Neon/R2 config, CLI or env on this Mac → hosted path is a blocker (no signup/provisioning).
+- Plan: capture dir → `ingest` (Postgres rows, raw shot copied to private storage, blur `pending`) → `blur` (gallery-mvp `publisher` YuNet + 720px watermark code, pinned by `git archive`, unmodified) → `publish` (merge servable Versions into the store's `library.json`, atomically, existing entries untouched, blocklist applied).
+- Files: `db/schema.sql` (additive columns + partial unique index), `src/capture-ingest.mjs`, `src/library-publish.mjs`, `scripts/data-service.mjs`, `scripts/blur_worker.py`, tests under `tests/`, `docs/agents/data-service-handoff.md`. Tests and smoke use own DB names (`thai_ui_test_ds_*`, `thai_ui_ds_smoke_*`) and scratch folders.
