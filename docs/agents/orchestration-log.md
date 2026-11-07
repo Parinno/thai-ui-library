@@ -406,3 +406,57 @@
   - 134 image requests, all `/img/public/`, all byte-identical to the published files.
   - Desktop public files are 720 px, half the 1440 capture. On a 2× screen the detail image is upscaled 2×, and the gallery cannot fix that. A wider public variant is a policy call, not made.
 - A fresh read-only critic is reviewing the after shots. Fixes from it follow before the final report.
+
+## 2026-11-07 12:38 — Orca Bro watch (quiet)
+
+- Main term_8e0aba64 still owns t40u visual/image/motion redesign on Parinno/gallery-mvp; **progressing** (critic triage done; mid-shipping 6 high-impact fixes).
+- Since 12:35 checkpoint:
+  - Local commits through e6ab037 (card cover = best non-blurred section) on top of ea85f6e / 359a73e / 04ce5f2 / 2e29f9f.
+  - Independent critic finished; triage in flight: zoom toolbar mobile, mobile Screen rail at 1440, unify card data line, wrap filter chips, show all home products with usable Screen, header declutter (drop TH badge).
+  - Dirty WIP (7 files): screens/[id]/page.tsx, flavor-card, sample-strip, screen-card, screen-viewer, site-header, home-sample.ts.
+  - Evidence already on disk: after/ 36 PNGs (320–1440), motion-card-to-screen.webm, motion 11/11, image-audit 134/134 public identical, browse-flow 162/162 prior to this fix round.
+- Gallery http://localhost:3140 up (node:64312). Context footer ~335k dump-zone but **mid-turn** — compact deferred until idle (>200k rule).
+- Secondary #14–#18/#26 idle local-done left alone. No intervention, no merge/push/deploy/send.
+
+## 2026-11-07 13:05 — gallery redesign: critique round done, ready for owner and independent visual review
+
+- Owner t40u. Worktree commits on `Parinno/gallery-mvp`:
+  - `ea85f6e` redesign
+  - `359a73e` QA and motion checks
+  - `04ce5f2` token and scale fixes
+  - `2e29f9f` image audit
+  - `e6ab037` card covers
+  - `93be7c5` critique fixes
+  - `a8efa3d` results
+  - `0d2efc3` QA timing
+- Running on http://localhost:3140 (`0d2efc3` build). Not merged, pushed or deployed.
+- Files:
+  - Modified and created as planned at 12:20. Also created `gallery/lib/{flavor-previews,view-names}.ts` and `gallery/components/{flavor-card,site-search}.tsx`.
+  - Also modified `.gitignore`: evidence PNG and webm stay local.
+  - Deleted: none.
+- What changed:
+  - Home: discovery rails (page types, a page from each product, products) replace the marketing hero; on phones the rails swipe, and the page is about 2.8× shorter.
+  - Cards: one card per captured page, desktop and mobile in separate grids with one frame each, and the same three lines everywhere (title / subtitle / "n of m sections").
+  - Covers: a page's cover is its hand-picked or unblurred section.
+  - Screen page: Previous/Next and zoom sit on the image; the page's sections are shown in order (under the image for desktop, in the rail beside it for mobile).
+  - Capture failures: the block and blank pages are never featured and are labelled "Capture problems"; 5 popup- or blur-covered tiles are kept out of featured spots.
+  - Zoom is offered only when the public file is wider than the image as shown.
+- Motion: the card → Screen image morph and its reverse, cards moving on filter change, and the fit ↔ full-size morph. 160–260 ms, view transitions, no new dependency. Reduced motion runs none.
+- Checks:
+  - browse-flow 162/162 at 390 + 1440 (3 consecutive clean runs after the timing fix)
+  - motion 11/11 (`motion-results.json`, recording `motion-card-to-screen.webm`)
+  - image audit: 136 requests, all public and byte-identical
+  - query 16/16, face-blur 6/6, build green
+  - no overflow at 320/375/390/414/768/1440
+  - Hallmark slop test: fixed one inline colour, off-scale spacing, the prose measure, pressed states, sticky z-order and monospace scope
+  - two read-only critics (before and after); top items fixed
+- Evidence: `gallery-mvp/gallery/qa/visual-redesign/{before,after}/` and `browse-flow/`.
+- Limits, not fixed:
+  - The watermark is baked into the published pixels (≈3%, by the auditor's estimate); changing it needs a republish and a policy decision.
+  - Desktop public files are 720 px, half the 1440 capture: about 7 px text, and upscaled 2× on a 2× screen.
+  - Face-blur false positives on `scbam.com__fund__desktop__t0` and `dime.co.th__account__mobile__t2`.
+  - The scbam fund list's five sections are one long list.
+  - Previews for News list and Document download list are weak (not hand-picked).
+  - Rail screenshots at phone width show the rails scrolled, because the screenshot script scrolled each image into view.
+  - A key press during the ≤ 260 ms morph after landing on a Screen is ignored by the one-step guard.
+  - The count of 164 is 177 captures minus 13 `page-chrome` tiles; 40 page types includes the 2 capture-problem types.
