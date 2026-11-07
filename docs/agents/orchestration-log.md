@@ -565,3 +565,26 @@
 - Unsent draft still: "Keep desktop at 720px and the watermark as is" — **left untouched**. Context footer 210k dump-zone; /compact deferred while draft sits.
 - Image-policy Q1–Q3 still open. 13:22 already WakeParent for review+policy — no re-wake.
 - Secondary #14–#18/#26 idle left alone. No terminal send / compact / merge / push / deploy.
+
+## 2026-11-07 13:42 +07 — Orca Bro watch (blocker → parent: t42u Mobbin undelivered + draft)
+
+- Main term_8e0aba64 still **IDLE** (agent done ~13:13) after t40u critique-fix. gallery-mvp HEAD `cf41ed1` unchanged. Gallery :3140 home/flavors 200.
+- Unsent draft still present via `terminal read`: "Keep desktop at 720px and the watermark as is" — **left untouched** (must not submit/overwrite).
+- Context footer **210k** (105% dump-zone); /compact deferred while draft sits (rule would allow >200k otherwise).
+- Journal notes t42u (~13:34) Mobbin-like Mobile/Desktop mode on same gallery page was acknowledged / “assigned” to existing main — **but no prompt landed**: agent still idle, no Mobbin orch entry, HEAD unchanged. Cannot advance on main without overwriting draft.
+- QA/evidence unchanged: browse-flow 172/172×3, motion 18/18, image-audit 136 public, final/ 64 PNGs. Image-policy Q1–Q3 still open (draft text covers keep-720 + keep-wm intent only; face-blur Q3 unanswered).
+- Secondary #14–#18/#26 idle left alone. No terminal send / compact / merge / push / deploy.
+- Waking parent: complete t42u assignment without clobbering draft, or decide draft fate (submit as owner Q1+Q2 vs clear) then advance Mobbin + optional /compact.
+
+## 2026-11-07 13:50 +07 — Orca Bro watch (quiet: unchanged)
+
+- Main term_8e0aba64 still **IDLE** (agent done ~13:13) after t40u critique-fix. gallery-mvp HEAD `cf41ed1` unchanged. Gallery :3140 home/flavors 200.
+- Unsent draft still: "Keep desktop at 720px and the watermark as is" — **left untouched**. Context footer 210k dump-zone; /compact deferred while draft sits.
+- t42u Mobbin Mobile/Desktop mode + t43u Impeccable still **not delivered** (blocked on draft; awaiting Parin answer on t43s3 draft-fate widget). Image-policy Q1–Q3 still open.
+- Prior 13:22/13:39/13:42 WakeParent — **no re-wake**. Secondary #14–#18/#26 idle left alone. No terminal send / compact / merge / push / deploy.
+
+## 2026-11-07 13:16 — Main (t42u/t43u received): device modes + Impeccable critique, paused for /compact
+
+- Received owner t42u (explicit Mobile/Desktop mode, Mobile default, carried through every route) and t43u (Impeccable init → critique → fixes, evidence under `gallery/qa/device-modes-impeccable`).
+- Image policy unchanged: 720px desktop public, baked watermark and face blur kept. The UI draft "Keep desktop at 720px…" was not treated as approval.
+- Context is about 210k, and the brief says compact before further work. The main session cannot run /compact itself, so it is waiting for /compact in this terminal. The brief is saved in the session scratchpad (`t42u-t43u-brief.md`). The exact plan and file list will be logged here before any edit.
