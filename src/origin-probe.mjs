@@ -1,23 +1,20 @@
 // Probe fetch: one GET of an origin's home page, read for language and category signals.
-// Answers { lang, title, keywords, description, siteName }, or null when the origin does not answer with HTML.
+// Answers { lang, title, keywords, description, siteName }, or null when the origin answers but not with HTML.
+// A network failure (offline, DNS, timeout) throws, so the caller can tell it from "no data".
 const MAX_BYTES = 256 * 1024;
 
 export function createHttpProbe({ timeoutMs = 10_000, userAgent = 'Mozilla/5.0 (compatible; thai-ui-library seed builder)' } = {}) {
   return async function probe(origin) {
-    try {
-      const response = await fetch(origin, {
-        redirect: 'follow',
-        signal: AbortSignal.timeout(timeoutMs),
-        headers: { 'user-agent': userAgent, accept: 'text/html' },
-      });
-      if (!response.ok || !/html/i.test(response.headers.get('content-type') || '')) {
-        await response.body?.cancel();
-        return null;
-      }
-      return readPageSignals(await readHead(response));
-    } catch {
+    const response = await fetch(origin, {
+      redirect: 'follow',
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { 'user-agent': userAgent, accept: 'text/html' },
+    });
+    if (!response.ok || !/html/i.test(response.headers.get('content-type') || '')) {
+      await response.body?.cancel();
       return null;
     }
+    return readPageSignals(await readHead(response));
   };
 }
 

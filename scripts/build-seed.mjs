@@ -64,7 +64,9 @@ const products = await buildSeedList({
   probe: createHttpProbe(),
   scanLimit: Number(values['scan-limit']),
   concurrency: Number(values.concurrency),
-  onProgress: ({ scanned, of }) => { if (scanned % 240 === 0 || scanned === of) console.log(`probed ${scanned}/${of}`); },
+  onProgress: ({ scanned, of, probeErrors }) => {
+    if (scanned % 240 === 0 || scanned === of) console.log(`probed ${scanned}/${of} (${probeErrors} probe errors skipped)`);
+  },
 });
 
 for (const category of CATEGORIES) {

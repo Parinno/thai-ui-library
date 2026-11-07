@@ -7,6 +7,9 @@
 //    categories that still have origins, biggest category first, each giving its next best-ranked origin.
 // 5. Add seed-cluster entries on top (source 'seed'); they never use quota slots.
 //
+// A probe that throws (offline, DNS, timeout) is skipped but counted, apart from a probe that answers null ("no
+// data"). If nearly every probe throws, the run fails before anything is saved.
+//
 // The probe is passed in, so the builder itself never touches the network.
 import { CATEGORIES, EXCLUDED, assignCategory } from './category-rules.mjs';
 import { registrableDomain, hostOf, isListed } from './domain-name.mjs';
@@ -15,6 +18,10 @@ import { thaiRatio } from './thai-ratio.mjs';
 export { CATEGORIES };
 
 const THAI_TITLE_RATIO = 0.3;
+// The run fails when at least this share of probes threw, once at least this many have been tried, so one flaky
+// host in a small run does not stop it.
+const PROBE_ERROR_LIMIT = 0.9;
+const MIN_PROBES_BEFORE_ERROR_LIMIT = 50;
 
 // CrUX top-list CSV: "origin,rank" header, one origin per line, file ordered by rank bucket.
 export function parseCruxCsv(text) {
@@ -81,6 +88,22 @@ export async function buildSeedList({
     if (!origins.has(domain) && !isListed(domain, blocklist)) origins.set(domain, row);
   }
 
+  const probeStats = { tried: 0, errors: 0, sampleError: null };
+  const tryProbe = async (origin) => {
+    probeStats.tried++;
+    try {
+      return await probe(origin);
+    } catch (error) {
+      probeStats.errors++;
+      probeStats.sampleError ??= `${origin}: ${error.message}`;
+      return null;
+    }
+  };
+  const failIfProbesAreDown = () => {
+    if (probeStats.tried < MIN_PROBES_BEFORE_ERROR_LIMIT || probeStats.errors / probeStats.tried < PROBE_ERROR_LIMIT) return;
+    throw new Error(`${probeStats.errors} of ${probeStats.tried} probes failed, so nothing was saved; is the network offline? Sample: ${probeStats.sampleError}`);
+  };
+
   const buckets = new Map(CATEGORIES.map((category) => [category, []]));
   const quotaFull = () => CATEGORIES.every((category) => buckets.get(category).length >= perCategory)
     && [...buckets.values()].reduce((n, list) => n + list.length, 0) >= total;
@@ -88,7 +111,7 @@ export async function buildSeedList({
 
   for (let start = 0; start < toScan.length && !quotaFull(); start += concurrency) {
     const batch = toScan.slice(start, start + concurrency);
-    const pages = await Promise.all(batch.map(([, row]) => probe(row.origin)));
+    const pages = await Promise.all(batch.map(([, row]) => tryProbe(row.origin)));
     batch.forEach(([domain, row], i) => {
       const page = pages[i];
       if (!page || !isThaiPage(hostOf(row.origin), page)) return;
@@ -98,7 +121,8 @@ export async function buildSeedList({
         domain, name: page.siteName || domain, category, kinds: ['website'], source: 'crux', cruxRank: row.rank,
       });
     });
-    onProgress({ scanned: Math.min(start + concurrency, toScan.length), of: toScan.length });
+    failIfProbesAreDown();
+    onProgress({ scanned: Math.min(start + concurrency, toScan.length), of: toScan.length, probeErrors: probeStats.errors });
   }
 
   const picked = [];
@@ -113,7 +137,7 @@ export async function buildSeedList({
     let category = entry.category ? checkCategory(entry.category, `seed entry for ${domain}`) : null;
     let name = entry.name;
     if (!category) {
-      const page = (await probe(`https://${domain}`)) || {};
+      const page = (await tryProbe(`https://${domain}`)) || {};
       category = assignCategory({ domain, ...page }, overrides);
       if (category === EXCLUDED) category = 'Other'; // hand-picked, so keep it
       name ||= page.siteName;

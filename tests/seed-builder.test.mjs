@@ -132,6 +132,27 @@ test('category rules match English keywords as whole words or whole hostname lab
   assert.equal(assignCategory({ domain: 'x.co.th', title: 'ขนส่ง โรงพยาบาลกรุงเทพ' }), 'Health', 'Thai keywords still match inside Thai text');
 });
 
+const manyOrigins = (count) => Array.from({ length: count }, (_, i) => ({ origin: `https://site-${i}.co.th`, rank: 1000 + i }));
+
+test('a run where nearly every probe errors fails loudly with the error count and a sample error', async () => {
+  const probe = async () => { throw new Error('getaddrinfo ENOTFOUND offline'); };
+  await assert.rejects(
+    buildSeedList({ cruxOrigins: manyOrigins(120), probe, concurrency: 10 }),
+    (error) => /\d+ of \d+ probes failed/.test(error.message) && error.message.includes('ENOTFOUND offline'),
+  );
+});
+
+test('a few failing probes are skipped and counted, and the run still succeeds', async () => {
+  const progress = [];
+  const probe = async (origin) => {
+    if (/site-(3|7)\./.test(origin)) throw new Error('connection reset');
+    return { lang: 'th', title: 'ข่าว' };
+  };
+  const products = await buildSeedList({ cruxOrigins: manyOrigins(120), probe, concurrency: 10, onProgress: (p) => progress.push(p) });
+  assert.equal(products.length, 118);
+  assert.equal(progress.at(-1).probeErrors, 2);
+});
+
 test('about 40 Products per category, spare slots going to the biggest categories by CrUX rank', async () => {
   // Media/News: 300 origins at rank 1000; E-commerce: 250 at rank 5000; the other ten categories: 10 each at rank 10000
   // (one has 9), plus a worse-ranked Media/News tail that must lose to the better-ranked ones.
@@ -236,7 +257,7 @@ test('the HTTP probe only fetches the origin itself and reads lang, title, keywo
   try {
     const answer = await createHttpProbe({ timeoutMs: 5000 })(origin);
     assert.deepEqual(answer, { lang: 'th', title: 'ร้านค้า & Shop', keywords: 'ช้อป, ออนไลน์', description: '', siteName: 'ShopTH' });
-    assert.equal(await createHttpProbe({ timeoutMs: 1000 })('http://127.0.0.1:1'), null, 'unreachable origin answers null');
+    await assert.rejects(createHttpProbe({ timeoutMs: 1000 })('http://127.0.0.1:1'), 'unreachable origin is an error, not "no data"');
   } finally {
     globalThis.fetch = realFetch;
     await new Promise((resolve) => server.close(resolve));
