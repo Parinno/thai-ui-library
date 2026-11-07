@@ -8,3 +8,6 @@
 *.webp
 node_modules/
 .playwright-mcp/
+
+# Test fixtures are committed even when they are images
+!tests/fixtures/**
