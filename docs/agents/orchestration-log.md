@@ -794,3 +794,12 @@
 - First push to GitHub: `origin/main` on Parinno/thai-ui-library (private, was empty). Checked first: no blob over 5 MB, no secret-shaped strings or env/key files in history.
 - Removed through `orca worktree rm` (each clean and fully in main): collector-launchd, data-service, ticket-14/15/16/17/18/26. Orca also deleted their local branches; every commit is in main. Kept: gallery-mvp (parent review pending, uncommitted files) and integration. Stray containers `ticket-15-page-picker-db-1` / `ticket-26-seed-builder-db-1` left running (not asked).
 - Deploy not done, waiting on Parin: launchd collector is pinned to `def3a15` and `collector/` is unchanged on main, so it already runs main's collector. The after-collector data service is pinned to `a4b89d9`; moving it to main applies the new nullable `screen_version` columns to dev `thai_ui` (open decision). Hosted deploy (#31: Fly.io/Neon/R2) needs accounts and possible cost.
+
+## 2026-11-07 22:20 +07 — Main: no member tier, watermark removed (Parin: "ไม่มีระบบสมาชิก เอา watermark ออก ให้หมด")
+
+- Decision recorded as ADR 0006. Login/Clerk/#28 dropped; 720 px public size and result caps left as they are (not asked).
+- gallery-mvp (local): `9989cca` public variant = blurred tile scaled to ≤720 px, nothing drawn (test watched failing first; pytest 8/8) · `134b45a` `publisher/republish_public.py` · docs/About copy no longer say watermark.
+- Store: all 213 public images rebuilt from `images/full/` (blurred) on a scratch copy first (213/213 rewritten, sizes equal, full keys unchanged), then for real. Old library.json kept as `library.json.20261107T150727Z.bak`; old public files left in place (now unserved: old key → 404). Key map in `~/thai-ui-library-data/backups/public-republish-keymap-20261107T220723.json`.
+- Dev DB `thai_ui`: 47 `screen_version.image_key_public` rows pointed at the new files in one transaction (47/47 now new). No rows deleted.
+- Data service: publisher re-pinned `tooling/publisher-134b45a` (plist backed up in backups/), job reloaded; RunAtLoad fired one tick: no collector state, processed 0, exit 0. Data service code itself still pinned at a4b89d9.
+- Gallery :3140 rebuilt and restarted: images served are the new keys; image audit 174 requests, all public, 0 hash mismatches (result in scratch; committed baseline audit restored); /screens/nope 404.
