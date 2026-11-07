@@ -1,6 +1,7 @@
 'use client';
 
-import { startTransition, useCallback, useEffect, useRef, useState, ViewTransition, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, ViewTransition, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import ScreenImage from './screen-image';
 
 type Edges = { left: boolean; right: boolean };
@@ -11,7 +12,9 @@ type Edges = { left: boolean; right: boolean };
  *    0ms   card image (list page) → stage image: same view-transition name
  *  260ms   image settles in the stage (--dur-morph, --ease-out); Back reverses it
  *
- *    0ms   "View full size" pressed: the stage image morphs fitted → natural size
+ *    0ms   "View full size" pressed: the image grows from its fitted box to its own size,
+ *          inside the stage, which clips it (transform only, so nothing else on the page moves
+ *          or is covered); "Fit to screen" plays it back. A second press mid-way takes over.
  *  260ms   settled; focus is already on the stage, so arrow keys pan at once
  *
  *  prefers-reduced-motion: every step is instant
@@ -53,10 +56,28 @@ export default function ScreenViewer({ src, alt, width, height, viewport, viewNa
     return () => { observer.disconnect(); element.removeEventListener('load', measure, true); };
   }, [width, isZoomed, measureEdges]);
 
+  const zoomMotion = useRef<Animation | null>(null);
   const setZoom = useCallback((zoomed: boolean) => {
-    // A transition, so the stage image morphs between the two sizes.
-    startTransition(() => setIsZoomed(zoomed));
-  }, []);
+    const image = stage.current?.querySelector('img');
+    zoomMotion.current?.cancel();
+    const before = image?.getBoundingClientRect();
+    flushSync(() => setIsZoomed(zoomed));
+    if (!image || !before || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Play the size change from the old box to the new one (FLIP), clipped by the stage.
+    const after = image.getBoundingClientRect();
+    if (after.width === 0) return;
+    const scale = before.width / after.width;
+    const tokens = getComputedStyle(document.documentElement);
+    // The built CSS may write the duration in seconds (".26s"), so read either unit.
+    const duration = tokens.getPropertyValue('--dur-morph').trim();
+    const durationMs = duration.endsWith('ms') ? parseFloat(duration) : parseFloat(duration) * 1000;
+    zoomMotion.current = image.animate(
+      [{ transform: `translate(${before.left - after.left}px, ${before.top - after.top}px) scale(${scale})` }, { transform: 'none' }],
+      { duration: durationMs, easing: tokens.getPropertyValue('--ease-out').trim() },
+    );
+    // A transform changes how far the stage can scroll, so read the edges again once it ends.
+    zoomMotion.current.finished.then(measureEdges, () => {});
+  }, [measureEdges]);
 
   useEffect(() => {
     if (!isZoomed) return;
@@ -106,7 +127,7 @@ export default function ScreenViewer({ src, alt, width, height, viewport, viewNa
           aria-label={isZoomed ? 'Full-size image' : undefined}
           data-scroll-region={isZoomed ? '' : undefined}
         >
-          <ViewTransition name={viewName} share="screen-morph" update="screen-morph" default="none">
+          <ViewTransition name={viewName} share="screen-morph" default="none">
             <ScreenImage src={src} alt={alt} width={width} height={height} decoding="async" fetchPriority="high" canRetry />
           </ViewTransition>
         </div>

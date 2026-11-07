@@ -268,8 +268,8 @@ img { display: block; max-width: 100%; }
 .pager .button { min-width: 44px; padding: 0 var(--space-sm); }
 .pager-count { font-size: var(--text-sm); color: var(--color-ink-2); padding: 0 var(--space-2xs); white-space: nowrap; }
 .stage-frame { position: relative; }
-.stage { margin: 0; background: var(--color-well); border: 1px solid var(--color-rule); border-radius: 0 0 var(--radius) var(--radius); padding: var(--space-md); display: flex; justify-content: center; }
-.stage img { width: 100%; height: auto; max-width: 720px; }
+.stage { margin: 0; overflow: clip; background: var(--color-well); border: 1px solid var(--color-rule); border-radius: 0 0 var(--radius) var(--radius); padding: var(--space-md); display: flex; justify-content: center; }
+.stage img { width: 100%; height: auto; max-width: 720px; transform-origin: 0 0; }
 .stage-mobile img { max-width: 390px; }
 .stage.is-zoomed { display: block; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
 .stage.is-zoomed img { width: auto; max-width: none; margin-inline: auto; }
@@ -317,7 +317,10 @@ img { display: block; max-width: 100%; }
 ::view-transition-group(root) { animation-duration: 160ms; animation-timing-function: var(--ease-out); }
 ::view-transition-group(.screen-morph) { animation-duration: var(--dur-morph); animation-timing-function: var(--ease-out); }
 ::view-transition-image-pair(.screen-morph) { isolation: isolate; }
-::view-transition-old(.screen-morph), ::view-transition-new(.screen-morph) { animation-duration: var(--dur-morph); animation-timing-function: var(--ease-out); height: 100%; object-fit: cover; object-position: top; }
+::view-transition-old(.screen-morph), ::view-transition-new(.screen-morph) { animation-timing-function: var(--ease-out); height: 100%; object-fit: cover; object-position: top; }
+/* The card shows a crop and the stage the whole image: hand over quickly so the two never ghost. */
+::view-transition-old(.screen-morph) { animation-duration: var(--dur-micro); }
+::view-transition-new(.screen-morph) { animation-duration: var(--dur-micro); }
 ::view-transition-group(.card-move) { animation-duration: 220ms; animation-timing-function: var(--ease-out); }
 ::view-transition-new(.card-enter) { animation: card-enter var(--dur-short) var(--ease-out) both; }
 ::view-transition-old(.card-exit) { animation: card-exit var(--dur-micro) var(--ease-in) both; }
