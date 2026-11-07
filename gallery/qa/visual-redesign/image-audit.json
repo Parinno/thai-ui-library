@@ -1,6 +1,6 @@
 {
   "requests": {
-    "total": 134,
+    "total": 136,
     "outsidePublic": [],
     "hashMismatch": []
   },
@@ -18,8 +18,8 @@
       "viewport": "390",
       "route": "/",
       "where": "screen card",
-      "count": 8,
-      "loaded": 8,
+      "count": 9,
+      "loaded": 9,
       "drawnWidth": "277/148",
       "density": "0.87–1.62"
     },
@@ -81,8 +81,8 @@
       "viewport": "1440",
       "route": "/",
       "where": "screen card",
-      "count": 8,
-      "loaded": 8,
+      "count": 9,
+      "loaded": 9,
       "drawnWidth": "419/244",
       "density": "0.86–1.48"
     },
@@ -119,8 +119,8 @@
       "where": "sections",
       "count": 6,
       "loaded": 6,
-      "drawnWidth": "94",
-      "density": "3.83–3.83"
+      "drawnWidth": "110",
+      "density": "3.27–3.27"
     },
     {
       "viewport": "1440",

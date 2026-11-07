@@ -2,12 +2,12 @@
   {
     "name": "normal: card → Screen morphs the image (≤ 300 ms)",
     "ok": true,
-    "detail": "[[\"::view-transition-group(screen-scbam-com__fund__mobile__t0)\",260]]"
+    "detail": "[[\"::view-transition-group(screen-scbam-com__fund__mobile__t1)\",260]]"
   },
   {
     "name": "normal: zoom morphs the image (≤ 300 ms)",
     "ok": true,
-    "detail": "[[\"::view-transition-group(screen-scbam-com__fund__mobile__t0)\",260]]"
+    "detail": "[[\"::view-transition-group(screen-scbam-com__fund__mobile__t1)\",260]]"
   },
   {
     "name": "normal: focus ring is not animated",
@@ -17,12 +17,12 @@
   {
     "name": "normal: back morphs the image to its card",
     "ok": true,
-    "detail": "[[\"::view-transition-group(screen-scbam-com__fund__mobile__t0)\",260]]"
+    "detail": "[[\"::view-transition-group(screen-scbam-com__fund__mobile__t1)\",260]]"
   },
   {
     "name": "normal: filter change animates cards, all ≤ 300 ms",
     "ok": true,
-    "detail": "{\"::view-transition-group(screen-finnomena-com__home__mobile__t2)\":220,\"::view-transition-group(screen-scbam-com__fund__mobile__t0)\":220,\"::view-transition-old(root)\":160,\"::view-transition-new(screen-scbam-com__fund__mobile__t0)\":220,\"::view-transition-old(screen-scbam-com__fund__mobile__t0)\":220,\"::view-transition-new(screen-finnomena-com__home__mobile__t2)\":220,\"::view-transition-old(screen-finnomena-com__home__mobile__t2)\":220,\"::view-transition-group(root)\":0,\"::view-transition\":0}"
+    "detail": "{\"::view-transition-group(screen-scbam-com__fund__mobile__t1)\":220,\"::view-transition-group(screen-finnomena-com__home__mobile__t2)\":220,\"::view-transition-old(root)\":160,\"::view-transition-new(screen-scbam-com__fund__mobile__t1)\":220,\"::view-transition-old(screen-scbam-com__fund__mobile__t1)\":220,\"::view-transition-new(screen-finnomena-com__home__mobile__t2)\":220,\"::view-transition-old(screen-finnomena-com__home__mobile__t2)\":220,\"::view-transition-group(root)\":0,\"::view-transition\":0}"
   },
   {
     "name": "reduced: card → Screen runs no animation",
