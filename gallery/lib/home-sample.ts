@@ -1,18 +1,16 @@
 import { ACCESS, query } from './library';
 import { isCaptureProblem, isFeaturable } from './capture-flags';
+import type { Device } from './device-mode';
 
 const SAMPLE_SIZE = 12;
 
-// One Screen from each Product in turn, alternating desktop and mobile, so the sample is not one site.
+// One Screen from each Product on the chosen device, so the sample is not one site.
 // Captures that show a block page, a blank page or a covering popup are never featured here.
-export function homeSample() {
+export function homeSample(device: Device) {
   const sample = [];
-  const products = query.listProducts({ access: ACCESS });
-  for (const [index, product] of products.entries()) {
-    const featurable = query.searchScreens({ access: ACCESS, product: product.id, limit: 100 }).results
-      .filter((screen) => !isCaptureProblem(screen.flavor) && isFeaturable(screen.id));
-    const preferred = index % 2 === 0 ? 'desktop' : 'mobile';
-    const pick = featurable.find((screen) => screen.viewport === preferred) ?? featurable[0];
+  for (const product of query.listProducts({ access: ACCESS })) {
+    const pick = query.searchScreens({ access: ACCESS, product: product.id, viewport: device, limit: 100 }).results
+      .find((screen) => !isCaptureProblem(screen.flavor) && isFeaturable(screen.id));
     if (pick) sample.push(pick);
     if (sample.length === SAMPLE_SIZE) break;
   }

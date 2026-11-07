@@ -11,11 +11,19 @@ and the only imagery; the interface around them stays neutral and quiet.
 UX designers looking for how Thai products handle a kind of page: find it, compare examples side by
 side, then inspect one closely.
 
+## Device mode
+The gallery shows one device at a time, so like is compared with like. Mobile is the default and
+needs nothing in the address; Desktop is `?device=desktop`, carried by every gallery link (header,
+cards, pager, Back, search). A Mobile/Desktop switch sits in the header on every page. Lists, counts,
+previews and Previous/Next hold only that device; there is no "All" and no mixed list. On a Screen
+the switch goes to the same captured page on the other device, or to that device's list. A list with
+nothing on the device says so and offers the other device with its count.
+
 ## Page shapes
-- Home: Ecosystem Index. One positioning line with counts, then rails: page types (previews), one
-  page from each product, products. No marketing hero, no call-to-action buttons.
+- Home: Ecosystem Index. One positioning line with the device's counts, then rails: page types
+  (previews), one page from each product, products. No marketing hero, no call-to-action buttons.
 - Page types (/flavors) and a page type's results (/flavors/[id]), product (/products/[id]): Catalogue.
-  Equal cards in a grid; desktop pages and mobile pages in separate grids, each with its own frame.
+  Equal cards in one grid in the device's frame; a Product filter narrows a page type's list.
 - Screen (/screens/[id]): Workbench. The image stage leads; a slim toolbar on it holds Previous/Next and
   zoom; a facts rail sits beside it; the page's other sections sit under it in order.
 
@@ -33,7 +41,7 @@ side, then inspect one closely.
   data 500. No italic headings. Metadata never below 13 px.
 
 ## Images
-- One frame per device: desktop 16:10, mobile 9:16, page-type preview 3:4. Cards in one grid share a
+- One frame per device: desktop 16:10, mobile 9:16; page-type previews 3:4 on Mobile, 16:10 on Desktop. Cards in one grid share a
   frame and a scale. A Screen taller than its frame is cropped where its pattern starts
   (`lib/representative-crops.ts`), not at random.
 - Images sit in a `--color-well` frame with a hairline; no shadows, no drawn browser or phone chrome.
@@ -54,7 +62,7 @@ never animated.
 ## Motion
 Built on React `<ViewTransition>` and CSS; no animation library.
 - Card → Screen page: the image morphs from its card to the stage (260 ms, `--ease-out`), and back.
-- Filter change: cards that stay move to their new place; new ones fade in (180 ms), leaving ones fade
+- Product filter change: cards that stay move to their new place; new ones fade in (180 ms), leaving ones fade
   out (120 ms).
 - Fit ↔ full size: the image morphs between sizes (240 ms).
 - Press: buttons scale to 0.97 (120 ms). Hover effects only on hover-capable pointers.
@@ -65,5 +73,8 @@ Built on React `<ViewTransition>` and CSS; no animation library.
 English only for gallery text; labels, not explanations. Counts are exact and come from the data.
 
 ## Navigation and footer
-- Nav: wordmark, Page types, About, and a page-type search field (hidden on /flavors, which has its own).
+- Nav: wordmark, Page types, About, the Mobile/Desktop switch and a page-type search field (hidden on
+  /flavors, which has its own). Phones: two rows (wordmark and links; switch and search); About moves
+  to the footer only below 360 px. Filters on phones are one row that scrolls sideways.
+- Previous/Next replace the history entry, so the browser's Back returns to the list in one press.
 - Footer: one line, independence statement plus About and Request removal.

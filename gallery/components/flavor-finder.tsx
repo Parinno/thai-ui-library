@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { withDevice, type Device } from '@/lib/device-mode';
 import type { FlavorSummary } from '@/lib/flavor-previews';
 import { count } from '@/lib/words';
 
@@ -17,8 +18,8 @@ export function matchesFlavor(flavor: FinderFlavor, text: string) {
 // Narrows the page-type list as the visitor types. The text stays in the address (?q=),
 // so Back and a shared link return to the same list. Without JavaScript the form submits ?q= instead.
 // The cards are rendered on the server and passed in by page-type id.
-export default function FlavorFinder({ flavors, cards, initialText }: {
-  flavors: FinderFlavor[]; cards: Record<string, ReactNode>; initialText: string;
+export default function FlavorFinder({ flavors, cards, initialText, device }: {
+  flavors: FinderFlavor[]; cards: Record<string, ReactNode>; initialText: string; device: Device;
 }) {
   const [text, setText] = useState(initialText);
   const input = useRef<HTMLInputElement>(null);
@@ -76,7 +77,7 @@ export default function FlavorFinder({ flavors, cards, initialText }: {
               <p>Page types with the most Screens</p>
               <ul className="chip-list">
                 {suggestions.map((flavor) => (
-                  <li key={flavor.id}><Link href={`/flavors/${flavor.id}`} className="chip">{flavor.title}</Link></li>
+                  <li key={flavor.id}><Link href={withDevice(`/flavors/${flavor.id}`, device)} className="chip">{flavor.title}</Link></li>
                 ))}
               </ul>
             </div>
@@ -97,7 +98,7 @@ export default function FlavorFinder({ flavors, cards, initialText }: {
           <ul className="chip-list">
             {problems.map((flavor) => (
               <li key={flavor.id}>
-                <Link href={`/flavors/${flavor.id}`} className="chip">
+                <Link href={withDevice(`/flavors/${flavor.id}`, device)} className="chip">
                   {flavor.title}<span className="chip-count">{count(flavor.screenCount)}</span>
                 </Link>
               </li>

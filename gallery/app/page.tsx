@@ -3,18 +3,26 @@ import FlavorCard from '@/components/flavor-card';
 import RailFocus from '@/components/rail-focus';
 import ScreenGrid from '@/components/screen-grid';
 import { ACCESS, query } from '@/lib/library';
+import { flavorsHref, productHref } from '@/lib/browse-context';
+import { readDevice } from '@/lib/device-mode';
 import { flavorSummaries } from '@/lib/flavor-previews';
 import { homeSample } from '@/lib/home-sample';
-import { count, screensLabel } from '@/lib/words';
+import { count, deviceScreensLabel, screensLabel } from '@/lib/words';
 
 const FLAVOR_RAIL_SIZE = 12;
 
-// Discovery surfaces, reference first: page types, one page from each product, then products.
-export default function HomePage() {
-  const flavors = flavorSummaries();
-  const products = query.listProducts({ access: ACCESS });
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+// Discovery surfaces on the chosen device, reference first: page types, one page from each product,
+// then products.
+export default async function HomePage({ searchParams }: Props) {
+  const device = readDevice(await searchParams);
+  const flavors = flavorSummaries(device);
+  const products = query.listProducts({ access: ACCESS })
+    .map((product) => ({ ...product, screenCount: query.searchScreens({ access: ACCESS, product: product.id, viewport: device, limit: 1 }).total }))
+    .filter((product) => product.screenCount > 0);
   const screenCount = flavors.reduce((sum, flavor) => sum + flavor.screenCount, 0);
-  const sample = homeSample();
+  const sample = homeSample(device);
   const railFlavors = flavors.filter((flavor) => !flavor.isCaptureProblem && flavor.preview).slice(0, FLAVOR_RAIL_SIZE);
 
   return (
@@ -23,7 +31,7 @@ export default function HomePage() {
       <section className="wrap intro">
         <h1>Screens from Thai digital products, sorted by page type</h1>
         <p className="intro-counts data">
-          {screensLabel(screenCount)} · {count(products.length)} products · {count(flavors.length)} page types
+          {deviceScreensLabel(screenCount, device)} · {count(products.length)} products · {count(flavors.length)} page types
         </p>
       </section>
 
@@ -32,7 +40,7 @@ export default function HomePage() {
           <div className="wrap">
             <div className="section-head">
               <h2 id="rail-flavors">Page types</h2>
-              <Link href="/flavors" className="text-link">All {count(flavors.length)} page types</Link>
+              <Link href={flavorsHref(device)} className="text-link">All {count(flavors.length)} page types</Link>
             </div>
             <ul className="flavor-grid is-rail">
               {railFlavors.map((flavor, index) => (
@@ -50,7 +58,7 @@ export default function HomePage() {
           </div>
           {sample.length === 0
             ? <p className="empty">The library has no Screens yet.</p>
-            : <ScreenGrid screens={sample} context={{ kind: 'home' }} headingLevel={3} priorityCount={0} asRail />}
+            : <ScreenGrid screens={sample} context={{ kind: 'home', device }} priorityCount={0} asRail />}
         </div>
       </section>
 
@@ -63,7 +71,7 @@ export default function HomePage() {
             <ul className="product-list">
               {products.map((product) => (
                 <li key={product.id}>
-                  <Link href={`/products/${encodeURIComponent(product.id)}`}>
+                  <Link href={productHref(product.id, device)}>
                     <span>{product.name}</span>
                     <span className="data">{screensLabel(product.screenCount)}</span>
                   </Link>

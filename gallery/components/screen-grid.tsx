@@ -5,7 +5,7 @@ import { cardAnchor, screenHref, type BrowseContext } from '@/lib/browse-context
 import { isFeaturable } from '@/lib/capture-flags';
 import { groupByPage } from '@/lib/page-groups';
 import { flavorPreviews } from '@/lib/representative-crops';
-import { count, flavorTitle, viewportLabel } from '@/lib/words';
+import { flavorTitle, viewportLabel } from '@/lib/words';
 import ScreenCard, { type CardText } from './screen-card';
 
 // What a card says depends on what its list already says:
@@ -29,51 +29,33 @@ function coverOf(screens: ScreenResult[]) {
     ?? screens[0];
 }
 
-// Desktop pages and mobile pages in separate grids, each with its own frame, one card per captured page.
+// One device's pages in one grid, in that device's frame, one card per captured page.
 // Each card carries the list it sits in, so the Screen page can step through it and link back here.
-// `asRail` lays each grid out as one swipeable row on phones (the home page's rails).
-export default function ScreenGrid({ screens, context, headingLevel = 2, priorityCount = 4, asRail = false }: {
-  screens: ScreenResult[]; context: BrowseContext; headingLevel?: 2 | 3; priorityCount?: number; asRail?: boolean;
+// `asRail` lays the grid out as one swipeable row on phones (the home page's rail).
+export default function ScreenGrid({ screens, context, priorityCount = 4, asRail = false }: {
+  screens: ScreenResult[]; context: BrowseContext; priorityCount?: number; asRail?: boolean;
 }) {
-  const groups = groupByPage(screens);
-  // Most page types hold only a page or two per device. Wide screens then size the cards to the
-  // images instead of leaving them in narrow columns, and one desktop page sits beside up to two
-  // mobile pages, so the two can be compared side by side.
-  const pagesOf = (device: string) => groups.find((group) => group.device === device)?.pages.length ?? 0;
-  const isPaired = groups.length === 2 && pagesOf('desktop') === 1 && pagesOf('mobile') <= 2;
-  const Heading = headingLevel === 2 ? 'h2' : 'h3';
-  let shown = 0;
+  const { device } = context;
+  const pages = groupByPage(screens).flatMap((group) => group.pages);
+  // Most page types hold only a few pages per device. Wide screens then size the cards to the images
+  // instead of leaving them in narrow columns.
+  const isFew = pages.length <= (device === 'desktop' ? 2 : 4);
   return (
-    <div className={`device-groups${isPaired ? ' is-paired' : ''}`}>
-      {groups.map((group) => {
-        const screenTotal = group.pages.reduce((sum, page) => sum + page.screens.length, 0);
+    <ul
+      className={`screen-grid screen-grid-${device}${asRail ? ' is-rail' : ''}${isFew ? ' is-few' : ''}`}
+      style={{ '--cards': pages.length } as CSSProperties}
+      aria-label={`${viewportLabel[device]} pages`}
+    >
+      {pages.map((page, index) => {
+        const [first] = page.screens;
+        const cover = coverOf(page.screens);
+        // Anchored at the page's first section, which is where Back returns to.
         return (
-          <section key={group.device} className="device-group" aria-label={groups.length > 1 ? undefined : viewportLabel[group.device]}>
-            {groups.length > 1 ? (
-              <div className="device-head">
-                <Heading>{viewportLabel[group.device]}</Heading>
-                <span className="data">{count(group.pages.length)} {group.pages.length === 1 ? 'page' : 'pages'} · {count(screenTotal)} {screenTotal === 1 ? 'Screen' : 'Screens'}</span>
-              </div>
-            ) : null}
-            <ul
-              className={`screen-grid screen-grid-${group.device}${asRail ? ' is-rail' : ''}${group.pages.length <= (group.device === 'desktop' ? 2 : 4) ? ' is-few' : ''}`}
-              style={{ '--cards': group.pages.length } as CSSProperties}
-            >
-              {group.pages.map((page) => {
-                const [first] = page.screens;
-                const cover = coverOf(page.screens);
-                const priority = shown++ < priorityCount;
-                // Anchored at the page's first section, which is where Back returns to.
-                return (
-                  <li key={page.key} id={cardAnchor(first.id)}>
-                    <ScreenCard screen={cover} href={screenHref(cover.id, context)} text={cardText(cover, context)} sectionCount={page.screens.length} priority={priority} />
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+          <li key={page.key} id={cardAnchor(first.id)}>
+            <ScreenCard screen={cover} href={screenHref(cover.id, context)} text={cardText(cover, context)} sectionCount={page.screens.length} priority={index < priorityCount} />
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }

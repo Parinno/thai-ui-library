@@ -31,6 +31,11 @@ export function screensLabel(value: number) {
   return `${count(value)} ${value === 1 ? 'Screen' : 'Screens'}`;
 }
 
+// "1 Mobile Screen", "12 Desktop Screens"
+export function deviceScreensLabel(value: number, device: string) {
+  return `${count(value)} ${viewportLabel[device]} ${value === 1 ? 'Screen' : 'Screens'}`;
+}
+
 // The capture date in Bangkok time, e.g. 6 November 2026.
 export function capturedDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'Asia/Bangkok' });

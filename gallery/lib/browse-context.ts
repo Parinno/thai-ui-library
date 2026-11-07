@@ -3,21 +3,22 @@
 // anything else is dropped, so no link is ever built from raw input.
 import type { ScreenResult } from '../../src/library-query.mjs';
 import { ACCESS, query } from './library';
+import { type Device, otherDevice, withDevice } from './device-mode';
 import { homeSample } from './home-sample';
 import { groupByPage, inPageOrder } from './page-groups';
-import { flavorTitle, viewportLabel } from './words';
+import { flavorTitle } from './words';
 
 export const PRODUCT_TEASER_SIZE = 6;
 
-type Device = 'desktop' | 'mobile';
 type SearchParams = Record<string, string | string[] | undefined>;
 
-export type FlavorFilters = { device?: Device; product?: string };
+export type FlavorFilters = { product?: string };
 
+// Every list is one device's: the device is part of where a visitor is, not a filter.
 export type BrowseContext =
-  | { kind: 'flavor'; flavorId: string; filters: FlavorFilters }
-  | { kind: 'product'; productId: string }
-  | { kind: 'home' };
+  | { kind: 'flavor'; flavorId: string; device: Device; filters: FlavorFilters }
+  | { kind: 'product'; productId: string; device: Device }
+  | { kind: 'home'; device: Device };
 
 function first(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
@@ -25,34 +26,30 @@ function first(value: string | string[] | undefined) {
 
 export function readFlavorFilters(params: SearchParams): FlavorFilters {
   const filters: FlavorFilters = {};
-  const device = first(params.device);
-  if (device === 'desktop' || device === 'mobile') filters.device = device;
   const product = first(params.product);
   if (product && query.listProducts({ access: ACCESS }).some((candidate) => candidate.id === product)) filters.product = product;
   return filters;
 }
 
-// The public sample of a Flavor: what a signed-out visitor may see, capped by the query service.
-// Filters narrow this sample; they never reach past the cap.
-export function flavorSample(flavorId: string) {
-  return query.searchScreens({ access: ACCESS, flavor: flavorId, limit: 100 });
+// The public sample of a Flavor on one device: what a signed-out visitor may see, capped by the
+// query service. Filters narrow this sample; they never reach past the cap.
+export function flavorSample(flavorId: string, device: Device) {
+  return query.searchScreens({ access: ACCESS, flavor: flavorId, viewport: device, limit: 100 });
 }
 
 export function applyFlavorFilters(screens: ScreenResult[], filters: FlavorFilters) {
-  return screens.filter((screen) =>
-    (filters.device === undefined || screen.viewport === filters.device) &&
-    (filters.product === undefined || screen.product === filters.product));
+  return screens.filter((screen) => filters.product === undefined || screen.product === filters.product);
 }
 
-export function productTeaser(productId: string) {
-  return query.searchScreens({ access: ACCESS, product: productId, limit: PRODUCT_TEASER_SIZE });
+export function productTeaser(productId: string, device: Device) {
+  return query.searchScreens({ access: ACCESS, product: productId, viewport: device, limit: PRODUCT_TEASER_SIZE });
 }
 
-// In reading order (device, page, section), the order the cards show and the Screen page steps through.
+// In reading order (page, then section), the order the cards show and the Screen page steps through.
 export function resultsFor(context: BrowseContext): ScreenResult[] {
-  if (context.kind === 'flavor') return inPageOrder(applyFlavorFilters(flavorSample(context.flavorId).results, context.filters));
-  if (context.kind === 'product') return inPageOrder(productTeaser(context.productId).results);
-  return inPageOrder(homeSample());
+  if (context.kind === 'flavor') return inPageOrder(applyFlavorFilters(flavorSample(context.flavorId, context.device).results, context.filters));
+  if (context.kind === 'product') return inPageOrder(productTeaser(context.productId, context.device).results);
+  return inPageOrder(homeSample(context.device));
 }
 
 // The other sections of a Screen's page within the same list, in order (the Screen included).
@@ -64,31 +61,55 @@ export function pageSections(context: BrowseContext, screenId: string): ScreenRe
   return [];
 }
 
-// The Screen page reads its context from ?in=…; the Flavor and Product come from the Screen itself.
+// The Screen page reads its list from ?in=…; the Flavor, Product and device come from the Screen itself.
 export function readScreenContext(params: SearchParams, screen: ScreenResult): BrowseContext {
   const origin = first(params.in);
-  if (origin === 'product') return { kind: 'product', productId: screen.product };
-  if (origin === 'home') return { kind: 'home' };
-  return { kind: 'flavor', flavorId: screen.flavor, filters: readFlavorFilters(params) };
+  const device = screen.viewport;
+  if (origin === 'product') return { kind: 'product', productId: screen.product, device };
+  if (origin === 'home') return { kind: 'home', device };
+  return { kind: 'flavor', flavorId: screen.flavor, device, filters: readFlavorFilters(params) };
 }
 
-function filterQuery(filters: FlavorFilters) {
+// The same captured page on the other device, preferring a section of the same page type, then the
+// same section number, then its first section. Null when that page was not captured (or is not in
+// the public sample) on the other device.
+export function counterpartOf(screen: ScreenResult, device: Device = otherDevice(screen.viewport)) {
+  const source = query.getScreenSource({ access: ACCESS, id: screen.id });
+  const sections = query.searchScreens({ access: ACCESS, product: screen.product, viewport: device, limit: 100 }).results
+    .map((candidate) => ({ candidate, source: query.getScreenSource({ access: ACCESS, id: candidate.id }) }))
+    .filter((entry) => entry.source.pagePath === source.pagePath)
+    .sort((a, b) => a.source.section - b.source.section);
+  const sameFlavor = sections.filter((entry) => entry.candidate.flavor === screen.flavor);
+  const pick = sameFlavor.find((entry) => entry.source.section === source.section) ?? sameFlavor[0]
+    ?? sections.find((entry) => entry.source.section === source.section) ?? sections[0];
+  return pick?.candidate ?? null;
+}
+
+export function homeHref(device: Device) {
+  return withDevice('/', device);
+}
+
+export function flavorsHref(device: Device) {
+  return withDevice('/flavors', device);
+}
+
+export function flavorHref(flavorId: string, device: Device, filters: FlavorFilters = {}) {
   const params = new URLSearchParams();
-  if (filters.device) params.set('device', filters.device);
   if (filters.product) params.set('product', filters.product);
-  return params;
+  const search = params.toString();
+  return withDevice(`/flavors/${encodeURIComponent(flavorId)}${search ? `?${search}` : ''}`, device);
 }
 
-export function flavorHref(flavorId: string, filters: FlavorFilters = {}) {
-  const search = filterQuery(filters).toString();
-  return `/flavors/${encodeURIComponent(flavorId)}${search ? `?${search}` : ''}`;
+export function productHref(productId: string, device: Device) {
+  return withDevice(`/products/${encodeURIComponent(productId)}`, device);
 }
 
 export function screenHref(screenId: string, context: BrowseContext) {
-  const params = context.kind === 'flavor' ? filterQuery(context.filters) : new URLSearchParams();
+  const params = new URLSearchParams();
+  if (context.kind === 'flavor' && context.filters.product) params.set('product', context.filters.product);
   if (context.kind !== 'flavor') params.set('in', context.kind);
   const search = params.toString();
-  return `/screens/${encodeURIComponent(screenId)}${search ? `?${search}` : ''}`;
+  return withDevice(`/screens/${encodeURIComponent(screenId)}${search ? `?${search}` : ''}`, context.device);
 }
 
 export function cardAnchor(screenId: string) {
@@ -100,16 +121,19 @@ export function cardAnchor(screenId: string) {
 export function resultsHref(context: BrowseContext, screenId: string) {
   const [lead] = pageSections(context, screenId);
   const anchor = `#${cardAnchor(lead?.id ?? screenId)}`;
-  if (context.kind === 'flavor') return flavorHref(context.flavorId, context.filters) + anchor;
-  if (context.kind === 'product') return `/products/${encodeURIComponent(context.productId)}${anchor}`;
-  return `/${anchor}`;
+  return listHref(context) + anchor;
+}
+
+export function listHref(context: BrowseContext) {
+  if (context.kind === 'flavor') return flavorHref(context.flavorId, context.device, context.filters);
+  if (context.kind === 'product') return productHref(context.productId, context.device);
+  return homeHref(context.device);
 }
 
 export function contextLabel(context: BrowseContext) {
   if (context.kind === 'home') return 'Home page sample';
   if (context.kind === 'product') return query.getProduct({ access: ACCESS, id: context.productId }).name;
   const parts = [flavorTitle(query.getFlavor({ access: ACCESS, id: context.flavorId }))];
-  if (context.filters.device) parts.push(viewportLabel[context.filters.device]);
   if (context.filters.product) parts.push(query.getProduct({ access: ACCESS, id: context.filters.product }).name);
   return parts.join(' · ');
 }

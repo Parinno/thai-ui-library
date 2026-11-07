@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import PublicLimit from '@/components/public-limit';
 import ScreenKeyNav from '@/components/screen-key-nav';
 import { StepLink } from '@/components/screen-steps';
@@ -7,7 +8,8 @@ import ScreenViewer from '@/components/screen-viewer';
 import { ACCESS, orNotFound, query } from '@/lib/library';
 import ScreenImage from '@/components/screen-image';
 import { isCaptureProblem } from '@/lib/capture-flags';
-import { contextLabel, pageSections, readScreenContext, resultsFor, resultsHref, screenHref, type BrowseContext } from '@/lib/browse-context';
+import { contextLabel, counterpartOf, listHref, pageSections, productHref, readScreenContext, resultsFor, resultsHref, screenHref, type BrowseContext } from '@/lib/browse-context';
+import { namedDevice } from '@/lib/device-mode';
 import { tileFrame } from '@/lib/tile-frames';
 import { screenImageName } from '@/lib/view-names';
 import { capturedDate, categoryName, count, flavorTitle, sectionLabel, viewportLabel } from '@/lib/words';
@@ -50,8 +52,20 @@ export default async function ScreenPage({ params, searchParams }: Props) {
   const section = sectionLabel(source);
   const category = categoryName(product.category);
 
-  let place = placeIn(readScreenContext(await searchParams, screen), id);
-  if (place.position < 0) place = placeIn({ kind: 'flavor', flavorId: screen.flavor, filters: {} }, id);
+  const search = await searchParams;
+  const asked = readScreenContext(search, screen);
+
+  // The device switch names the other device: go to this page as captured there, in the same kind
+  // of list, or to that device's list when the page was not captured (or is not public) there.
+  const switchTo = namedDevice(search);
+  if (switchTo && switchTo !== screen.viewport) {
+    const target = { ...asked, device: switchTo };
+    const counterpart = counterpartOf(screen, switchTo);
+    redirect(counterpart ? screenHref(counterpart.id, target) : listHref(target));
+  }
+
+  let place = placeIn(asked, id);
+  if (place.position < 0) place = placeIn({ kind: 'flavor', flavorId: screen.flavor, device: screen.viewport, filters: {} }, id);
   const { context, results, position } = place;
 
   const previous = position > 0 ? results[position - 1] : null;
@@ -78,7 +92,7 @@ export default async function ScreenPage({ params, searchParams }: Props) {
   // Desktop sections sit under the wide image; mobile ones fill the rail beside the narrow one.
   const sectionStrip = sections.length > 1 ? (
             <section className={`section-strip section-strip-${screen.viewport}`} aria-labelledby="sections-title">
-              <h2 id="sections-title">Sections of this page <span className="data fact-note">{count(sections.length)}</span></h2>
+              <h2 id="sections-title">Sections of this page <span className="data fact-note">{sections.length === source.sectionCount ? count(sections.length) : `${count(sections.length)} of ${count(source.sectionCount)}`}</span></h2>
               <ol>
                 {sections.map((sibling) => {
                   const siblingSource = query.getScreenSource({ access: ACCESS, id: sibling.id });
@@ -110,7 +124,7 @@ export default async function ScreenPage({ params, searchParams }: Props) {
       <header className="screen-head">
         <h1>{flavorTitle(flavor)}</h1>
         <p className="screen-head-source">
-          <Link href={`/products/${encodeURIComponent(product.id)}`}>{product.name}</Link>
+          <Link href={productHref(product.id, screen.viewport)}>{product.name}</Link>
           <span className="source-text">{source.pageTitle ?? source.pagePath}</span>
         </p>
       </header>
@@ -139,7 +153,7 @@ export default async function ScreenPage({ params, searchParams }: Props) {
           <dl className="facts">
             <div>
               <dt>Product</dt>
-              <dd><Link href={`/products/${encodeURIComponent(product.id)}`}>{product.name}</Link>{category ? <span className="fact-note"> · {category}</span> : null}</dd>
+              <dd><Link href={productHref(product.id, screen.viewport)}>{product.name}</Link>{category ? <span className="fact-note"> · {category}</span> : null}</dd>
             </div>
             <div>
               <dt>Page</dt>

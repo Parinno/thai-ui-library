@@ -1,7 +1,11 @@
 import type { Metadata } from 'next';
 import FlavorFinder from '@/components/flavor-finder';
 import FlavorCard from '@/components/flavor-card';
+import { flavorsHref } from '@/lib/browse-context';
+import { otherDevice, readDevice } from '@/lib/device-mode';
 import { flavorSummaries } from '@/lib/flavor-previews';
+import { count, viewportLabel } from '@/lib/words';
+import Link from 'next/link';
 
 export const metadata: Metadata = {
   title: 'Page types',
@@ -12,9 +16,15 @@ export const metadata: Metadata = {
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default async function FlavorsPage({ searchParams }: Props) {
-  const { q } = await searchParams;
+  const params = await searchParams;
+  const { q } = params;
   const initialText = (Array.isArray(q) ? q[0] : q) ?? '';
-  const flavors = flavorSummaries();
+  const device = readDevice(params);
+  const other = otherDevice(device);
+  const flavors = flavorSummaries(device);
+  // Page types captured only on the other device are not listed here; say so, and how to see them.
+  const shownIds = new Set(flavors.map((flavor) => flavor.id));
+  const otherOnly = flavorSummaries(other).filter((flavor) => !shownIds.has(flavor.id));
   const cards = Object.fromEntries(flavors.map((flavor, index) => [flavor.id, <FlavorCard key={flavor.id} flavor={flavor} priority={index < 6} />]));
 
   return (
@@ -23,10 +33,16 @@ export default async function FlavorsPage({ searchParams }: Props) {
         <h1>Page types</h1>
       </header>
       {flavors.length === 0 ? (
-        <p className="empty">The library has no page types yet.</p>
+        <p className="empty">The library has no page types with {viewportLabel[device]} Screens yet.</p>
       ) : (
-        <FlavorFinder flavors={flavors} cards={cards} initialText={initialText} />
+        <FlavorFinder flavors={flavors} cards={cards} initialText={initialText} device={device} />
       )}
+      {otherOnly.length > 0 ? (
+        <p className="other-device-note">
+          {count(otherOnly.length)} more {otherOnly.length === 1 ? 'page type has' : 'page types have'} {viewportLabel[other]} Screens only.{' '}
+          <Link href={flavorsHref(other)} className="text-link">Show {viewportLabel[other]} page types</Link>
+        </p>
+      ) : null}
     </div>
   );
 }

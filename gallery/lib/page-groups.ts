@@ -1,9 +1,10 @@
 // A captured page is cut into Screens (sections). Lists show one card per page, with its sections in
-// order, and desktop pages before mobile ones; the Screen page steps through the same order.
+// order; the Screen page steps through the same order. Lists hold one device, but grouping still keys
+// by device so a page's desktop and mobile captures never merge.
 import type { ScreenResult } from '../../src/library-query.mjs';
 import { ACCESS, query } from './library';
 
-export type Device = 'desktop' | 'mobile';
+import type { Device } from './device-mode';
 export type PageGroup = { key: string; screens: ScreenResult[] };
 export type DeviceGroups = { device: Device; pages: PageGroup[] };
 
@@ -31,7 +32,7 @@ export function groupByPage(screens: ScreenResult[]): DeviceGroups[] {
     .filter((group) => group.pages.length > 0);
 }
 
-// The same Screens in reading order: device, then page, then section.
+// The same Screens in reading order: page, then section.
 export function inPageOrder(screens: ScreenResult[]) {
   return groupByPage(screens).flatMap((group) => group.pages.flatMap((page) => page.screens));
 }
