@@ -8,7 +8,7 @@ import { ACCESS, query } from '@/lib/library';
 import { productHref } from '@/lib/links';
 import { kindDevice, kindLabel } from '@/lib/product-kinds';
 import { readProductRoute } from '@/lib/product-route';
-import { monthName, pagesLabel, sectionsLabel, widthWord } from '@/lib/words';
+import { monthName, pagesLabel, widthWord } from '@/lib/words';
 
 type Props = {
   params: Promise<{ kind: string; productId: string; month: string }>;
@@ -48,7 +48,7 @@ export default async function ProductPagesPage({ params, searchParams }: Props) 
         <>
           <header className="pane-head">
             <h2 className="source-text">{screen.pageTitle ?? screen.pagePath}</h2>
-            <p className="data">{screen.pagePath} · {sectionsLabel(screen.sectionCount)}</p>
+            {screen.pagePath !== '/' ? <p className="data">{screen.pagePath}</p> : null}
           </header>
           <PageStrip screen={screen} context={{ kind: 'page', productKind: kind, productId: product.id, month, pageId: screen.pageId, device }} />
         </>
