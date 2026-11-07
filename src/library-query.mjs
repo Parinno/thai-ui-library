@@ -171,6 +171,14 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     };
   }
 
+  // The pixel size of the Screen's latest servable image, so pages can reserve its space. Not part of the seven-field result.
+  function getScreenSize({ access, id }) {
+    checkAccess(access);
+    const entry = servableScreens().find(({ screen }) => screen.id === id);
+    if (!entry) throw new LibraryError('unknown_screen', `No screen "${id}" in the library`);
+    return { width: entry.versions[0].width, height: entry.versions[0].height };
+  }
+
   // Answers which file an image key points at, or refuses. The only way the gallery turns a URL into a file.
   function resolveImage({ access, key }) {
     checkAccess(access);
@@ -187,5 +195,5 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     throw new LibraryError('unknown_image', 'No servable image has that key');
   }
 
-  return { listFlavors, listProducts, getFlavor, getProduct, searchScreens, getScreen, resolveImage };
+  return { listFlavors, listProducts, getFlavor, getProduct, searchScreens, getScreen, getScreenSize, resolveImage };
 }

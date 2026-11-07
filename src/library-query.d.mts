@@ -40,6 +40,7 @@ export type LibraryQuery = {
     offset?: number;
   }): { total: number; results: ScreenResult[] };
   getScreen(options: { access: Access; id: string }): ScreenResult & { versions: ScreenResult[] };
+  getScreenSize(options: { access: Access; id: string }): { width: number; height: number };
   resolveImage(options: { access: Access; key: string }): { key: string; filePath: string };
 };
 

@@ -138,3 +138,8 @@ test('image keys resolve only for servable variants the access level may see', (
   const chromeVersion = library.screens.find((s) => s.flavor === 'page-chrome').versions[0];
   assert.throws(() => query.resolveImage({ access: 'member', key: chromeVersion.imageKeyPublic }), failsWith);
 });
+
+test('a screen reports the pixel size of its latest servable image', () => {
+  assert.deepEqual(query.getScreenSize({ access: 'public', id: 'example-bank.test__funds__mobile__t0' }), { width: 120, height: 260 });
+  assert.throws(() => query.getScreenSize({ access: 'public', id: 'example-shop.test__pay__desktop__t1' }), (error) => error.code === 'unknown_screen');
+});
