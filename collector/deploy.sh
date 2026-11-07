@@ -6,8 +6,9 @@
 #
 # Writes:
 #   ~/thai-ui-library-collector/releases/<sha12>/          collector, seed refresh scripts and their dependencies at that commit, read-only
-#   ~/thai-ui-library-collector/launchd/<label>.plist      production job, daily 09:30 local (Asia/Bangkok)
-#   ~/thai-ui-library-collector/launchd/<label>-acceptance.plist  LIMIT=1 every 4 min, separate state
+#   ~/thai-ui-library-collector/launchd/<label>.plist               MODE=new, daily 06:00 local (Asia/Bangkok)
+#   ~/thai-ui-library-collector/launchd/<label>-backfill.plist      MODE=backfill, daily 07:00; waits up to 4 h for the 06:00 run
+#   ~/thai-ui-library-collector/launchd/<label>-acceptance.plist    MODE=new, LIMIT=1 every 4 min, separate state
 #   ~/thai-ui-library-collector/launchd/com.parin.thai-ui-library.seed-refresh.plist  weekly Monday 10:00 local (Asia/Bangkok)
 set -eu
 COMMIT=${1:?usage: deploy.sh <commit>}
@@ -88,18 +89,34 @@ EOF
 }
 
 render $LABEL "\
+        <key>MODE</key><string>new</string>
         <key>CAPTURE_STATE_DIR</key><string>$DATA/state</string>
         <key>QUARANTINE</key><string>$DATA/state/quarantine.txt</string>
-        <key>LIMIT</key><string>50</string>
-        <key>WATCHDOG_MIN</key><string>300</string>" "\
+        <key>LIMIT</key><string>15</string>
+        <key>WATCHDOG_MIN</key><string>270</string>" "\
     <key>StartCalendarInterval</key>
     <dict>
-        <key>Hour</key><integer>9</integer>
-        <key>Minute</key><integer>30</integer>
+        <key>Hour</key><integer>6</integer>
+        <key>Minute</key><integer>0</integer>
     </dict>" collector > $COLLECTOR_HOME/launchd/$LABEL.plist
+
+# Same release, state and capture folder as the new-sites job (a run only ever takes the lock when the other has finished).
+render $LABEL-backfill "\
+        <key>MODE</key><string>backfill</string>
+        <key>CAPTURE_STATE_DIR</key><string>$DATA/state</string>
+        <key>QUARANTINE</key><string>$DATA/state/quarantine.txt</string>
+        <key>LIMIT</key><string>15</string>
+        <key>LOCK_WAIT_MIN</key><string>240</string>
+        <key>WATCHDOG_MIN</key><string>270</string>" "\
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key><integer>7</integer>
+        <key>Minute</key><integer>0</integer>
+    </dict>" collector-backfill > $COLLECTOR_HOME/launchd/$LABEL-backfill.plist
 
 ACC=$COLLECTOR_HOME/acceptance/launchd-$SHORT
 render $LABEL-acceptance "\
+        <key>MODE</key><string>new</string>
         <key>CAPTURE_OUT</key><string>$ACC/out</string>
         <key>CAPTURE_STATE_DIR</key><string>$ACC/state</string>
         <key>QUARANTINE</key><string>$ACC/state/quarantine.txt</string>
@@ -165,5 +182,5 @@ cat > $COLLECTOR_HOME/launchd/$REFRESH_LABEL.plist <<EOF
 </plist>
 EOF
 
-plutil -lint $COLLECTOR_HOME/launchd/$LABEL.plist $COLLECTOR_HOME/launchd/$LABEL-acceptance.plist $COLLECTOR_HOME/launchd/$REFRESH_LABEL.plist
+plutil -lint $COLLECTOR_HOME/launchd/$LABEL.plist $COLLECTOR_HOME/launchd/$LABEL-backfill.plist $COLLECTOR_HOME/launchd/$LABEL-acceptance.plist $COLLECTOR_HOME/launchd/$REFRESH_LABEL.plist
 echo "pinned $SHA"
