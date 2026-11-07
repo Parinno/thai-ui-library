@@ -12,8 +12,8 @@ UX designers looking for how Thai products handle a kind of page: find it, compa
 side, then inspect one closely.
 
 ## Product Kind and width
-The gallery is organised by Product Kind first (ADR 0007): Website, Web App, Mobile App, as the header's
-three links. Inside a Kind a second row holds Products, Page types and Flows. A Kind with no Products,
+The gallery is organised by Product Kind first (ADR 0007): Website, Web App, Mobile App, as a rail of
+icon-and-label buttons down the left edge (a bar along the bottom on phones). Inside a Kind a second row holds Products, Page types and Flows. A Kind with no Products,
 page types or Flows shows one plain line.
 
 Width belongs to Website only. A Website shows one width at a time, so like is compared with like:
@@ -29,10 +29,15 @@ to that width's list. A list with nothing at the width says so and offers the ot
 - Kind home (/website): Catalogue of Products. Heading with the Product count, a Category filter when
   there is more than one category, then equal cards (a Screen, name, domain, category, Screen count) in
   the width's frame. No hero, no Screen rail repeating the Products.
-- Product (/website/[product]/[YYYY-MM]): Catalogue. Breadcrumb to the Kind, name, a Month switcher when
-  there is more than one capture month, then Page types and Flows tabs. Page types lists the Product's
-  Screens in one section per page type; Flows lists each Flow as a row: name and Screen count.
-- Flow (.../flows/[id]): the Flow's Screens as one numbered grid, in the order of the task.
+- Product (/website/[product]/[YYYY-MM]): Two columns under a header. Header: a square Screen image, a
+  category tag, the name, the domain when it differs, the Screen count. Then one row: the month (a menu
+  when there is more than one), a rule, the Page types and Flows tabs. Left, a sidebar tree (page-type
+  groups then page types, or Flows) with a Screen count on each row, connector lines and a selected
+  row; it stays in view and scrolls on its own. Right, a pane for the selected item only: its title,
+  "N Screens", then its Screens in one row at the width's proportion that scrolls sideways inside the
+  pane. The selection is `?item=` (the first item when absent), pushed to history so Back works. On
+  phones the tree is a select above the pane and nothing scrolls the page sideways.
+- Flows: a Flow is an item of the Flows tab; its pane shows its Screens in the order of the task.
 - Page types (/website/page-types): Catalogue by task. Heading with the count, one search field across every type,
   a row of task links, then one section per task (equal cards in the width's frame). Searching hides
   empty sections and the task row. Tasks are presentation-only groups read from the existing page-type
@@ -43,7 +48,7 @@ to that width's list. A list with nothing at the width says so and offers the ot
   frame; a Product filter narrows the list. On phones a filter or task row is one line that scrolls
   sideways and fades over its last 2rem (the row ends with that much padding, so at the end nothing is
   faded); a focused or chosen option is scrolled fully into view.
-- Flows (/website/flows, /website/flows/[name]): rows. The first lists the tasks Flows exist for; the
+- Flows across Products (/website/flows, /website/flows/[name]): rows. The first lists the tasks Flows exist for; the
   second lists each Product's Flow for one task.
 - Screen (/screens/[id]): Workbench. The image stage leads; a slim toolbar on it holds Previous/Next and
   zoom; a facts rail sits beside it; the page's other sections sit under it in order. A Screen outside
@@ -94,9 +99,8 @@ Built on React `<ViewTransition>` and CSS; no animation library.
 English only for gallery text; labels, not explanations. Counts are exact and come from the data.
 
 ## Navigation and footer
-- Nav: wordmark, Website, Web App, Mobile App, About, the Narrow/Wide switch (Website only) and a
-  page-type search field (hidden on a Kind's page types, which has its own). Phones: two rows (wordmark
-  and links; switch and search); About moves to the footer only below 360 px. Filters on phones are one
+- Nav: wordmark, a page-type search field in the middle (hidden on a Kind's page types, which has its own),
+  the Narrow/Wide switch (Website only) and About. Phones: two rows (wordmark, About and switch; search); About moves to the footer only below 360 px. Filters on phones are one
   row that scrolls sideways.
 - Previous/Next replace the history entry, so the browser's Back returns to the list in one press.
 - Footer: one line, independence statement plus About and Request removal.

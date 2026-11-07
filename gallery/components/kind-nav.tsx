@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { readDevice, withDevice } from '@/lib/device-mode';
-import { isKind, KINDS, kindLabel, type Kind } from '@/lib/product-kinds';
+import { isKind, kindLabel, type Kind } from '@/lib/product-kinds';
 
 // The Product Kind the visitor is in: the first part of the address, or on a Screen page the Kind it
 // names (a Screen with no Kind named is a Website Screen). Undefined on pages outside any Kind, like About.
@@ -17,33 +17,6 @@ export function useCurrentKind(): Kind | undefined {
     return isKind(named) ? named : 'website';
   }
   return undefined;
-}
-
-// The header's way in: one link per Product Kind, then whatever else the header lists (About).
-// Website keeps the width the visitor chose.
-export default function KindNav({ children }: { children?: React.ReactNode }) {
-  const params = useSearchParams();
-  const current = useCurrentKind();
-  return (
-    <nav aria-label="Main" className="site-nav">
-      {KINDS.map((kind) => (
-        <Link key={kind} href={kind === 'website' ? withDevice('/website', readDevice(params)) : `/${kind}`} aria-current={kind === current ? 'page' : undefined}>
-          {kindLabel[kind]}
-        </Link>
-      ))}
-      {children}
-    </nav>
-  );
-}
-
-// The same links with no address to read (while the page streams in, or on a page built ahead).
-export function StaticKindNav({ children }: { children?: React.ReactNode }) {
-  return (
-    <nav aria-label="Main" className="site-nav">
-      {KINDS.map((kind) => <Link key={kind} href={`/${kind}`}>{kindLabel[kind]}</Link>)}
-      {children}
-    </nav>
-  );
 }
 
 const sections = [

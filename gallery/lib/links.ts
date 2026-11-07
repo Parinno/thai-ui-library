@@ -33,8 +33,17 @@ export function productFlowsHref(productKind: Kind, productId: string, month: st
   return inKind(productKind, `/${productKind}/${encodeURIComponent(productId)}/${month}/flows`, device);
 }
 
+// A Product page's tree selects its item with ?item=. The item keeps whatever else the address carries.
+export function withItem(href: string, item: string) {
+  const [path, search = ''] = href.split('?');
+  const params = new URLSearchParams(search);
+  params.set('item', item);
+  return `${path}?${params.toString()}`;
+}
+
+// A Flow is an item of its Product's Flows tab.
 export function flowHref(productKind: Kind, flow: { id: string; productId: string; month: string }, device: Device) {
-  return inKind(productKind, `/${productKind}/${encodeURIComponent(flow.productId)}/${flow.month}/flows/${encodeURIComponent(flow.id)}`, device);
+  return withItem(productFlowsHref(productKind, flow.productId, flow.month, device), flow.id);
 }
 
 export function flowsHref(productKind: Kind, device: Device) {

@@ -2,6 +2,7 @@ import { ACCESS, query } from './library';
 import { isCaptureProblem, isFeaturable } from './capture-flags';
 import { cropPosition } from './representative-crops';
 import { flavorPreviewFrame } from './tile-frames';
+import type { ScreenResult } from '../../src/library-query.mjs';
 import type { Device } from './device-mode';
 import type { Kind } from './product-kinds';
 
@@ -42,4 +43,13 @@ export function productSummaries(productKind: Kind, device: Device): ProductSumm
       };
     })
     .sort((a, b) => b.screenCount - a.screenCount || a.name.localeCompare(b.name));
+}
+
+// The Screen that stands for a Product's page header: the first not showing a capture problem, a popup
+// or heavy blur, cropped to a square.
+export function productMark(screens: ScreenResult[]) {
+  const pick = screens.find((screen) => !isCaptureProblem(screen.flavor) && isFeaturable(screen.id)) ?? screens[0];
+  if (!pick) return null;
+  const size = query.getScreenSize({ access: ACCESS, id: pick.id });
+  return { src: pick.imageUrl, width: size.width, height: size.height, position: cropPosition(pick.id, size, 1) };
 }

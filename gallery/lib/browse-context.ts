@@ -5,7 +5,7 @@ import type { ScreenResult } from '../../src/library-query.mjs';
 import { ACCESS, query } from './library';
 import { type Device, otherDevice, withDevice } from './device-mode';
 import { groupByPage, inPageOrder } from './page-groups';
-import { flavorHref, flowHref, productHref, type FlavorFilters } from './links';
+import { flavorHref, flowHref, productHref, withItem, type FlavorFilters } from './links';
 import type { Kind } from './product-kinds';
 import { flavorTitle } from './words';
 
@@ -115,7 +115,9 @@ export function cardAnchor(screenId: string) {
 export function resultsHref(context: BrowseContext, screenId: string) {
   const [lead] = pageSections(context, screenId);
   const anchor = `#${cardAnchor(lead?.id ?? screenId)}`;
-  return listHref(context) + anchor;
+  // A Product page shows one page type at a time: return to the Screen's own.
+  const list = context.kind === 'product' ? withItem(listHref(context), query.getScreen({ access: ACCESS, id: screenId }).flavor) : listHref(context);
+  return list + anchor;
 }
 
 export function listHref(context: BrowseContext) {
