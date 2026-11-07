@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Div nav fixture</title>
+<style>body { margin: 0 } section.content { height: 1200px; background: #e8eef7 }</style>
+</head>
+<body>
+<!-- No nav/header/footer landmarks: the menu and footer are classed divs, as on lazada.co.th.
+     Expected pick: /about-us/ only. The pricing link in a card header sits deep in the content, so it is not chrome. -->
+<div id="site-nav" class="lzd-header"><a href="/">หน้าแรก</a></div>
+<section class="content">
+  <div class="grid"><div class="card"><div class="card-header"><a href="/promo/">ราคาพิเศษ</a></div></div></div>
+</section>
+<section class="new-desktop-footer"><a href="/about-us/">เกี่ยวกับเรา</a></section>
+</body>
+</html>

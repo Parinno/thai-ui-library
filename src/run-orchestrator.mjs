@@ -1,18 +1,19 @@
 // Run orchestrator (#12 module 12). Runs each stage over every Product in turn and records
 // per-Product stage progress in the Run table, so a killed run resumes where it stopped.
-// Stages built so far: seed (Product + home Page rows) → capture (capture at desktop + mobile,
-// cut into Screens, images to storage, rows to Postgres). Cutting stays inside capture until
+// Stages built so far: seed (Product + home Page rows) → capture (pick home + up to 2 pages,
+// capture each at desktop + mobile, cut into Screens, images to storage, rows to Postgres). Cutting stays inside capture until
 // raw page captures are stored between stages.
 // A tile becomes a new Screen Version only when the change detector says it changed;
 // otherwise the Screen's latest Version is marked seen.
 // Polite: one page at a time (so never two on one host), a pause between pages, one retry
 // for a blocked or failed page-width. A failing Website never stops the run.
-// Not built yet: config stubs, page picking, blur, tag, review, embed, publish.
+// Not built yet: config stubs, blur, tag, review, embed, publish.
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
 import { capturePage } from './page-capturer.mjs';
 import { cutScreens } from './screen-cutter.mjs';
 import { perceptualHash, hasChanged } from './change-detector.mjs';
+import { pickPages } from './page-picker.mjs';
 
 export const STAGES = ['seed', 'capture'];
 const VIEWPORT_ORDER = ['desktop', 'mobile'];
@@ -90,43 +91,53 @@ const STAGE_STEPS = {
   async capture(product, { runId, store, storage, report, delayMs, settleMs, browser }) {
     // Upserts return the ids the seed stage wrote.
     const productId = await store.upsertProduct(product);
-    const pageId = await store.upsertPage(productId, product.homeUrl, 'auto');
-    // A run killed mid-capture left some of this Page's Versions behind; start the Page clean.
-    // The saved report never counted them: it is saved only after a Product's stage settles.
-    await store.deleteRunVersions(runId, pageId);
+    // A picker failure is reported and the Product falls back to its home page only.
+    let pageUrls = [product.homeUrl];
+    try {
+      pageUrls = await pickPages(await browser(), product.homeUrl, { delayMs, settleMs });
+    } catch (error) {
+      report.problems.push({ domain: product.domain, url: product.homeUrl, stage: 'pick', outcome: 'error', reasons: [error.message.split('\n')[0]] });
+    }
     let failed = false;
-    for (const viewport of VIEWPORT_ORDER) {
-      let page = await captureWithRetry(await browser(), product.homeUrl, viewport, { delayMs, settleMs });
-      try {
-        if (page.image) {
-          for (const screen of await cutScreens(page)) {
-            report.screens++;
-            const screenId = await store.upsertScreen(pageId, viewport, screen.tileIndex);
-            const latest = await store.latestScreenVersion(screenId);
-            const hash = await perceptualHash(screen.image);
-            if (latest && !hasChanged(latest.perceptualHash, hash)) {
-              await store.markScreenVersionSeen(latest.id);
-              report.unchanged++;
-              continue;
+    for (const url of pageUrls) {
+      const pageId = await store.upsertPage(productId, url, 'auto');
+      if (url !== product.homeUrl) report.pages++;
+      // A run killed mid-capture left some of this Page's Versions behind; start the Page clean.
+      // The saved report never counted them: it is saved only after a Product's stage settles.
+      await store.deleteRunVersions(runId, pageId);
+      for (const viewport of VIEWPORT_ORDER) {
+        let page = await captureWithRetry(await browser(), url, viewport, { delayMs, settleMs });
+        try {
+          if (page.image) {
+            for (const screen of await cutScreens(page)) {
+              report.screens++;
+              const screenId = await store.upsertScreen(pageId, viewport, screen.tileIndex);
+              const latest = await store.latestScreenVersion(screenId);
+              const hash = await perceptualHash(screen.image);
+              if (latest && !hasChanged(latest.perceptualHash, hash)) {
+                await store.markScreenVersionSeen(latest.id);
+                report.unchanged++;
+                continue;
+              }
+              const imageKey = `screens/${createHash('sha256').update(screen.image).digest('hex')}.jpg`;
+              await storage.put(imageKey, screen.image, 'image/jpeg');
+              await store.addScreenVersion({
+                screenId, runId, imageKey, perceptualHash: hash,
+                tileText: screen.text, thaiRatio: screen.thaiRatio,
+              });
+              report.newVersions++;
             }
-            const imageKey = `screens/${createHash('sha256').update(screen.image).digest('hex')}.jpg`;
-            await storage.put(imageKey, screen.image, 'image/jpeg');
-            await store.addScreenVersion({
-              screenId, runId, imageKey, perceptualHash: hash,
-              tileText: screen.text, thaiRatio: screen.thaiRatio,
-            });
-            report.newVersions++;
           }
+        } catch (error) {
+          page = { outcome: 'error', reasons: [error.message.split('\n')[0]] };
         }
-      } catch (error) {
-        page = { outcome: 'error', reasons: [error.message.split('\n')[0]] };
+        report.outcomes[page.outcome]++;
+        if (page.outcome !== 'ok') {
+          report.problems.push({ domain: product.domain, url, viewport, outcome: page.outcome, reasons: page.reasons });
+        }
+        if (page.outcome === 'blocked' || page.outcome === 'error') failed = true;
+        await sleep(delayMs);
       }
-      report.outcomes[page.outcome]++;
-      if (page.outcome !== 'ok') {
-        report.problems.push({ domain: product.domain, url: product.homeUrl, viewport, outcome: page.outcome, reasons: page.reasons });
-      }
-      if (page.outcome === 'blocked' || page.outcome === 'error') failed = true;
-      await sleep(delayMs);
     }
     return failed ? 'failed' : 'done';
   },

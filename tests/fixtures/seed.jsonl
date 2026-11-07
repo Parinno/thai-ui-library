@@ -15,3 +15,5 @@
 {"url":"http://slow.fixture.test/","source":"seed"}
 {"url":"http://recaptcha-mention.fixture.test/","source":"seed"}
 {"url":"http://captcha-body.fixture.test/","source":"seed"}
+{"url":"http://pick.fixture.test/","source":"seed"}
+{"url":"http://divnav.fixture.test/","source":"seed"}

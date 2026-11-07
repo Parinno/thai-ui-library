@@ -100,8 +100,8 @@ test('a 403 and a captcha page are blocked after one retry, and the run carries 
   assert.equal((await screensOf('forbidden.fixture.test')).length, 0);
   assert.equal((await screensOf('short.fixture.test')).length, 2);
   assert.deepEqual(report.outcomes, { ok: 2, degraded: 0, blocked: 4, error: 0 });
-  // first try + one retry, per viewport
-  assert.equal(fixtures.pageRequests.filter((r) => r.host === 'forbidden.fixture.test').length, 4);
+  // the page picker's one look at the home page, then first try + one retry per viewport
+  assert.equal(fixtures.pageRequests.filter((r) => r.host === 'forbidden.fixture.test').length, 5);
 });
 
 test('pages on the same host are never fetched concurrently', async () => {
@@ -109,7 +109,8 @@ test('pages on the same host are never fetched concurrently', async () => {
   await runOrchestrator('slow.fixture.test');
 
   const fetches = fixtures.pageRequests.filter((r) => r.host === 'slow.fixture.test').sort((a, b) => a.startedAt - b.startedAt);
-  assert.equal(fetches.length, 2);
+  // the page picker's one look at the home page, then desktop and mobile
+  assert.equal(fetches.length, 3);
   for (let i = 1; i < fetches.length; i++) {
     assert.ok(fetches[i].startedAt >= fetches[i - 1].finishedAt, `fetch ${i} started before fetch ${i - 1} finished`);
   }

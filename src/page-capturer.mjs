@@ -12,7 +12,7 @@ export const VIEWPORTS = {
   desktop: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, userAgent: DESKTOP_UA },
   mobile: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: MOBILE_UA },
 };
-const THAI = { locale: 'th-TH', timezoneId: 'Asia/Bangkok', extraHTTPHeaders: { 'Accept-Language': 'th-TH,th;q=0.9,en;q=0.8' } };
+export const THAI = { locale: 'th-TH', timezoneId: 'Asia/Bangkok', extraHTTPHeaders: { 'Accept-Language': 'th-TH,th;q=0.9,en;q=0.8' } };
 const MAX_SHOT_CSS_HEIGHT = { desktop: 30000, mobile: 15000 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -149,7 +149,7 @@ async function consentPass(page, stepWaitMs) {
   return page.evaluate(() => __capture.consentCount());
 }
 
-async function settle(page, settleMs) {
+export async function settle(page, settleMs) {
   await page.waitForLoadState('load', { timeout: 20000 }).catch(() => {});
   await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
   await sleep(settleMs);
