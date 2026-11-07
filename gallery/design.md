@@ -20,10 +20,21 @@ the switch goes to the same captured page on the other device, or to that device
 nothing on the device says so and offers the other device with its count.
 
 ## Page shapes
-- Home: Ecosystem Index. One positioning line with the device's counts, then rails: page types
-  (previews), one page from each product, products. No marketing hero, no call-to-action buttons.
-- Page types (/flavors) and a page type's results (/flavors/[id]), product (/products/[id]): Catalogue.
-  Equal cards in one grid in the device's frame; a Product filter narrows a page type's list.
+- Home: Ecosystem Index. One positioning line with the device's counts, then page types by task
+  (six tiles: a real preview from the task's biggest page type, its counts on the device, the first
+  page types in it), each opening its section of the index, then the product list. No marketing hero,
+  no call-to-action buttons, no Screen rail repeating the products.
+- Tasks: presentation-only groups read from the existing page-type ids (`lib/page-type-groups.ts`):
+  Whole pages · Funds and markets · News and media · Banners and promotions · Menus and guides ·
+  Company and documents. Labels are not changed; an unlisted type lands in Other page types; capture
+  problems keep their own section. Browse order: mode → task → page type → product → Screen.
+- Page types (/flavors): Catalogue by task. Heading with the count, one search field across every type,
+  a row of task links, then one section per task (equal cards in the device's frame). Searching hides
+  empty sections and the task row.
+- A page type's results (/flavors/[id]), product (/products/[id]): Catalogue. Equal cards in one grid in
+  the device's frame; a Product filter narrows a page type's list. On phones a filter or task row is one
+  line that scrolls sideways and fades over its last 2rem (the row ends with that much padding, so at
+  the end nothing is faded); a focused or chosen option is scrolled fully into view.
 - Screen (/screens/[id]): Workbench. The image stage leads; a slim toolbar on it holds Previous/Next and
   zoom; a facts rail sits beside it; the page's other sections sit under it in order.
 
