@@ -787,3 +787,10 @@
 - Tests after each step: 5 → 22 → 29 → 32 → 40 → 43 → 53 → 53 → 75/78 (3 skipped: need `PUBLISHER_PYTHON` for real blur). Re-run by main on the final HEAD: 75 pass, 0 fail, 3 skipped.
 - D1–D7 were already fixed in the branches; D8 fixed in integration; D9 accepted for v1. #17's orchestrator is the base; report shape `newVersions/unchanged/outcomes/problems/skipped`; config load and `skip` moved into the seed stage; #16's `degraded` progress state became an outcome with reasons.
 - Open for Parin: (1) data-service adds nullable columns to `screen_version`; the first `npm test`/`db:up` on this branch applies them to dev `thai_ui` (not yet applied). (2) Merge to main / push. (3) Edge: a resumed run with a different picked-page set keeps old Versions of a dropped page.
+
+## 2026-11-07 21:00 +07 — Main: integration merged to main, pushed, worktrees removed (Parin: "ลุย merge", "เอาขึ้น github")
+
+- `f00ce61` merges `Parinno/integration` into main (clean, no conflicts). Suite on merged main: 78 tests, 75 pass, 0 fail, 3 skipped (need `PUBLISHER_PYTHON`).
+- First push to GitHub: `origin/main` on Parinno/thai-ui-library (private, was empty). Checked first: no blob over 5 MB, no secret-shaped strings or env/key files in history.
+- Removed through `orca worktree rm` (each clean and fully in main): collector-launchd, data-service, ticket-14/15/16/17/18/26. Orca also deleted their local branches; every commit is in main. Kept: gallery-mvp (parent review pending, uncommitted files) and integration. Stray containers `ticket-15-page-picker-db-1` / `ticket-26-seed-builder-db-1` left running (not asked).
+- Deploy not done, waiting on Parin: launchd collector is pinned to `def3a15` and `collector/` is unchanged on main, so it already runs main's collector. The after-collector data service is pinned to `a4b89d9`; moving it to main applies the new nullable `screen_version` columns to dev `thai_ui` (open decision). Hosted deploy (#31: Fly.io/Neon/R2) needs accounts and possible cost.
