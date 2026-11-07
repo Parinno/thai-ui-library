@@ -1,0 +1,23 @@
+PASS normal: card → Screen morphs the image (≤ 300 ms) — [["::view-transition-group(screen-scbam-com__fund__mobile__t1)",260]]
+PASS normal: zoom grows the image inside the stage (≤ 300 ms, no page-level overlay) — {"stage-image":260,"::after":180}
+PASS normal: zoom never covers the toolbar or the facts
+PASS normal: focus ring is not animated — {"property":"all","duration":"0s"}
+PASS normal: back morphs the image to its card — [["::view-transition-group(screen-scbam-com__fund__mobile__t1)",260]]
+PASS normal: filter change animates cards, all ≤ 300 ms — {"well":120,"::view-transition-group(screen-scbam-com__fund__mobile__t1)":220,"::view-transition-old(root)":160,"::view-transition-new(screen-scbam-com__fund__mobile__t1)":220,"::view-transition-old(screen-scbam-com__fund__mobile__t1)":220,"::view-transition-group(root)":0,"::view-transition":0}
+recording: qa/device-modes-impeccable/discovery-final/motion-card-to-screen.webm
+PASS reduced: card → Screen runs no animation — {"::view-transition-group(root)":0,"::view-transition":0}
+PASS reduced: zoom runs no animation — {}
+PASS reduced: focus ring is not animated — {"property":"none","duration":"0s"}
+PASS reduced: back runs no animation — {"::view-transition-group(root)":0,"::view-transition":0}
+PASS reduced: filter change runs no animation — {"::view-transition-group(root)":0,"::view-transition":0}
+PASS reduced: no transitions anywhere (sampled button) — 0s
+recording: qa/device-modes-impeccable/discovery-final/motion-reduced.webm
+PASS slow4x: card → Screen morphs the image (≤ 300 ms) — [["::view-transition-group(screen-scbam-com__fund__mobile__t1)",260]]
+PASS slow4x: zoom grows the image inside the stage (≤ 300 ms, no page-level overlay) — {"stage-image":260}
+PASS slow4x: zoom never covers the toolbar or the facts
+PASS slow4x: focus ring is not animated — {"property":"all","duration":"0s"}
+PASS slow4x: back morphs the image to its card — [["::view-transition-group(screen-scbam-com__fund__mobile__t1)",260]]
+PASS slow4x: filter change animates cards, all ≤ 300 ms — {"well":116,"::view-transition-group(screen-scbam-com__fund__mobile__t1)":220,"::view-transition-old(root)":160,"::view-transition-new(screen-scbam-com__fund__mobile__t1)":220,"::view-transition-old(screen-scbam-com__fund__mobile__t1)":220,"::view-transition-group(root)":0,"::view-transition":0}
+recording: qa/device-modes-impeccable/discovery-final/motion-card-to-screen-slow4x.webm
+
+18/18 motion checks passed

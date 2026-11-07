@@ -1,0 +1,322 @@
+[
+  {
+    "device": "mobile",
+    "width": 320,
+    "route": "/",
+    "url": "http://localhost:3140/",
+    "firstImageTop": 366,
+    "pageHeight": 2197
+  },
+  {
+    "device": "mobile",
+    "width": 320,
+    "route": "/flavors",
+    "url": "http://localhost:3140/flavors",
+    "firstImageTop": 382,
+    "pageHeight": 7275
+  },
+  {
+    "device": "mobile",
+    "width": 320,
+    "route": "/flavors#funds-and-markets",
+    "url": "http://localhost:3140/flavors#funds-and-markets",
+    "firstImageTop": 382,
+    "pageHeight": 7275
+  },
+  {
+    "device": "mobile",
+    "width": 320,
+    "route": "/flavors/article-page",
+    "url": "http://localhost:3140/flavors/article-page",
+    "firstImageTop": 348,
+    "pageHeight": 1356
+  },
+  {
+    "device": "mobile",
+    "width": 320,
+    "route": "/products/finnomena.com",
+    "url": "http://localhost:3140/products/finnomena.com",
+    "firstImageTop": 288,
+    "pageHeight": 913
+  },
+  {
+    "device": "mobile",
+    "width": 390,
+    "route": "/",
+    "url": "http://localhost:3140/",
+    "firstImageTop": 317,
+    "pageHeight": 2228
+  },
+  {
+    "device": "mobile",
+    "width": 390,
+    "route": "/flavors",
+    "url": "http://localhost:3140/flavors",
+    "firstImageTop": 360,
+    "pageHeight": 7806
+  },
+  {
+    "device": "mobile",
+    "width": 390,
+    "route": "/flavors#funds-and-markets",
+    "url": "http://localhost:3140/flavors#funds-and-markets",
+    "firstImageTop": 360,
+    "pageHeight": 7806
+  },
+  {
+    "device": "mobile",
+    "width": 390,
+    "route": "/flavors/article-page",
+    "url": "http://localhost:3140/flavors/article-page",
+    "firstImageTop": 325,
+    "pageHeight": 1393
+  },
+  {
+    "device": "mobile",
+    "width": 390,
+    "route": "/products/finnomena.com",
+    "url": "http://localhost:3140/products/finnomena.com",
+    "firstImageTop": 265,
+    "pageHeight": 930
+  },
+  {
+    "device": "mobile",
+    "width": 768,
+    "route": "/",
+    "url": "http://localhost:3140/",
+    "firstImageTop": 381,
+    "pageHeight": 1704
+  },
+  {
+    "device": "mobile",
+    "width": 768,
+    "route": "/flavors",
+    "url": "http://localhost:3140/flavors",
+    "firstImageTop": 386,
+    "pageHeight": 4802
+  },
+  {
+    "device": "mobile",
+    "width": 768,
+    "route": "/flavors#funds-and-markets",
+    "url": "http://localhost:3140/flavors#funds-and-markets",
+    "firstImageTop": 386,
+    "pageHeight": 4802
+  },
+  {
+    "device": "mobile",
+    "width": 768,
+    "route": "/flavors/article-page",
+    "url": "http://localhost:3140/flavors/article-page",
+    "firstImageTop": 364,
+    "pageHeight": 1076
+  },
+  {
+    "device": "mobile",
+    "width": 768,
+    "route": "/products/finnomena.com",
+    "url": "http://localhost:3140/products/finnomena.com",
+    "firstImageTop": 287,
+    "pageHeight": 999
+  },
+  {
+    "device": "mobile",
+    "width": 1440,
+    "route": "/",
+    "url": "http://localhost:3140/",
+    "firstImageTop": 340,
+    "pageHeight": 1160
+  },
+  {
+    "device": "mobile",
+    "width": 1440,
+    "route": "/flavors",
+    "url": "http://localhost:3140/flavors",
+    "firstImageTop": 344,
+    "pageHeight": 4000
+  },
+  {
+    "device": "mobile",
+    "width": 1440,
+    "route": "/flavors#funds-and-markets",
+    "url": "http://localhost:3140/flavors#funds-and-markets",
+    "firstImageTop": 344,
+    "pageHeight": 4000
+  },
+  {
+    "device": "mobile",
+    "width": 1440,
+    "route": "/flavors/article-page",
+    "url": "http://localhost:3140/flavors/article-page",
+    "firstImageTop": 322,
+    "pageHeight": 1221
+  },
+  {
+    "device": "mobile",
+    "width": 1440,
+    "route": "/products/finnomena.com",
+    "url": "http://localhost:3140/products/finnomena.com",
+    "firstImageTop": 245,
+    "pageHeight": 1144
+  },
+  {
+    "device": "desktop",
+    "width": 320,
+    "route": "/",
+    "url": "http://localhost:3140/?device=desktop",
+    "firstImageTop": 366,
+    "pageHeight": 1908
+  },
+  {
+    "device": "desktop",
+    "width": 320,
+    "route": "/flavors",
+    "url": "http://localhost:3140/flavors?device=desktop",
+    "firstImageTop": 382,
+    "pageHeight": 3601
+  },
+  {
+    "device": "desktop",
+    "width": 320,
+    "route": "/flavors#funds-and-markets",
+    "url": "http://localhost:3140/flavors?device=desktop#funds-and-markets",
+    "firstImageTop": 382,
+    "pageHeight": 3601
+  },
+  {
+    "device": "desktop",
+    "width": 320,
+    "route": "/flavors/article-page",
+    "url": "http://localhost:3140/flavors/article-page?device=desktop",
+    "firstImageTop": 325,
+    "pageHeight": 1322
+  },
+  {
+    "device": "desktop",
+    "width": 320,
+    "route": "/products/finnomena.com",
+    "url": "http://localhost:3140/products/finnomena.com?device=desktop",
+    "firstImageTop": 288,
+    "pageHeight": 1130
+  },
+  {
+    "device": "desktop",
+    "width": 390,
+    "route": "/",
+    "url": "http://localhost:3140/?device=desktop",
+    "firstImageTop": 317,
+    "pageHeight": 1865
+  },
+  {
+    "device": "desktop",
+    "width": 390,
+    "route": "/flavors",
+    "url": "http://localhost:3140/flavors?device=desktop",
+    "firstImageTop": 360,
+    "pageHeight": 3608
+  },
+  {
+    "device": "desktop",
+    "width": 390,
+    "route": "/flavors#funds-and-markets",
+    "url": "http://localhost:3140/flavors?device=desktop#funds-and-markets",
+    "firstImageTop": 360,
+    "pageHeight": 3608
+  },
+  {
+    "device": "desktop",
+    "width": 390,
+    "route": "/flavors/article-page",
+    "url": "http://localhost:3140/flavors/article-page?device=desktop",
+    "firstImageTop": 325,
+    "pageHeight": 1454
+  },
+  {
+    "device": "desktop",
+    "width": 390,
+    "route": "/products/finnomena.com",
+    "url": "http://localhost:3140/products/finnomena.com?device=desktop",
+    "firstImageTop": 265,
+    "pageHeight": 1173
+  },
+  {
+    "device": "desktop",
+    "width": 768,
+    "route": "/",
+    "url": "http://localhost:3140/?device=desktop",
+    "firstImageTop": 381,
+    "pageHeight": 1372
+  },
+  {
+    "device": "desktop",
+    "width": 768,
+    "route": "/flavors",
+    "url": "http://localhost:3140/flavors?device=desktop",
+    "firstImageTop": 386,
+    "pageHeight": 2684
+  },
+  {
+    "device": "desktop",
+    "width": 768,
+    "route": "/flavors#funds-and-markets",
+    "url": "http://localhost:3140/flavors?device=desktop#funds-and-markets",
+    "firstImageTop": 386,
+    "pageHeight": 2684
+  },
+  {
+    "device": "desktop",
+    "width": 768,
+    "route": "/flavors/article-page",
+    "url": "http://localhost:3140/flavors/article-page?device=desktop",
+    "firstImageTop": 364,
+    "pageHeight": 1128
+  },
+  {
+    "device": "desktop",
+    "width": 768,
+    "route": "/products/finnomena.com",
+    "url": "http://localhost:3140/products/finnomena.com?device=desktop",
+    "firstImageTop": 287,
+    "pageHeight": 900
+  },
+  {
+    "device": "desktop",
+    "width": 1440,
+    "route": "/",
+    "url": "http://localhost:3140/?device=desktop",
+    "firstImageTop": 340,
+    "pageHeight": 1016
+  },
+  {
+    "device": "desktop",
+    "width": 1440,
+    "route": "/flavors",
+    "url": "http://localhost:3140/flavors?device=desktop",
+    "firstImageTop": 344,
+    "pageHeight": 2424
+  },
+  {
+    "device": "desktop",
+    "width": 1440,
+    "route": "/flavors#funds-and-markets",
+    "url": "http://localhost:3140/flavors?device=desktop#funds-and-markets",
+    "firstImageTop": 344,
+    "pageHeight": 2424
+  },
+  {
+    "device": "desktop",
+    "width": 1440,
+    "route": "/flavors/article-page",
+    "url": "http://localhost:3140/flavors/article-page?device=desktop",
+    "firstImageTop": 322,
+    "pageHeight": 900
+  },
+  {
+    "device": "desktop",
+    "width": 1440,
+    "route": "/products/finnomena.com",
+    "url": "http://localhost:3140/products/finnomena.com?device=desktop",
+    "firstImageTop": 245,
+    "pageHeight": 939
+  }
+]

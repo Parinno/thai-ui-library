@@ -1,0 +1,7 @@
+/ 200 
+/flavors 200 
+/flavors/fund-list 200 
+/screens/nope 404 
+/flavors/nope 404 
+/screens/finnomena.com__home__desktop__t0 307 http://localhost:3140/screens/finnomena.com__home__desktop__t0?device=desktop
+/screens/finnomena.com__home__desktop__t0?device=desktop 200 

@@ -1,0 +1,21 @@
+image requests: 166, outside /img/public/: 0, hash mismatches: 0
+390 / type card: 6/6 loaded, drawn 169px, file px per device px 1.42–1.42
+390 /?device=desktop type card: 6/6 loaded, drawn 169px, file px per device px 1.42–1.42
+390 /flavors type card: 37/37 loaded, drawn 169px, file px per device px 1.42–1.42
+390 /flavors?device=desktop type card: 20/20 loaded, drawn 169px, file px per device px 1.42–1.42
+390 /flavors/fund-list screen card: 2/2 loaded, drawn 169px, file px per device px 1.42–1.42
+390 /flavors/article-page?device=desktop screen card: 3/3 loaded, drawn 356px, file px per device px 0.67–0.67
+390 /products/dime.co.th screen card: 2/2 loaded, drawn 169px, file px per device px 1.42–1.42
+390 /screens/scbam.com__fund__mobile__t1 stage: 1/1 loaded, drawn 324px, file px per device px 0.74–0.74
+390 /screens/scbam.com__fund__mobile__t1 sections: 6/6 loaded, drawn 94px, file px per device px 2.55–2.55
+390 /screens/finnomena.com__home__desktop__t0?in=home&device=desktop stage: 1/1 loaded, drawn 324px, file px per device px 0.74–0.74
+1440 / type card: 6/6 loaded, drawn 201px, file px per device px 1.79–1.79
+1440 /?device=desktop type card: 6/6 loaded, drawn 201px, file px per device px 1.79–1.79
+1440 /flavors type card: 37/37 loaded, drawn 201px, file px per device px 1.79–1.79
+1440 /flavors?device=desktop type card: 20/20 loaded, drawn 201px, file px per device px 1.79–1.79
+1440 /flavors/fund-list screen card: 2/2 loaded, drawn 338px, file px per device px 1.07–1.07
+1440 /flavors/article-page?device=desktop screen card: 3/3 loaded, drawn 419px, file px per device px 0.86–0.86
+1440 /products/dime.co.th screen card: 2/2 loaded, drawn 338px, file px per device px 1.07–1.07
+1440 /screens/scbam.com__fund__mobile__t1 stage: 1/1 loaded, drawn 390px, file px per device px 0.92–0.92
+1440 /screens/scbam.com__fund__mobile__t1 sections: 6/6 loaded, drawn 110px, file px per device px 3.27–3.27
+1440 /screens/finnomena.com__home__desktop__t0?in=home&device=desktop stage: 1/1 loaded, drawn 720px, file px per device px 0.5–0.5
