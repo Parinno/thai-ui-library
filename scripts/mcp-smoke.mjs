@@ -2,7 +2,7 @@
 // Read only: it never writes the store. Prints one JSON evidence report.
 //   node scripts/mcp-smoke.mjs
 // Env: PUBLISHED_STORE [~/thai-ui-library-data/published-sample], LIBRARY_QUERY_MODULE, STORAGE_DIR (only to try a
-// private raw shot's hash as a public address) [~/thai-ui-library-data/storage].
+// private raw shot's hash as an image address) [~/thai-ui-library-data/storage].
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -77,73 +77,94 @@ report.tools = tools.map((tool) => ({ name: tool.name, inputs: Object.keys(tool.
 report.resourceTemplates = (await client.listResourceTemplates()).resourceTemplates.map((template) => template.uriTemplate);
 report.listedResources = (await client.listResources()).resources.length;
 
-// What the store holds versus what is servable (page-chrome is never servable).
-const ours = library.screens.filter((screen) => screen.publishedBy === 'data-service');
+// What the store holds (its `screens` list holds Section records) versus what is servable (page-chrome is never servable).
+const ours = library.screens.filter((section) => section.publishedBy === 'data-service');
 report.storeHolds = {
-  screens: library.screens.length,
+  sections: library.screens.length,
   fromDataService: ours.length,
   original: library.screens.length - ours.length,
-  pageChrome: library.screens.filter((screen) => screen.flavor === 'page-chrome').length,
-  versionStates: library.screens.flatMap((screen) => screen.versions).reduce((counts, version) => ({ ...counts, [version.blurState]: (counts[version.blurState] ?? 0) + 1 }), {}),
+  pageChrome: library.screens.filter((section) => section.flavor === 'page-chrome').length,
+  versionStates: library.screens.flatMap((section) => section.versions).reduce((counts, version) => ({ ...counts, [version.blurState]: (counts[version.blurState] ?? 0) + 1 }), {}),
 };
 
 const flavors = data(await call('list_flavors')).flavors;
 const products = data(await call('list_products')).products;
-const searchAll = data(await call('search_screens', { limit: 1000 }));
-const untagged = data(await call('search_screens', { flavor: 'untagged', limit: 1000 }));
+const searchAll = data(await call('search_sections', { limit: 100000 }));
+const untagged = data(await call('search_sections', { flavor: 'untagged', limit: 100000 }));
+const screens = data(await call('list_screens'));
+const flows = data(await call('list_flows')).flows;
 report.queries = {
-  list_flavors: { count: flavors.length, screenCountSum: flavors.reduce((sum, flavor) => sum + flavor.screenCount, 0), untagged: flavors.find((flavor) => flavor.id === 'untagged')?.screenCount ?? 0 },
-  list_products: { count: products.length, ids: products.map((product) => product.id) },
-  'search_screens {limit:1000}': { total: searchAll.total, returned: searchAll.returned },
-  'search_screens {offset:6, limit:1000}': { returned: data(await call('search_screens', { offset: 6, limit: 1000 })).returned },
-  'search_screens {offset:12, limit:5}': { returned: data(await call('search_screens', { offset: 12, limit: 5 })).returned },
-  'search_screens {flavor:untagged, limit:1000}': { total: untagged.total, returned: untagged.returned },
-  'search_screens {text:"กองทุน"}': { total: data(await call('search_screens', { text: 'กองทุน' })).total },
-  'search_screens {limit:0}': errorText(await call('search_screens', { limit: 0 })),
+  list_flavors: { count: flavors.length, sectionCountSum: flavors.reduce((sum, flavor) => sum + flavor.sectionCount, 0), untagged: flavors.find((flavor) => flavor.id === 'untagged')?.sectionCount ?? 0 },
+  list_products: { count: products.length, pageCountSum: products.reduce((sum, product) => sum + product.pageCount, 0), sectionCountSum: products.reduce((sum, product) => sum + product.sectionCount, 0), kinds: [...new Set(products.flatMap((product) => product.kinds))], withIcon: products.filter((product) => product.iconUrl).length, fields: Object.keys(products[0]) },
+  'list_products {kind:"mobile-app"}': { count: data(await call('list_products', { kind: 'mobile-app' })).products.length },
+  'search_sections {limit:100000}': { total: searchAll.total, returned: searchAll.returned },
+  'search_sections {offset:6, limit:100000}': { returned: data(await call('search_sections', { offset: 6, limit: 100000 })).returned },
+  'search_sections {offset:12, limit:5}': { returned: data(await call('search_sections', { offset: 12, limit: 5 })).returned },
+  'search_sections {flavor:untagged, limit:100000}': { total: untagged.total, returned: untagged.returned },
+  'search_sections {text:"กองทุน"}': { total: data(await call('search_sections', { text: 'กองทุน' })).total },
+  'list_screens': { total: screens.total, sectionsInScreens: screens.screens.reduce((sum, screen) => sum + screen.sectionCount, 0), viewports: [...new Set(screens.screens.map((screen) => screen.viewport))] },
+  'list_flows': { count: flows.length },
+  'search_sections {limit:0}': errorText(await call('search_sections', { limit: 0 })),
+  'get_section {id:"nope"}': errorText(await call('get_section', { id: 'nope' })),
   'get_screen {id:"nope"}': errorText(await call('get_screen', { id: 'nope' })),
-  'search_screens {flavor:"nope"}': errorText(await call('search_screens', { flavor: 'nope' })),
+  'get_flow {id:"nope"}': errorText(await call('get_flow', { id: 'nope' })),
+  'search_sections {flavor:"nope"}': errorText(await call('search_sections', { flavor: 'nope' })),
 };
 
-// One new Screen and one original Screen, end to end: metadata, tool image, resource image.
-const sampleScreenId = library.screens.find((screen) => screen.publishedBy !== 'data-service' && screen.flavor !== 'page-chrome').id;
-const newScreenId = 'settrade.com__fund-da8eb8e4__mobile__t0';
-report.screens = [];
-for (const id of [newScreenId, sampleScreenId]) {
-  const screen = data(await call('get_screen', { id }));
-  const image = await call('get_screen_image', { id });
+// One Screen end to end, then one new Section and one original Section: metadata, tool image, resource image.
+const sampleScreen = screens.screens.find((screen) => screen.sectionCount > 1) ?? screens.screens[0];
+report.screen = { ...data(await call('get_screen', { id: sampleScreen.id })), sections: undefined, sectionIds: sampleScreen.sections.map((section) => section.id) };
+const sampleSectionId = library.screens.find((section) => section.publishedBy !== 'data-service' && section.flavor !== 'page-chrome').id;
+const newSectionId = 'settrade.com__fund-da8eb8e4__mobile__t0';
+report.sections = [];
+for (const id of [newSectionId, sampleSectionId]) {
+  const section = data(await call('get_section', { id }));
+  const image = await call('get_section_image', { id });
   const bytes = Buffer.from(image.content[0].data, 'base64');
-  const resource = await client.readResource({ uri: screen.imageUrl });
+  const resource = await client.readResource({ uri: section.imageUrl });
   const entry = library.screens.find((candidate) => candidate.id === id).versions[0];
-  report.screens.push({
+  report.sections.push({
     id,
-    fields: Object.keys(screen),
-    imageUrl: screen.imageUrl,
-    versions: screen.versions.length,
-    source: screen.source,
-    image: { mimeType: image.content[0].mimeType, bytes: bytes.length, ...jpegSize(bytes), sha256MatchesAddress: `${sha256(bytes)}.jpg` === screen.imageUrl.slice(IMAGE_URI_PREFIX.length), isStorePublicKey: entry.imageKeyPublic === `images/public/${sha256(bytes)}.jpg` },
+    fields: Object.keys(section),
+    imageUrl: section.imageUrl,
+    versions: section.versions.length,
+    source: section.source,
+    size: section.size,
+    image: { mimeType: image.content[0].mimeType, bytes: bytes.length, ...jpegSize(bytes), sha256MatchesAddress: `${sha256(bytes)}.jpg` === section.imageUrl.slice(`${IMAGE_URI_PREFIX}full/`.length), isStoreFullKey: entry.imageKeyFull === `images/full/${sha256(bytes)}.jpg`, matchesStoredSize: entry.width === jpegSize(bytes).width && entry.height === jpegSize(bytes).height },
     resourceSameBytes: resource.contents[0].blob === image.content[0].data,
   });
 }
 
-// Every public image a client can reach is at most 720 px wide.
-let widest = 0;
-for (const result of searchAll.results) {
-  const image = await call('get_screen_image', { id: result.id });
-  widest = Math.max(widest, jpegSize(Buffer.from(image.content[0].data, 'base64')).width);
+// A product icon through the resource, byte for byte against the store.
+const iconProduct = products.find((product) => product.iconUrl);
+if (iconProduct) {
+  const icon = (await client.readResource({ uri: iconProduct.iconUrl })).contents[0];
+  const stored = fs.readFileSync(path.join(storeDir, 'images/icons', iconProduct.iconUrl.split('/').pop()));
+  report.icon = { product: iconProduct.id, iconUrl: iconProduct.iconUrl, mimeType: icon.mimeType, sameBytes: icon.blob === stored.toString('base64'), width: iconProduct.iconWidth, height: iconProduct.iconHeight };
 }
-report.widestPublicImageAmongSearchResults = widest;
+
+// Every image a client can reach through a search result is the stored full-resolution file.
+let widest = 0;
+let notFull = 0;
+for (const result of searchAll.results) {
+  const image = await call('get_section_image', { id: result.id });
+  const size = jpegSize(Buffer.from(image.content[0].data, 'base64'));
+  widest = Math.max(widest, size.width);
+  if (!result.imageUrl.startsWith(`${IMAGE_URI_PREFIX}full/`)) notFull++;
+}
+report.imagesAmongSearchResults = { count: searchAll.results.length, widest, notFullAddress: notFull };
 
 // Things that must be refused.
-const newEntry = library.screens.find((screen) => screen.id === newScreenId).versions[0];
-const fullSha = newEntry.imageKeyFull.split('/').pop();
+const newEntry = library.screens.find((section) => section.id === newSectionId).versions[0];
+const publicSha = newEntry.imageKeyPublic.split('/').pop();
 const rawShot = fs.existsSync(path.join(storageDir, 'raw')) ? fs.readdirSync(path.join(storageDir, 'raw')).find((name) => name.endsWith('.jpg')) : null;
 const deny = {};
 for (const [label, uri] of Object.entries({
-  'full-res key as public address': `${IMAGE_URI_PREFIX}${fullSha}`,
-  'full-res path': `thai-ui-library://images/full/${fullSha}`,
-  'private raw shot hash': rawShot ? `${IMAGE_URI_PREFIX}${rawShot}` : null,
-  'path traversal (encoded)': `${IMAGE_URI_PREFIX}..%2F..%2Flibrary.json`,
-  'path traversal (plain)': `${IMAGE_URI_PREFIX}../../library.json`,
+  '720 px variant (images/public)': `${IMAGE_URI_PREFIX}public/${publicSha}`,
+  '720 px variant under images/full': `${IMAGE_URI_PREFIX}full/${publicSha}`,
+  'private raw shot hash': rawShot ? `${IMAGE_URI_PREFIX}full/${rawShot}` : null,
+  'path traversal (encoded)': `${IMAGE_URI_PREFIX}full/..%2F..%2Flibrary.json`,
+  'path traversal (plain)': `${IMAGE_URI_PREFIX}full/../../library.json`,
   'file URI': `file://${libraryFile}`,
 })) {
   if (!uri) continue;
@@ -155,15 +176,15 @@ for (const [label, uri] of Object.entries({
   }
 }
 for (const [label, args] of Object.entries({
-  'search_screens + access:"member"': { access: 'member', limit: 1000 },
-  'get_screen + access:"member"': { id: newScreenId, access: 'member' },
-  'search_screens + filePath': { filePath: libraryFile },
+  'search_sections + access:"member"': { access: 'member', limit: 1000 },
+  'get_section + access:"member"': { id: newSectionId, access: 'member' },
+  'search_sections + filePath': { filePath: libraryFile },
 })) {
   const tool = label.split(' ')[0];
   const result = await call(tool, args);
   deny[label] = result.isError ? `refused: ${errorText(result).slice(0, 80)}` : 'ACCEPTED (unexpected)';
 }
-deny['any full-res key in any result'] = JSON.stringify([searchAll, untagged]).includes('images/full') ? 'FOUND (unexpected)' : 'none';
+deny['any store key in any result'] = JSON.stringify([searchAll, untagged, screens]).includes('"images/') ? 'FOUND (unexpected)' : 'none';
 report.deny = deny;
 
 await client.close();
@@ -177,11 +198,11 @@ const blocked = await connect({ BLOCKLIST: path.join(scratch, 'blocklist.txt'), 
 const blockedCall = (name, args = {}) => blocked.client.callTool({ name, arguments: args });
 report.withTemporaryBlocklist = {
   lists: { blocklist: ['settrade.com'], quarantine: ['set.or.th'] },
-  'search_screens total': data(await blockedCall('search_screens', { limit: 1000 })).total,
-  'untagged total': data(await blockedCall('search_screens', { flavor: 'untagged' })).total,
+  'search_sections total': data(await blockedCall('search_sections', { limit: 100000 })).total,
+  'untagged total': data(await blockedCall('search_sections', { flavor: 'untagged' })).total,
   products: data(await blockedCall('list_products')).products.map((product) => product.id),
-  [`get_screen ${newScreenId}`]: (await blockedCall('get_screen', { id: newScreenId })).content[0].text.slice(0, 60),
-  [`resource of ${newScreenId}`]: await blocked.client.readResource({ uri: report.screens[0].imageUrl }).then(() => 'SERVED (unexpected)', (error) => `refused ${error.code}`),
+  [`get_section ${newSectionId}`]: (await blockedCall('get_section', { id: newSectionId })).content[0].text.slice(0, 60),
+  [`resource of ${newSectionId}`]: await blocked.client.readResource({ uri: report.sections[0].imageUrl }).then(() => 'SERVED (unexpected)', (error) => `refused ${error.code}`),
 };
 await blocked.client.close();
 fs.rmSync(scratch, { recursive: true, force: true });
