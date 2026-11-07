@@ -135,3 +135,103 @@
   - No disk guard, lock or quarantine.
   - Routine on/off state can't be checked from disk.
 - Next unblocked without shared merge files: fix-up commits on the #14, #17 and #26 worker branches (D1, D2, D4, D5), then the test-infra commit. No new spawns this check. No Parin ping.
+
+## 2026-11-07 09:09 +07 — Orca Bro
+- Integration review idle on term_8e0aba64 (~140k/70%, skip /compact; Claude 5h ~4% / weekly ~11–12%). Agent waiting after writing `docs/agents/integration-review.md` + log (local `0a0dfda`).
+- /clear → 0k, then AFK handoff /tmp/thai-ui-library-handoff.md: fix D1/D4 on #14, D2 on #17, D5 on #26 (worker branches), then test-infra local commit on main. No merge/push/launchd/delete.
+- Workers #15/#16/#18 remain idle (local done; not integrated). turn_started on main for defect fixes.
+- No Parin ping.
+
+## 2026-11-07 ~09:12 Asia/Bangkok — watch check
+- main term_8e0aba64 working (◑ review fixes); context ~85k/42%; skip /compact
+- subagents live: seed.jsonl append + resumeOrStartRun fix (integration D1/D2/D5 path)
+- workers #14–#18/#26 idle local-done unverified; left alone
+- stayed quiet; no send/merge/push; no Parin ping
+
+## 2026-11-07 ~09:25 +07 — defect fixes done (local commits only)
+- #14 `3587bf3` red.png tracked (`!tests/fixtures/**`) = D1; `2899dba` blockText matches title, body only if <300 chars; 403/429 unchanged = D4. Clean export 13/13.
+- #17 `c941318` resume only open runs started in current Bangkok month; older open runs left untouched = D2. Clean export 11/11. D3 lock still open.
+- #26 `273504b` English keywords whole-word / whole hostname label; Thai stays substring = D5. `b9731b9` hostname-only gambling/adult fragments (ufabet, slotxo, pgslot…; not ufa/bet/slot — manufacture/alphabet/timeslot). Clean export 20/20. D6 not done.
+- main `008972a` test DB `TEST_DATABASE_NAME || thai_ui_test_${pid}`, close() drops own only; shared `tests/support/orchestrator.mjs`; compose `name: thai-ui-library`; fixture gitignore exception. 5/5; `thai_ui_test` oid unchanged across 3 runs.
+- Branches still carry own test-store.mjs (#14 path hash, #26 hardcoded `thai_ui_test`) — drop at merge per review.
+- No merge/push/launchd/delete. Idle for Orca Bro.
+
+## 2026-11-07 ~09:22 Asia/Bangkok — Orca Bro watch
+- main term_8e0aba64 working/monitoring D3+D6 verify (context ~93k/46%, skip /compact); last assistant claimed D1/D4/D2/D5 + test-infra local commits done, idle-for-Bro, then started verify shell (~backend-builder resumable-run tests).
+- Workers #14–#18/#26 idle local-done unverified — left alone.
+- Claude ~5% session / ~12% weekly. No send/merge/push; daily-capture still unsafe (queue/cap/disk/lock).
+- No Parin ping.
+
+## 2026-11-07 ~09:27 Asia/Bangkok — watch check
+- main term_8e0aba64 working (D3+D6): subagent backend-builder running resumable-run tests (~8m); context ~46k; skip /compact
+- D1/D4/D2/D5 + test-infra local commits already claimed done earlier this morning; D3/D6 still in progress
+- workers #14–#18/#26 idle local-done unverified; left alone
+- Claude rateLimits in brief stale-ish (session~26%/weekly~11%); no quota alert
+- stayed quiet; no send/merge/push; no Parin ping; daily-capture still unsafe until queue cursor/cap/disk/lock
+
+## 2026-11-07 ~09:33 Asia/Bangkok — Orca Bro watch
+- main term_8e0aba64 was idle post D1/D4/D2/D5 + test-infra (local commits; ~93k/46%, skip /compact) but stuck ~26m on background Bash waiting for `^# fail` in task `bc5cohbx3.output` that already exited code 1 at ~09:13 (D2 verify UI row). Interrupted; wait pid gone.
+- Nudged AFK continue for **D3** (#17 `pg_advisory_lock`) + **D6** (#26 fail loud when nearly all probes error). turn_started.
+- Workers #14–#18/#26 idle local-done unverified — left alone. No merge/push/launchd/delete.
+- Claude ~5% session / ~12% weekly. Daily-capture still unsafe (queue cursor/cap/disk/lock).
+- No Parin ping.
+
+## 2026-11-07 ~09:50 +07 — D3 + D6 done (local commits only)
+- #17 `102febb` D3: `pg_try_advisory_lock(1, run.id)` on the run's held connection right after resume/start; second process throws "run N is already in progress", run.mjs exits 1; released in runPipeline finally / on disconnect. Clean export 12/12.
+- #26 `b6fcf6d` D6: probe throws on network error (non-OK/non-HTML still null); build fails before saving when ≥90% of ≥50 probes errored; `probeErrors` in progress. Clean export 22/22.
+- Incident: one #26 worktree test run used the branch's hardcoded shared `thai_ui_test` → dropped + recreated (oid 73522 → 80974). Test-only DB; main's test-infra (`008972a`) removes that fallback at merge.
+- No merge/push/launchd/delete otherwise. Log left uncommitted (Orca Bro watch lines present). Idle for Orca Bro.
+
+## 2026-11-07 ~09:45 Asia/Bangkok — Orca Bro watch
+- main term_8e0aba64 idle after D3+D6 local commits (~100k/50%, skip /compact; done ~09:41). Discarded unsent draft that would have started merge (no merge auth).
+- /clear + AFK handoff `/tmp/thai-ui-library-handoff.md`: capture-batch safety (hard cap 50, queue cursor, skip already-captured, lock, disk guard, quarantine.txt, docs). No merge/push/launchd/delete.
+- Workers #14–#18/#26 idle local-done unverified — left alone.
+- Claude ~6% session / ~12% weekly. Daily-capture still unsafe until this lands; prior 09:30 run was skipped on purpose.
+- No Parin ping.
+
+## 2026-11-07 ~09:58 Asia/Bangkok — Orca Bro watch
+- main term_8e0aba64 working ~11m on AFK capture-batch safety (title ◑ Capture-batch.mjs unattended daily hardening; tool Bash; lastOutput 0m). Leave alone.
+- WIP unchanged shape: scripts/capture-batch.mjs +187/−29, data/quarantine.txt new, orchestration-log dirty; daily-capture.md not yet updated this turn.
+- Workers #14–#18/#26 idle local-done unverified — left alone.
+- Claude brief ~26% session / ~11% weekly (may be stale). Disk ~197GB free.
+- Daily-capture still unsafe until capture-batch safety lands. No Parin ping; no merge/push.
+
+## 2026-11-07 ~10:05 +07 — capture-batch hardened (local commit only)
+- `scripts/capture-batch.mjs`: LIMIT clamped to 50; disk guard `MIN_FREE_GB` (20) at start + before each site; pid lock `~/thai-ui-library-data/state/capture-batch.lock` (stale lock taken over); host ledger `state/captured-hosts.json` as the queue cursor; skip hosts already in today's `results.json`; 3 hard fails → `data/quarantine.txt` (counts in `state/hard-fails.json`).
+- Verified with scratch state/out dirs: LIMIT=999 → 50; MIN_FREE_GB=100000 → exit 1; concurrent start → exit 1 "another run holds"; run 1 LIMIT=2 took finnomena + set.or.th, run 2 skipped them (`captured:2`) and took settrade + sec.or.th (sec.or.th hard fail, strike 1, not consumed); same-day rerun with dead-pid lock skipped `doneToday:2`; `.invalid` host quarantined on 3rd fail, 4th run skipped it.
+- Real ledger at `~/thai-ui-library-data/state/` not created yet: first scheduled run starts at queue line 1. Routines still paused; no launchd/merge/push/delete. Idle for Orca Bro.
+
+## 2026-11-07 ~10:06 Asia/Bangkok — Orca Bro watch
+- main term_8e0aba64 idle ~2m after capture-batch safety local commit `a328eb6` (cap 50, lock, host ledger, quarantine, disk guard; scratch-verified). Context was ~106k/53% — skip /compact (<200k). /clear + AFK handoff `/tmp/thai-ui-library-handoff.md`: grow `data/seed/queue.jsonl` (≥200) via #26 `build-seed.mjs --dry-run` (no Postgres write), fix `daily-capture.md` (Grok Bot daily+weekly **enabled**, not paused), append log; local commit only.
+- #16 term_f710d3a3 /clear + AFK D7 (`/tmp/thai-ui-library-d7-handoff.md`): consent selector click failures must not be silent.
+- Workers #14/#15/#17/#18/#26 idle local-done unverified — left alone. #19 still blocked by open #18 (no spawn).
+- Claude brief ~26% session / ~11% weekly; disk ~197GB free. Daily-capture script now safe; queue still 20 hosts until this AFK lands. No Parin ping; no merge/push.
+
+## 2026-11-07 ~10:07 Asia/Bangkok — session watch
+- main `term_8e0aba64` working (~1m) AFK grow queue.jsonl via #26 seed + fix daily-capture.md — leave alone
+- #16 `term_f710d3a3` working (~1m) AFK D7 consent click not silent — leave alone
+- Workers #14/#15/#17/#18/#26 idle local-done unverified — left alone; #19 still blocked by open #18
+- Disk ~196GB free; no Parin ping; no merge/push; no /compact
+
+## 2026-11-07 ~10:13 Asia/Bangkok — session watch
+- main `term_8e0aba64` working (~6m) on gallery priority (Wireframing; context ~71k/35% — skip /compact). Seed dry-run from prior AFK interrupted by 10:11 gallery pivot; leave alone to finish bounded step then investigate #19/#24/#27.
+- #16 idle after D7 local commit `ecf26f8` (consent click not silent) — unverified, left alone.
+- Workers #14/#15/#17/#18/#26 idle local-done unverified — left alone. #19 still open (blur/publisher); not spawned this turn (main assessing gallery path).
+- Claude ~7% session / ~12% weekly (status line); disk ~197GB free. No Parin ping; no merge/push; no new agents.
+
+## 2026-11-07 ~10:45 Asia/Bangkok — queue grown + gallery-first plan (main session)
+- Seed: `build-seed.mjs --dry-run --crux data/seed/crux/th-202609.csv.gz --out <scratch>` run in place in the #26 worktree (no Postgres write). 6000 probed, 1004 probe errors (~17%, under the D6 90% stop), 520 Products: Fintech 59, Banking 10, E-commerce 77, Government 78, Telecom 9, Travel 17, Food 14, Health 24, Education 77, Media 64, Utilities 13, Other 78.
+- `data/seed/queue.jsonl` 20 → 520 hosts (capture-20 20 first, +500 new deduped by host, URL = host's CrUX origin; 31 without one use `https://<host>/`). Picker check with scratch ledger holding the first 20: `LIMIT=1` skipped `captured:20`, took line 21 (truemoney.com). Real ledger untouched.
+- `daily-capture.md`: Grok Bot daily + weekly routines **enabled**; safety on `a328eb6`. Commit `96876a5` (main, local).
+- 10:11/10:12 pivot: real clickable gallery for review **17:00 today**. Corpus/automation off the critical path.
+
+### Gallery dependency plan (actual, not issue status)
+- #27 gallery needs #24 query service + #19 blurred images. Neither needs #14–#18/#26: inputs are the 114 capture-20 shots (`~/thai-ui-library-data/captures/dry-run-20261106/shots/`) + existing flavor-rules tags (`prototypes/flavor-rules/data/`). #19's "blocked by #18" applies to wiring blur into the run, not to the blur/publish step itself.
+- No integration permission on the critical path. Merging #14–#18/#26 not needed for the 17:00 review.
+- Isolated Orca worktree `gallery-mvp` (branch `Parinno/gallery-mvp`, from `a328eb6`). Contract `docs/agents/gallery-contract.md` (`6680971`): published store + `library.json` (`sample: true`), servable = blur done ∧ not blocked ∧ not page-chrome; image route serves only servable public variants.
+- Parallel workers in that worktree: (A) YuNet blur publisher → `~/thai-ui-library-data/published-sample/`, with by-eye check for missed faces; (B) `src/library-query.mjs` + Next.js `gallery/` (home, Flavor index/detail, Product teaser, Screen detail ←/→, About, Takedown placeholder, login prompt), fixture tests without Postgres.
+
+### Milestones
+- 14:00 functional gallery on real blurred sample store, tests + build green.
+- 14:00–16:00 polish; 390px + 1440px QA; image loading/nav; loading/empty/error; keyboard.
+- 16:00–17:00 fix regressions; hand Parin the run command + screenshots. No merge/push/deploy.
