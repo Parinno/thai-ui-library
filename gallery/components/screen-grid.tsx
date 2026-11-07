@@ -33,7 +33,7 @@ export default function ScreenGrid({ screens, context, priorityCount = 4 }: {
 }) {
   const { device } = context;
   const pages = groupByPage(screens).flatMap((group) => group.pages);
-  // Most page types hold only a few pages per device. Wide screens then size the cards to the images
+  // Most page types hold only a few pages per device. Large windows then size the cards to the images
   // instead of leaving them in narrow columns.
   const isFew = pages.length <= (device === 'desktop' ? 2 : 4);
   return (

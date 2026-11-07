@@ -8,7 +8,7 @@ import ScreenImage from './screen-image';
 // A page type: the Screen that stands for it, its name, and how many Screens and products it has.
 export default function FlavorCard({ flavor, priority = false }: { flavor: FlavorSummary; priority?: boolean }) {
   return (
-    <Link href={flavorHref(flavor.productKind, flavor.id, flavor.device)} className={`flavor-card flavor-card-${flavor.device}`}>
+    <Link href={flavorHref(flavor.productKind, flavor.id)} className={`flavor-card flavor-card-${flavor.device}`}>
       <span className="well" style={{ aspectRatio: flavorPreviewFrame[flavor.device].aspectRatio }}>
         {flavor.preview ? (
           <ScreenImage

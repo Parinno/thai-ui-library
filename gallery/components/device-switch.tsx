@@ -1,54 +1,59 @@
 'use client';
 
-import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
-import { DEVICES, readDevice, setDevice, type Device } from '@/lib/device-mode';
+import { useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { DEVICES, type Device } from '@/lib/device-mode';
 import { viewportLabel } from '@/lib/words';
-import { useCurrentKind } from './kind-nav';
 
-// The width of Website Screens, one at a time: two links that keep the visitor on the same page and only change
-// the device. On a Screen the device is the Screen's own, so the link names it outright and the
-// Screen page moves to the same page captured on the other device (or that device's list).
-export default function DeviceSwitch() {
-  const pathname = usePathname();
-  const params = useSearchParams();
-  const kind = useCurrentKind();
-  const current = readDevice(params);
-  const isScreen = pathname.startsWith('/screens/');
+// A segmented control with two options that filters the Screens below it: Desktop or Mobile.
+// A radio group, so it is one tab stop and the arrow keys move between the options (Home and End jump
+// to the first and last). Choosing an option goes to the same page at that size.
+export default function DeviceSwitch({ current, hrefs }: { current: Device; hrefs: Record<Device, string> }) {
+  const router = useRouter();
+  const [chosen, setChosen] = useState(current);
+  const [shownFor, setShownFor] = useState(current);
+  const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  // Only what the switch needs travels: the page-type search text, and on a Screen which kind of list
-  // it was opened from. A Product filter is dropped, since the other device has its own products.
-  function hrefFor(device: Device) {
-    const next = new URLSearchParams();
-    const text = params.get('q');
-    if (text) next.set('q', text);
-    if (isScreen) {
-      const origin = params.get('in');
-      const month = params.get('month');
-      if (origin === 'product') next.set('in', origin);
-      if (origin === 'product' && month) next.set('month', month);
-      next.set('device', device);
-    } else {
-      setDevice(next, device);
-    }
-    const search = next.toString();
-    return `${pathname}${search ? `?${search}` : ''}`;
+  // The address is the truth: when the page arrives at another size (Back, a link), follow it.
+  if (shownFor !== current) {
+    setShownFor(current);
+    setChosen(current);
   }
 
-  // Width is a Website choice, and a Flow keeps the width it was captured at.
-  if (kind !== 'website' || pathname.split('/').includes('flows') || params.get('in') === 'flow') return null;
-  return <DeviceLinks current={current} hrefs={{ mobile: hrefFor('mobile'), desktop: hrefFor('desktop') }} />;
-}
+  function choose(device: Device) {
+    setChosen(device);
+    buttons.current[device]?.focus();
+    router.replace(hrefs[device], { scroll: false });
+  }
 
-// The same two links with no address to read (while the page streams in, or with no JavaScript yet).
-export function DeviceLinks({ current, hrefs }: { current?: Device; hrefs: Record<Device, string> }) {
+  function onKeyDown(event: React.KeyboardEvent) {
+    const index = DEVICES.indexOf(chosen);
+    const last = DEVICES.length - 1;
+    const target = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? DEVICES[index === last ? 0 : index + 1]
+      : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? DEVICES[index === 0 ? last : index - 1]
+      : event.key === 'Home' ? DEVICES[0]
+      : event.key === 'End' ? DEVICES[last]
+      : null;
+    if (!target) return;
+    event.preventDefault();
+    choose(target);
+  }
+
   return (
-    <nav className="device-switch" aria-label="Screen width">
+    <div role="radiogroup" aria-label="Screen size" className="segmented" onKeyDown={onKeyDown}>
       {DEVICES.map((device) => (
-        <Link key={device} href={hrefs[device]} aria-current={device === current ? 'true' : undefined} prefetch={false}>
+        <button
+          key={device}
+          ref={(element) => { buttons.current[device] = element; }}
+          type="button"
+          role="radio"
+          aria-checked={device === chosen}
+          tabIndex={device === chosen ? 0 : -1}
+          onClick={() => choose(device)}
+        >
           {viewportLabel[device]}
-        </Link>
+        </button>
       ))}
-    </nav>
+    </div>
   );
 }

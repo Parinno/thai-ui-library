@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { readDevice } from '@/lib/device-mode';
+import { DEFAULT_DEVICE } from '@/lib/device-mode';
 import { ACCESS, query } from '@/lib/library';
 import { kindOrNotFound } from '@/lib/kind-route';
 import { flowHref, flowsHref } from '@/lib/links';
@@ -10,7 +10,6 @@ import { flowsLabel, monthName, screensLabel } from '@/lib/words';
 
 type Props = {
   params: Promise<{ kind: string; name: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 function readFlows(params: { kind: string; name: string }) {
@@ -30,14 +29,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 // Every Product's Flow for one task, side by side to open.
-export default async function FlowNamePage({ params, searchParams }: Props) {
+export default async function FlowNamePage({ params }: Props) {
   const { kind, name, flows } = readFlows(await params);
-  const device = kindDevice(kind, readDevice(await searchParams));
+  const device = kindDevice(kind, DEFAULT_DEVICE);
 
   return (
     <div className="wrap page">
       <nav aria-label="Breadcrumb" className="breadcrumb">
-        <Link href={flowsHref(kind, device)}>Flows</Link>
+        <Link href={flowsHref(kind)}>Flows</Link>
       </nav>
       <header className="page-head">
         <h1>{name}</h1>

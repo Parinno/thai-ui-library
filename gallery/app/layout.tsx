@@ -33,7 +33,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${plexThai.className} ${plexMono.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${plexThai.className} ${plexMono.variable}`}>
       <body>
         <a className="skip-link" href="#main">Skip to content</a>
         <SampleStrip />

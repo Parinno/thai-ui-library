@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { readDevice, withDevice } from '@/lib/device-mode';
 import { isKind, kindLabel, type Kind } from '@/lib/product-kinds';
 
 // The Product Kind the visitor is in: the first part of the address, or on a Screen page the Kind it
@@ -29,10 +28,8 @@ const sections = [
 // only, not on a Product's own page, which has its own tabs.
 export function KindSections({ kind }: { kind: Kind }) {
   const pathname = usePathname();
-  const params = useSearchParams();
   const [, , section] = pathname.split('/');
   if (section !== undefined && section !== 'page-types' && section !== 'flows') return null;
-  const device = readDevice(params);
   return (
     <nav aria-label={`${kindLabel[kind]} sections`} className="kind-sections">
       <div className="wrap">
@@ -42,7 +39,7 @@ export function KindSections({ kind }: { kind: Kind }) {
             const isCurrent = path === '' ? section === undefined : section === path.slice(1);
             return (
               <li key={label}>
-                <Link href={kind === 'website' ? withDevice(href, device) : href} aria-current={isCurrent ? 'page' : undefined}>{label}</Link>
+                <Link href={href} aria-current={isCurrent ? 'page' : undefined}>{label}</Link>
               </li>
             );
           })}

@@ -1,10 +1,10 @@
-// The gallery shows one device at a time, so like is compared with like. Mobile is the default and
-// needs nothing in the address; Desktop is `?device=desktop`, carried by every link inside the gallery.
+// A Website is shown at one size at a time, so like is compared with like. Desktop is the default and
+// needs nothing in the address; Mobile is `?device=mobile`, carried by every Website link.
 // Plain functions with no library access, so client components can use them too.
 export type Device = 'desktop' | 'mobile';
 
-export const DEFAULT_DEVICE: Device = 'mobile';
-export const DEVICES: Device[] = ['mobile', 'desktop'];
+export const DEFAULT_DEVICE: Device = 'desktop';
+export const DEVICES: Device[] = ['desktop', 'mobile'];
 
 type SearchParams = Record<string, string | string[] | undefined> | URLSearchParams;
 

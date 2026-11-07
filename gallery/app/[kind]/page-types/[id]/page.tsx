@@ -7,11 +7,11 @@ import { ACCESS, orNotFound, query } from '@/lib/library';
 import { applyFlavorFilters, flavorSample, readFlavorFilters } from '@/lib/browse-context';
 import { flavorHref, pageTypesHref, type FlavorFilters } from '@/lib/links';
 import { isCaptureProblem } from '@/lib/capture-flags';
-import { otherDevice, readDevice } from '@/lib/device-mode';
+import { DEFAULT_DEVICE } from '@/lib/device-mode';
 import { kindOrNotFound } from '@/lib/kind-route';
 import { kindDevice, kindLabel } from '@/lib/product-kinds';
 import { pageCount } from '@/lib/page-groups';
-import { count, flavorTitle, fromPagesLabel, kindScreensLabel, screensLabel, viewportLabel, widthWord } from '@/lib/words';
+import { count, flavorTitle, fromPagesLabel, kindScreensLabel, screensLabel, widthWord } from '@/lib/words';
 
 type Props = {
   params: Promise<{ kind: string; id: string }>;
@@ -30,21 +30,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-// One page type on one device. The device comes from the address (Mobile unless it says Desktop);
-// the Product filter narrows that device's public sample.
+// One page type across Products, shown at Desktop size. The Product filter narrows its public sample.
 export default async function FlavorPage({ params, searchParams }: Props) {
   const { kind: kindName, id } = await params;
   const kind = kindOrNotFound(kindName);
   const flavor = orNotFound(() => query.getFlavor({ access: ACCESS, id }));
   const search = await searchParams;
-  const device = kindDevice(kind, readDevice(search));
-  const other = otherDevice(device);
+  const device = kindDevice(kind, DEFAULT_DEVICE);
   const filters = readFlavorFilters(kind, search);
   const { total, results: sample } = flavorSample(kind, id, device);
-  const otherTotal = kind === 'website' ? flavorSample(kind, id, other).total : 0;
   const shown = applyFlavorFilters(sample, filters);
   const isFiltered = filters.product !== undefined;
-  const hrefFor = (next: FlavorFilters) => flavorHref(kind, id, device, next);
+  const hrefFor = (next: FlavorFilters) => flavorHref(kind, id, next);
 
   // Options come from this device's public sample.
   const productIds = [...new Set(sample.map((screen) => screen.product))];
@@ -61,7 +58,7 @@ export default async function FlavorPage({ params, searchParams }: Props) {
   return (
     <div className="wrap page">
       <nav aria-label="Breadcrumb" className="breadcrumb">
-        <Link href={pageTypesHref(kind, device)}>Page types</Link>
+        <Link href={pageTypesHref(kind)}>Page types</Link>
         <span aria-hidden="true">/</span>
         <span aria-current="page">{flavorTitle(flavor)}</span>
       </nav>
@@ -76,8 +73,7 @@ export default async function FlavorPage({ params, searchParams }: Props) {
 
       {total === 0 ? (
         <div className="empty">
-          <p>{flavorTitle(flavor)} has no {widthWord(kind, device)}Screens yet{otherTotal > 0 ? `; it has ${kindScreensLabel(kind, otherTotal, other)}` : ''}.</p>
-          {otherTotal > 0 ? <Link href={flavorHref(kind, id, other)} className="button button-quiet">Show {viewportLabel[other]} Screens</Link> : null}
+          <p>{flavorTitle(flavor)} has no {widthWord(kind, device)}Screens yet.</p>
         </div>
       ) : (
         <>

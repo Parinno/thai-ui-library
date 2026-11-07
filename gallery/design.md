@@ -16,14 +16,13 @@ The gallery is organised by Product Kind first (ADR 0007): Website, Web App, Mob
 icon-and-label buttons down the left edge (a bar along the bottom on phones). Inside a Kind a second row holds Products, Page types and Flows. A Kind with no Products,
 page types or Flows shows one plain line.
 
-Width belongs to Website only. A Website shows one width at a time, so like is compared with like:
-Narrow is the default and needs nothing in the address; Wide is `?device=desktop`, carried by every
-Website link. The Narrow/Wide switch sits in the header on Website pages and on a Website Screen, and
-nowhere else (not on Web App, Mobile App, About, or any Flows page). It is never labelled Mobile or
-Desktop, which would read as a Product Kind. Web App Screens show wide and Mobile App Screens narrow,
-with no switch and no `device` in their addresses. Lists, counts, previews and Previous/Next hold one
-width; there is no "All". On a Screen the switch goes to the same captured page at the other width, or
-to that width's list. A list with nothing at the width says so and offers the other width with its count.
+Desktop or Mobile is a Website Product's choice and nothing else. It is a segmented control (a radio
+group: one tab stop, arrow keys, Home and End) at the right end of the Product page's month and tabs
+row, on the Page types tab. Desktop is the default and needs nothing in the address; Mobile is
+`?device=mobile`, carried by the Product's links, its Screens and Back. Everywhere else (Website
+Products, page types, Flows, Web App, Mobile App) shows one size with no control: Website at Desktop,
+Web App at desktop, Mobile App at mobile. The control is never in the header. A list shows one size;
+there is no "All". A Product with nothing at the chosen size says so and offers the other size.
 
 ## Page shapes
 - Kind home (/website): Catalogue of Products. Heading with the Product count, a Category filter when
@@ -33,7 +32,9 @@ to that width's list. A list with nothing at the width says so and offers the ot
   category tag, the name, the domain when it differs, the Screen count. Then one row: the month (a menu
   when there is more than one), a rule, the Page types and Flows tabs. Left, a sidebar tree (page-type
   groups then page types, or Flows) with a Screen count on each row, connector lines and a selected
-  row; it stays in view and scrolls on its own. Right, a pane for the selected item only: its title,
+  row; it is as tall as the pane, and a tree taller than the window scrolls inside a sticky box. A
+  group is a small semibold muted label, its page types are the items; the selected row changes its
+  surface and gets an accent bar, never its weight. Labels stay on one line (ellipsis as a guard). Right, a pane for the selected item only: its title,
   "N Screens", then its Screens in one row at the width's proportion that scrolls sideways inside the
   pane. The selection is `?item=` (the first item when absent), pushed to history so Back works. On
   phones the tree is a select above the pane and nothing scrolls the page sideways.
@@ -68,7 +69,7 @@ to that width's list. A list with nothing at the width says so and offers the ot
   data 500. No italic headings. Metadata never below 13 px.
 
 ## Images
-- One frame per device: wide 16:10, narrow 9:16; page-type and Product previews 3:4 when narrow, 16:10 when wide. Cards in one grid share a
+- One frame per device: desktop 16:10, mobile 9:16; page-type and Product previews 3:4 when mobile, 16:10 when desktop. Cards in one grid share a
   frame and a scale. A Screen taller than its frame is cropped where its pattern starts
   (`lib/representative-crops.ts`), not at random.
 - Images sit in a `--color-well` frame with a hairline; no shadows, no drawn browser or phone chrome.
@@ -99,8 +100,10 @@ Built on React `<ViewTransition>` and CSS; no animation library.
 English only for gallery text; labels, not explanations. Counts are exact and come from the data.
 
 ## Navigation and footer
-- Nav: wordmark, a page-type search field in the middle (hidden on a Kind's page types, which has its own),
-  the Narrow/Wide switch (Website only) and About. Phones: two rows (wordmark, About and switch; search); About moves to the footer only below 360 px. Filters on phones are one
+- Frame: the rail, header row and content sit in one centred frame, 88 px rail plus the 1360 px page
+  width, so the wordmark lines up with the rail's left edge and About with the content's right edge.
+- Nav: wordmark, a page-type search field in the middle (hidden on a Kind's page types, which has its own)
+  and About. Phones: two rows (wordmark and About; search); About moves to the footer only below 360 px. Filters on phones are one
   row that scrolls sideways.
 - Previous/Next replace the history entry, so the browser's Back returns to the list in one press.
 - Footer: one line, independence statement plus About and Request removal.

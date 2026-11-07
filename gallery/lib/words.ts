@@ -1,9 +1,10 @@
 // English wording and formatting for what the library data says. Source page titles stay as published.
 
-// The width a Website Screen was captured at. Never "Mobile" or "Desktop", which would read as a Product Kind (Mobile App).
+// The size a Website Screen was captured at. The Mobile App Product Kind lives in the rail, a different
+// place, so Website's own "Mobile" size does not clash with it.
 export const viewportLabel: Record<string, string> = {
-  desktop: 'Wide',
-  mobile: 'Narrow',
+  desktop: 'Desktop',
+  mobile: 'Mobile',
 };
 
 const categoryLabel: Record<string, string> = {
@@ -33,18 +34,18 @@ export function screensLabel(value: number) {
   return `${count(value)} ${value === 1 ? 'Screen' : 'Screens'}`;
 }
 
-// "1 Narrow Screen", "12 Wide Screens"
+// "1 Mobile Screen", "12 Desktop Screens"
 export function deviceScreensLabel(value: number, device: string) {
   return `${count(value)} ${viewportLabel[device]} ${value === 1 ? 'Screen' : 'Screens'}`;
 }
 
 // Only a Website has two widths, so only a Website's Screens are counted by width.
-// "12 Wide Screens" on a Website, "12 Screens" on a Web App or Mobile App.
+// "12 Desktop Screens" on a Website, "12 Screens" on a Web App or Mobile App.
 export function kindScreensLabel(kind: string, value: number, device: string) {
   return kind === 'website' ? deviceScreensLabel(value, device) : screensLabel(value);
 }
 
-// "Wide " for a Website, nothing for the other kinds: goes before "Screens" in a sentence.
+// "Desktop " for a Website, nothing for the other kinds: goes before "Screens" in a sentence.
 export function widthWord(kind: string, device: string) {
   return kind === 'website' ? `${viewportLabel[device]} ` : '';
 }

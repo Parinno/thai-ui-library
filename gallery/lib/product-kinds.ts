@@ -17,7 +17,7 @@ export function isKind(value: string | null | undefined): value is Kind {
   return KINDS.includes(value as Kind);
 }
 
-// The width choice (Narrow or Wide) belongs to Website only. A Web App is shown wide and a Mobile App narrow.
+// Desktop or Mobile is chosen only on a Website Product page. A Web App is shown at desktop size and a Mobile App at mobile size.
 export function kindDevice(kind: Kind, asked: Device): Device {
   if (kind === 'web-app') return 'desktop';
   if (kind === 'mobile-app') return 'mobile';

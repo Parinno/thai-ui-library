@@ -3,7 +3,7 @@
 // anything else is dropped, so no link is ever built from raw input.
 import type { ScreenResult } from '../../src/library-query.mjs';
 import { ACCESS, query } from './library';
-import { type Device, otherDevice, withDevice } from './device-mode';
+import { type Device, withDevice } from './device-mode';
 import { groupByPage, inPageOrder } from './page-groups';
 import { flavorHref, flowHref, productHref, withItem, type FlavorFilters } from './links';
 import type { Kind } from './product-kinds';
@@ -76,22 +76,11 @@ export function readScreenContext(params: SearchParams, screen: ScreenResult, pr
       return { kind: 'flow', productKind, flowId, device };
     }
   }
+  // Page types are listed at Desktop size only, so a Mobile Screen with no list named is opened from its Product.
+  if (productKind === 'website' && device === 'mobile') {
+    return { kind: 'product', productKind, productId: screen.product, month: query.listProductMonths({ access: ACCESS, id: screen.product, kind: productKind })[0], device };
+  }
   return { kind: 'flavor', productKind, flavorId: screen.flavor, device, filters: readFlavorFilters(productKind, params) };
-}
-
-// The same captured page on the other device, preferring a section of the same page type, then the
-// same section number, then its first section. Null when that page was not captured (or is not in
-// the public sample) on the other device.
-export function counterpartOf(screen: ScreenResult, device: Device = otherDevice(screen.viewport)) {
-  const source = query.getScreenSource({ access: ACCESS, id: screen.id });
-  const sections = query.searchScreens({ access: ACCESS, kind: source.kind, product: screen.product, viewport: device, limit: 100 }).results
-    .map((candidate) => ({ candidate, source: query.getScreenSource({ access: ACCESS, id: candidate.id }) }))
-    .filter((entry) => entry.source.pagePath === source.pagePath)
-    .sort((a, b) => a.source.section - b.source.section);
-  const sameFlavor = sections.filter((entry) => entry.candidate.flavor === screen.flavor);
-  const pick = sameFlavor.find((entry) => entry.source.section === source.section) ?? sameFlavor[0]
-    ?? sections.find((entry) => entry.source.section === source.section) ?? sections[0];
-  return pick?.candidate ?? null;
 }
 
 export function screenHref(screenId: string, context: BrowseContext) {
@@ -121,7 +110,7 @@ export function resultsHref(context: BrowseContext, screenId: string) {
 }
 
 export function listHref(context: BrowseContext) {
-  if (context.kind === 'flavor') return flavorHref(context.productKind, context.flavorId, context.device, context.filters);
+  if (context.kind === 'flavor') return flavorHref(context.productKind, context.flavorId, context.filters);
   if (context.kind === 'product') return productHref(context.productKind, context.productId, context.device, context.month);
   const flow = query.getFlow({ access: ACCESS, id: context.flowId });
   return flowHref(context.productKind, flow, context.device);

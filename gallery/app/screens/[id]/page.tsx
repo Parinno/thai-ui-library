@@ -8,10 +8,9 @@ import ScreenViewer from '@/components/screen-viewer';
 import { ACCESS, orNotFound, query } from '@/lib/library';
 import ScreenImage from '@/components/screen-image';
 import { isCaptureProblem } from '@/lib/capture-flags';
-import { contextLabel, counterpartOf, listHref, pageSections, readScreenContext, resultsFor, resultsHref, screenHref, type BrowseContext } from '@/lib/browse-context';
+import { contextLabel, listHref, pageSections, readScreenContext, resultsFor, resultsHref, screenHref, type BrowseContext } from '@/lib/browse-context';
 import { productHref } from '@/lib/links';
 import { kindLabel } from '@/lib/product-kinds';
-import { namedDevice } from '@/lib/device-mode';
 import { tileFrame } from '@/lib/tile-frames';
 import { screenImageName } from '@/lib/view-names';
 import { capturedDate, categoryName, count, flavorTitle, sectionLabel, viewportLabel } from '@/lib/words';
@@ -61,18 +60,6 @@ export default async function ScreenPage({ params, searchParams }: Props) {
   // The address names the Kind the header shows (none means Website); make it the Screen's own.
   const namedKind = Array.isArray(search.kind) ? search.kind[0] : search.kind;
   if ((namedKind ?? 'website') !== source.kind) redirect(screenHref(id, asked));
-
-  // The device switch names the other device: go to this page as captured there, in the same kind
-  // of list, or to that device's list when the page was not captured (or is not public) there.
-  const switchTo = namedDevice(search);
-  if (switchTo && switchTo !== screen.viewport && source.kind === 'website') {
-    const target = { ...asked, device: switchTo };
-    const counterpart = counterpartOf(screen, switchTo);
-    redirect(counterpart ? screenHref(counterpart.id, target) : listHref(target));
-  }
-
-  // An older link to a Wide Website Screen names no width; give it one, so the header shows Wide.
-  if (!switchTo && screen.viewport === 'desktop' && source.kind === 'website') redirect(screenHref(id, asked));
 
   let place = placeIn(asked, id);
   if (place.position < 0) place = placeIn({ kind: 'flavor', productKind: source.kind, flavorId: screen.flavor, device: screen.viewport, filters: {} }, id);
@@ -170,7 +157,7 @@ export default async function ScreenPage({ params, searchParams }: Props) {
               <dd><span className="source-text">{source.pageTitle ?? source.pagePath}</span></dd>
             </div>
             {section ? <div><dt>Section</dt><dd>{section.replace('Section ', '')}</dd></div> : null}
-            {source.kind === 'website' ? <div><dt>Width</dt><dd>{viewportLabel[screen.viewport]}</dd></div> : null}
+            {source.kind === 'website' ? <div><dt>Size</dt><dd>{viewportLabel[screen.viewport]}</dd></div> : null}
             <div><dt>Captured</dt><dd>{capturedOn}</dd></div>
             {screen.thaiRatio !== null ? <div><dt>Thai text</dt><dd>{Math.round(screen.thaiRatio * 100)}%</dd></div> : null}
           </dl>

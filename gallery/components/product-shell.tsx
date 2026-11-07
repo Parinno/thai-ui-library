@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import DeviceSwitch from './device-switch';
 import ItemSelect from './item-select';
 import ItemTree from './item-tree';
 import ScreenImage from './screen-image';
@@ -55,9 +56,12 @@ export default function ProductShell({ kind, product, preview, month, months, de
             <li><Link href={tabHref('flows', month)} aria-current={tab === 'flows' ? 'page' : undefined}>Flows</Link></li>
           </ul>
         </nav>
+        {kind === 'website' && tab === 'page-types' ? (
+          <DeviceSwitch current={device} hrefs={{ desktop: productHref(kind, product.id, 'desktop', month), mobile: productHref(kind, product.id, 'mobile', month) }} />
+        ) : null}
       </div>
 
-      <div className="product-body">
+      <div className={items.length > 0 ? 'product-body' : 'product-body product-body-flat'}>
         <aside className="product-side">
           {items.length > 0 ? <ItemTree label={treeLabel} items={items} selectedId={selectedId} hrefFor={itemHref} /> : null}
         </aside>

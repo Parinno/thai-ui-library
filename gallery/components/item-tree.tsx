@@ -21,8 +21,8 @@ function Level({ items, selectedId, hrefFor }: { items: TreeItem[]; selectedId: 
       {items.map((item) => (
         <li key={item.id}>
           <Link href={hrefFor(item.id)} aria-current={item.id === selectedId ? 'true' : undefined} scroll={false}>
-            <TreeIcon name={item.icon} />
-            <span className="item-tree-label">{item.label}</span>
+            {item.icon === 'group' ? null : <TreeIcon name={item.icon} />}
+            <span className="item-tree-label" title={item.label}>{item.label}</span>
             <span className="item-tree-count data">{count(item.count)}</span>
           </Link>
           {item.children ? <Level items={item.children} selectedId={selectedId} hrefFor={hrefFor} /> : null}
