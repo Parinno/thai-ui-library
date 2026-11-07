@@ -9,3 +9,8 @@
 node_modules/
 .playwright-mcp/
 !tests/fixtures/**
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
