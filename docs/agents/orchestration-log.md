@@ -703,3 +703,10 @@
 - Query module reused unmodified via a pinned `git archive e4546fc src/library-query.mjs` (same pattern as the publisher pin); gallery-mvp worktree not edited.
 - Transport stdio only, spawned per client, no port, no registration in any client config. Access fixed server-side to `public`.
 - Not touched: gallery :3140, frontend, collector + after-collector jobs, live DB/store (read-only use).
+
+## 2026-11-07 17:45 +07 — Backend + MCP readiness: local MCP works (owner t59u)
+
+- Verified first: no MCP server/config/SDK on any local branch; #24 open. Built `src/mcp-server.mjs` + `scripts/mcp-server.mjs` (SDK v2 2.4.0, stdio, public access fixed) over gallery-mvp `library-query.mjs` pinned at e4546fc (blob 165f103, unmodified). Commits 3ae6295, 885fc9e.
+- Real-client smoke on the live store (read only, store sha unchanged): initialize → notifications/initialized, protocol 2025-11-25, 5 tools; 200 servable of 213 (13 page-chrome), 12 returned at limit 1000, untagged 36; images 720 px, bytes = address; full-res/raw/traversal/file:/access:"member" refused; temp blocklist hides settrade/set.or.th. Tests 9/9 (gates proven by breaking them), other suites 21/21.
+- Untouched: gallery :3140, collector + after-collector jobs, DB 59 Versions, store 213. Nothing registered in any client config.
+- Needs Parin: client registration (user config), member access (ADR 0005 proposed), hosted (#31), gallery restart. Report: `docs/agents/backend-mcp-readiness.md`.

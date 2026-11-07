@@ -9,6 +9,7 @@
 | Local: capture folder → Postgres → face blur → published store → gallery query | **Works.** Smoke-tested on real collector output with an isolated DB and scratch store (evidence below) |
 | Local wiring on the dev DB `thai_ui` and the live store `~/thai-ui-library-data/published-sample` | **Live since 2026-11-07 ~16:55 +07** (owner-authorized). 36 new Screens from a real collector launchd run are published next to the 177 unchanged sample Screens. See "Live activation" |
 | After-collector automation | **Live since 2026-11-07 17:03 +07.** LaunchAgent `com.parin.thai-ui-library.data-service-after-collector` ticks every 10 min and runs ingest → blur → publish for each finished collector run, with lock, status and retry. No hand-run needed. See "After-collector automation" |
+| Local MCP server (stdio, public access) | **Works since 2026-11-07 17:40 +07** over the same published store; a real client smoke passed. Not registered in any client. See `docs/agents/backend-mcp-readiness.md` |
 | Running gallery on :3140 | **Still shows the old 177.** It caches `library.json` per process (started 14:51); new URLs 404 until Parin restarts it. Not restarted |
 | Hosted (Neon + R2, ADR 0001) | **Blocked: not configured.** There's no Neon or R2 account config, CLI, or env var on this Mac. See "Hosted blocker" |
 | Frontend | **No code change needed** for new Screens to appear. Two small adoption points are listed under "For the gallery" |
