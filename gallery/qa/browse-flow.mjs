@@ -443,6 +443,7 @@ async function run(browser, viewportName, viewport) {
   await page.goto(`${BASE}${screenPath}`, { timeout: STEP_MS });
   const directBack = await page.locator('.back-link').getAttribute('href');
   check(`${v} direct entry: back to the type, on the Screen's device`, directBack.startsWith(`/flavors/${mode.flavor}`) && inMode(directBack), directBack);
+  check(`${v} direct entry: the switch marks the Screen's device`, (await switchLink(mode.label).getAttribute('aria-current')) === 'true' && inMode(page.url()), page.url());
   await page.goto(`${BASE}${screenPath}?in=https://example.com&product=example.com`, { timeout: STEP_MS });
   const hrefs = await page.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
   check(`${v} edited context: no outside links built`, !hrefs.some((href) => href?.includes('example.com')));

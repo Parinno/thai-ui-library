@@ -87,6 +87,6 @@
   {
     "name": "slow4x: filter change animates cards, all ≤ 300 ms",
     "ok": true,
-    "detail": "{\"well\":115,\"::view-transition-group(screen-scbam-com__fund__mobile__t1)\":220,\"::view-transition-old(root)\":160,\"::view-transition-new(screen-scbam-com__fund__mobile__t1)\":220,\"::view-transition-old(screen-scbam-com__fund__mobile__t1)\":220,\"::view-transition-group(root)\":0,\"::view-transition\":0}"
+    "detail": "{\"well\":116,\"::view-transition-group(screen-scbam-com__fund__mobile__t1)\":220,\"::view-transition-old(root)\":160,\"::view-transition-new(screen-scbam-com__fund__mobile__t1)\":220,\"::view-transition-old(screen-scbam-com__fund__mobile__t1)\":220,\"::view-transition-group(root)\":0,\"::view-transition\":0}"
   }
 ]

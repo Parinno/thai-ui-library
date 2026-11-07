@@ -425,6 +425,11 @@
     "detail": "/flavors/fund-list#s-scbam.com__fund__mobile__t0"
   },
   {
+    "name": "mobile390 direct entry: the switch marks the Screen's device",
+    "ok": true,
+    "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t1"
+  },
+  {
     "name": "mobile390 edited context: no outside links built",
     "ok": true,
     "detail": ""
@@ -893,6 +898,11 @@
     "name": "desktop1440 direct entry: back to the type, on the Screen's device",
     "ok": true,
     "detail": "/flavors/article-page?device=desktop#s-krungsriasset.com__fund__desktop__t0"
+  },
+  {
+    "name": "desktop1440 direct entry: the switch marks the Screen's device",
+    "ok": true,
+    "detail": "http://localhost:3140/screens/krungsriasset.com__fund__desktop__t0?device=desktop"
   },
   {
     "name": "desktop1440 edited context: no outside links built",

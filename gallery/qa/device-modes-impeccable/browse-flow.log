@@ -83,6 +83,7 @@ PASS mobile390 filter: product options offered — All products7 | scbam.com6 | 
 PASS mobile390 empty: says there are no Mobile Screens — Awards and news cards has no Mobile Screens yet; it has 1 Desktop Screen.Show Desktop Screens
 PASS mobile390 empty: the switch lands on Desktop Screens — http://localhost:3140/flavors/awards-and-news-cards?device=desktop
 PASS mobile390 direct entry: back to the type, on the Screen's device — /flavors/fund-list#s-scbam.com__fund__mobile__t0
+PASS mobile390 direct entry: the switch marks the Screen's device — http://localhost:3140/screens/scbam.com__fund__mobile__t1
 PASS mobile390 edited context: no outside links built
 PASS mobile390 no console or page errors
 PASS mobile390 failed image: message shown
@@ -177,6 +178,7 @@ PASS desktop1440 filter: product options offered — All products7 | krungsriass
 PASS desktop1440 empty: says there are no Desktop Screens — App feature showcase has no Desktop Screens yet; it has 4 Mobile Screens.Show Mobile Screens
 PASS desktop1440 empty: the switch lands on Mobile Screens — http://localhost:3140/flavors/app-feature-showcase
 PASS desktop1440 direct entry: back to the type, on the Screen's device — /flavors/article-page?device=desktop#s-krungsriasset.com__fund__desktop__t0
+PASS desktop1440 direct entry: the switch marks the Screen's device — http://localhost:3140/screens/krungsriasset.com__fund__desktop__t0?device=desktop
 PASS desktop1440 edited context: no outside links built
 PASS desktop1440 no console or page errors
 PASS desktop1440 failed image: message shown
@@ -200,4 +202,4 @@ PASS desktop1440 /products/scbam.com: no broken images
 PASS desktop1440 product: every Screen image decodes once scrolled to — 2/2
 PASS desktop1440 full-res route stays closed — 404
 
-201/201 checks passed; screenshots in qa/device-modes-impeccable/browse-flow
+203/203 checks passed; screenshots in qa/device-modes-impeccable/browse-flow
