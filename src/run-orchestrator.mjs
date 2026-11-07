@@ -22,7 +22,7 @@ function pagesToCapture(product, config) {
 // siteConfigDir: folder of per-site YAML files (src/site-config.mjs)
 export async function runCapture({ products, store, storage, siteConfigDir, delayMs = 3000, settleMs = 2500, hostResolverRules }) {
   const runId = await store.startRun({ only: products.map((p) => p.domain) });
-  const report = { runId, products: 0, pages: 0, screens: 0, failures: [], skipped: [] };
+  const report = { runId, products: 0, pages: 0, screens: 0, failures: [], skipped: [], degraded: [] };
   const browser = await chromium.launch({
     headless: true,
     args: hostResolverRules ? [`--host-resolver-rules=${hostResolverRules}`] : [],
@@ -46,6 +46,7 @@ export async function runCapture({ products, store, storage, siteConfigDir, dela
       const productId = await store.upsertProduct(product);
       report.products++;
       let failed = false;
+      let degraded = false;
       for (const { url, pickedBy } of pagesToCapture(product, config)) {
         const pageId = await store.upsertPage(productId, url, pickedBy);
         report.pages++;
@@ -53,6 +54,10 @@ export async function runCapture({ products, store, storage, siteConfigDir, dela
           try {
             const page = await capturePage(browser, url, viewport, { settleMs, overrides: config });
             if (page.status && page.status >= 400) throw new Error(`HTTP ${page.status}`);
+            for (const reason of page.degraded) {
+              degraded = true;
+              report.degraded.push({ domain: product.domain, url, viewport, reason });
+            }
             for (const screen of await cutScreens(page)) {
               const imageKey = `screens/${createHash('sha256').update(screen.image).digest('hex')}.jpg`;
               await storage.put(imageKey, screen.image, 'image/jpeg');
@@ -69,7 +74,7 @@ export async function runCapture({ products, store, storage, siteConfigDir, dela
           await sleep(delayMs);
         }
       }
-      await store.recordProgress(runId, product.domain, 'capture', failed ? 'failed' : 'done');
+      await store.recordProgress(runId, product.domain, 'capture', failed ? 'failed' : degraded ? 'degraded' : 'done');
     }
   } finally {
     await browser.close();

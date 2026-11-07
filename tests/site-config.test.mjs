@@ -148,3 +148,14 @@ test('a selector typo fails that Website loudly instead of matching nothing', as
     'site config hideFixed: invalid CSS selector "#chat["',
   ]);
 });
+
+test('a consent selector whose click fails is reported as degraded, not passed silently', async () => {
+  const report = await runOrchestrator('stuckconsent.fixture.test');
+
+  const degraded = report.degraded.filter((d) => d.domain === 'stuckconsent.fixture.test');
+  assert.deepEqual(degraded.map((d) => d.viewport), ['desktop', 'mobile']);
+  for (const { reason } of degraded) assert.match(reason, /^site config consentSelectors: click on "#pdpa \.pdpa-ok" failed: /);
+  assert.deepEqual(report.failures, []);
+  const { rows } = await store.db.query(`SELECT progress->'stuckconsent.fixture.test'->>'capture' AS state FROM run WHERE id = $1`, [report.runId]);
+  assert.equal(rows[0].state, 'degraded');
+});

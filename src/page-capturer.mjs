@@ -56,11 +56,17 @@ async function hideElements(page, selectors) {
 }
 
 // Site config consentSelectors (#16): click the first visible match of each selector.
-async function clickConsentSelectors(page, selectors) {
+// A click that fails is added to degraded, so a configured selector that never works is not silent.
+async function clickConsentSelectors(page, selectors, degraded) {
   for (const selector of selectors) {
     const button = page.locator(selector).first();
     if (await button.isVisible().catch(() => false)) {
-      await button.click({ timeout: 3000 }).catch(() => {});
+      try {
+        await button.click({ timeout: 3000 });
+      } catch (error) {
+        const reason = `site config consentSelectors: click on ${JSON.stringify(selector)} failed: ${error.message.split('\n')[0]}`;
+        if (!degraded.includes(reason)) degraded.push(reason);
+      }
       await sleep(300);
     }
   }
@@ -87,20 +93,22 @@ function visibleTextBoxes() {
 }
 
 // overrides: the Website's site config (src/site-config.mjs); only the capture keys are used here.
-// returns { url, finalUrl, status, viewport, scale, cssHeight, heightCapped, image (PNG Buffer), textBoxes }
+// returns { url, finalUrl, status, viewport, scale, cssHeight, heightCapped, image (PNG Buffer), textBoxes, degraded }
+// degraded: reasons the capture went ahead but may not look as configured
 export async function capturePage(browser, url, viewport, { settleMs = 2500, overrides = {} } = {}) {
   const { consentSelectors = [], hideFixed = [], scrollContainer } = overrides;
   const context = await browser.newContext({ ...VIEWPORTS[viewport], ...THAI });
+  const degraded = [];
   try {
     const page = await context.newPage();
     const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await settle(page, settleMs);
     await checkSelectors(page, 'consentSelectors', consentSelectors);
     await checkSelectors(page, 'hideFixed', hideFixed);
-    await clickConsentSelectors(page, consentSelectors);
+    await clickConsentSelectors(page, consentSelectors, degraded);
     await hideElements(page, hideFixed);
     await scrollThrough(page, settleMs, scrollContainer);
-    await clickConsentSelectors(page, consentSelectors); // banners that appear on scroll
+    await clickConsentSelectors(page, consentSelectors, degraded); // banners that appear on scroll
     const fullHeight = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0));
     const cssHeight = Math.min(fullHeight, MAX_SHOT_CSS_HEIGHT[viewport]);
     const image = await page.screenshot({
@@ -120,6 +128,7 @@ export async function capturePage(browser, url, viewport, { settleMs = 2500, ove
       heightCapped: fullHeight > cssHeight,
       image,
       textBoxes,
+      degraded,
     };
   } finally {
     await context.close();
