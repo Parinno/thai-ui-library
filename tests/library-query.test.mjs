@@ -201,6 +201,10 @@ test('a product lists its capture months newest first, and a month shows screens
   assert.deepEqual(kindQuery.listProductMonths({ access: 'public', id: 'example-bank.test' }), ['2026-11', '2026-10', '2026-09']);
   assert.deepEqual(kindQuery.listProductMonths({ access: 'public', id: 'example-bank.test', kind: 'mobile-app' }), ['2026-11', '2026-09']);
   assert.deepEqual(kindQuery.listProductMonths({ access: 'public', id: 'example-bank.test', kind: 'website' }), ['2026-11', '2026-10']);
+  // A month with a Flow is a month of the Product even when no Screen changed in it.
+  const lateFlow = { id: 'late', productId: 'example-gov.test', kind: 'website', name: 'Late', capturedAt: '2026-12-05T09:00:00Z', screenIds: ['example-gov.test__login__mobile__t0'] };
+  const withLateFlow = createLibraryQuery({ ...withKinds, flows: [lateFlow] });
+  assert.deepEqual(withLateFlow.listProductMonths({ access: 'public', id: 'example-gov.test' }), ['2026-12', '2026-11']);
   const october = kindQuery.searchScreens({ access: 'member', product: 'example-bank.test', kind: 'website', month: '2026-10' });
   assert.deepEqual(everyScreenId(october.results), ['example-bank.test__funds__desktop__t0']);
   const september = kindQuery.searchScreens({ access: 'member', product: 'example-bank.test', kind: 'mobile-app', month: '2026-09' });

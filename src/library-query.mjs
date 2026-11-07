@@ -172,7 +172,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     return product;
   }
 
-  // The capture months a Product has servable Versions in (optionally for one kind), newest first.
+  // The capture months a Product has servable Versions or Flows in (optionally for one kind), newest first.
   function listProductMonths({ access, id, kind }) {
     getProduct({ access, id, kind });
     const months = new Set();
@@ -180,6 +180,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
       if (screen.productId !== id || (kind !== undefined && kindOf(screen) !== kind)) continue;
       for (const version of servableVersions(screen)) months.add(monthOf(version.capturedAt));
     }
+    for (const flow of listFlows({ access, kind, product: id })) months.add(flow.month);
     return [...months].sort().reverse();
   }
 
