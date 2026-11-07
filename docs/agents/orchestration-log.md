@@ -673,3 +673,10 @@
 - Found: the gallery reads a file store (`PUBLISHED_STORE`: `library.json` + `images/{full,public}/<sha256>.jpg`) through gallery-mvp `src/library-query.mjs`, not Postgres. Collector output is `captures/<date>/results.json {sites, results}` + `shots/<site>__<kind>__<viewport>.jpg`. Local Postgres `thai-ui-library-db-1` (:54329) healthy, `thai_ui` has 525 Products. No Neon/R2 config, CLI or env on this Mac → hosted path is a blocker (no signup/provisioning).
 - Plan: capture dir → `ingest` (Postgres rows, raw shot copied to private storage, blur `pending`) → `blur` (gallery-mvp `publisher` YuNet + 720px watermark code, pinned by `git archive`, unmodified) → `publish` (merge servable Versions into the store's `library.json`, atomically, existing entries untouched, blocklist applied).
 - Files: `db/schema.sql` (additive columns + partial unique index), `src/capture-ingest.mjs`, `src/library-publish.mjs`, `scripts/data-service.mjs`, `scripts/blur_worker.py`, tests under `tests/`, `docs/agents/data-service-handoff.md`. Tests and smoke use own DB names (`thai_ui_test_ds_*`, `thai_ui_ds_smoke_*`) and scratch folders.
+
+## 2026-11-07 17:00 +07 — Data service: local path working, hosted blocked
+
+- Commits (local): `4c08ac5` ingest/blur/publish, `9c4c888` tests, plus handoff doc. Report: `docs/agents/data-service-handoff.md`.
+- Smoke on real dry-run collector output (finnomena + sec.or.th), isolated DB `thai_ui_ds_smoke_1107`, scratch store: 27 Versions ingested, re-ingest adds 0, publish before blur lists 0, blur 27 done / 46 faces, publish 177 kept + 27 new, gallery-mvp `library-query.mjs` returns them at public access (cap 12, 720 px public image, full key refused), sec.or.th 0. Kill -9 mid-ingest: 0 half-recorded shots, resume completes.
+- Tests: data-service 6/6 (gates proven by breaking them: 4 fail), existing run/storage 5/5.
+- Not done, needs Parin: apply schema to `thai_ui` + first real `run` into the live store; Neon/R2 not configured (no account/config on this Mac) → no hosted integration.
