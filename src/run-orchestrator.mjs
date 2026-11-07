@@ -5,6 +5,8 @@
 // raw page captures are stored between stages.
 // A tile becomes a new Screen Version only when the change detector says it changed;
 // otherwise the Screen's latest Version is marked seen.
+// Polite: one page at a time (so never two on one host), a pause between pages, one retry
+// for a blocked or failed page-width. A failing Website never stops the run.
 // Not built yet: config stubs, page picking, blur, tag, review, embed, publish.
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
@@ -15,6 +17,22 @@ import { perceptualHash, hasChanged } from './change-detector.mjs';
 export const STAGES = ['seed', 'capture'];
 const VIEWPORT_ORDER = ['desktop', 'mobile'];
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Captures one page-width, retrying once if it comes back blocked or fails.
+// returns the captured page, or { outcome: 'blocked' | 'error', reasons } with nothing to store
+async function captureWithRetry(browser, url, viewport, { delayMs, settleMs }) {
+  let result;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    if (attempt > 1) await sleep(delayMs);
+    try {
+      result = await capturePage(browser, url, viewport, { settleMs });
+    } catch (error) {
+      result = { outcome: 'error', reasons: [error.message.split('\n')[0]] };
+    }
+    if (result.outcome === 'ok' || result.outcome === 'degraded') break;
+  }
+  return result;
+}
 
 // A stage is settled for a Product once it is done or failed; either way this run won't retry it.
 const isSettled = (progress, domain, stage) => ['done', 'failed'].includes(progress[domain]?.[stage]);
@@ -28,7 +46,7 @@ const earlierStagesDone = (progress, domain, stage) =>
 export async function runPipeline({ products, only = null, stage = null, store, storage, delayMs = 3000, settleMs = 2500, hostResolverRules }) {
   if (stage && !STAGES.includes(stage)) throw new Error(`unknown stage: ${stage}`);
   const run = await store.resumeOrStartRun({ only });
-  const report = { products: 0, pages: 0, screens: 0, newVersions: 0, unchanged: 0, failures: [], ...run.report, runId: run.id, resumed: run.resumed };
+  const report = { products: 0, pages: 0, screens: 0, newVersions: 0, unchanged: 0, outcomes: { ok: 0, degraded: 0, blocked: 0, error: 0 }, problems: [], ...run.report, runId: run.id, resumed: run.resumed };
   const progress = run.progress;
   let browser;
   const stageContext = {
@@ -78,31 +96,36 @@ const STAGE_STEPS = {
     await store.deleteRunVersions(runId, pageId);
     let failed = false;
     for (const viewport of VIEWPORT_ORDER) {
+      let page = await captureWithRetry(await browser(), product.homeUrl, viewport, { delayMs, settleMs });
       try {
-        const page = await capturePage(await browser(), product.homeUrl, viewport, { settleMs });
-        if (page.status && page.status >= 400) throw new Error(`HTTP ${page.status}`);
-        for (const screen of await cutScreens(page)) {
-          report.screens++;
-          const screenId = await store.upsertScreen(pageId, viewport, screen.tileIndex);
-          const latest = await store.latestScreenVersion(screenId);
-          const hash = await perceptualHash(screen.image);
-          if (latest && !hasChanged(latest.perceptualHash, hash)) {
-            await store.markScreenVersionSeen(latest.id);
-            report.unchanged++;
-            continue;
+        if (page.image) {
+          for (const screen of await cutScreens(page)) {
+            report.screens++;
+            const screenId = await store.upsertScreen(pageId, viewport, screen.tileIndex);
+            const latest = await store.latestScreenVersion(screenId);
+            const hash = await perceptualHash(screen.image);
+            if (latest && !hasChanged(latest.perceptualHash, hash)) {
+              await store.markScreenVersionSeen(latest.id);
+              report.unchanged++;
+              continue;
+            }
+            const imageKey = `screens/${createHash('sha256').update(screen.image).digest('hex')}.jpg`;
+            await storage.put(imageKey, screen.image, 'image/jpeg');
+            await store.addScreenVersion({
+              screenId, runId, imageKey, perceptualHash: hash,
+              tileText: screen.text, thaiRatio: screen.thaiRatio,
+            });
+            report.newVersions++;
           }
-          const imageKey = `screens/${createHash('sha256').update(screen.image).digest('hex')}.jpg`;
-          await storage.put(imageKey, screen.image, 'image/jpeg');
-          await store.addScreenVersion({
-            screenId, runId, imageKey, perceptualHash: hash,
-            tileText: screen.text, thaiRatio: screen.thaiRatio,
-          });
-          report.newVersions++;
         }
       } catch (error) {
-        failed = true;
-        report.failures.push({ domain: product.domain, url: product.homeUrl, viewport, error: error.message.split('\n')[0] });
+        page = { outcome: 'error', reasons: [error.message.split('\n')[0]] };
       }
+      report.outcomes[page.outcome]++;
+      if (page.outcome !== 'ok') {
+        report.problems.push({ domain: product.domain, url: product.homeUrl, viewport, outcome: page.outcome, reasons: page.reasons });
+      }
+      if (page.outcome === 'blocked' || page.outcome === 'error') failed = true;
       await sleep(delayMs);
     }
     return failed ? 'failed' : 'done';
