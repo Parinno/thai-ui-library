@@ -242,3 +242,10 @@
 - Gallery prod build on :3140 against the real store. Image route 404s traversal, full-res keys and `full` variant. Bug: unknown Flavor/Screen URLs answer HTTP 200 with the not-found page.
 - Polish phase started early: independent UI/UX QA + WCAG review running; fixes follow. Known: home sample all one site, Flavor names English-only (no Thai names in repo data), products named by domain.
 - No merge/push/deploy. Critical path needs no integration permission.
+
+## 2026-11-07 ~10:50 Asia/Bangkok — gallery polish pass done (review-ready ahead of 17:00)
+- Independent UI/UX QA (13 items) + WCAG 2.2 AA review (11 items, no AA blockers) → one fix pass on `Parinno/gallery-mvp`: `51642c7` Thai Flavor names (`data/flavor-names-th.json`, publisher rerun: 177 done, keys unchanged), `92e95d3` `getScreenSize`, `fff1423` real 404s + Thai UI names + varied home sample + Flavor index grouping + tile sizes, `f6facff` a11y/tap targets/header/contrast.
+- Verified: `test:query` 15/15, pytest 6/6, `next build` green; `/flavors/nope` `/screens/nope` `/products/nope` → 404 (cause: root `loading.tsx` streamed 200 before `notFound()`; removed); image route 404s full/made-up/traversal keys; 390 + 1440 screenshots of every page, 0 broken images, no horizontal scroll; main session eyeballed screen detail 390 + Flavor index 1440.
+- Run: `cd ~/orca/workspaces/thai-ui-library/gallery-mvp/gallery && npm run build && npm start` → http://localhost:3140 (currently running).
+- Known gaps: no route-level loading skeleton (removed for correct 404 status); Takedown/login are placeholders; products named by domain, categories null; prev/next limited to public cap 12; query service not yet behind MCP (#24 remainder).
+- Approval needed later (not now): merge `Parinno/gallery-mvp` into main. No merge/push/deploy done.
