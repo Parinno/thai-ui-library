@@ -249,3 +249,8 @@
 - Run: `cd ~/orca/workspaces/thai-ui-library/gallery-mvp/gallery && npm run build && npm start` → http://localhost:3140 (currently running).
 - Known gaps: no route-level loading skeleton (removed for correct 404 status); Takedown/login are placeholders; products named by domain, categories null; prev/next limited to public cap 12; query service not yet behind MCP (#24 remainder).
 - Approval needed later (not now): merge `Parinno/gallery-mvp` into main. No merge/push/deploy done.
+
+## 2026-11-07 Asia/Bangkok — UX review fixes: main session owns implementation
+- Scope (t36u/t37u via ORCH): findability on /flavors, truthful login/member affordances, return/prev-next context on Screen detail, home CTA scent, detail metadata disclosure, mobile zoom of the same blurred public image, image load failure/retry.
+- Worktree `gallery-mvp` only (`Parinno/gallery-mvp` from `f6facff`). No new workers, no merge/push/deploy/delete. Keep face-blur-only image route and real 404s (no loading.tsx).
+- New QA evidence will go to `gallery-mvp/qa/ux-review/` (bounded Playwright runs).
