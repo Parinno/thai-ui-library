@@ -1,3 +1,4 @@
+name: thai-ui-library
 services:
   db:
     image: pgvector/pgvector:pg17

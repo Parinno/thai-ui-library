@@ -8,3 +8,4 @@
 *.webp
 node_modules/
 .playwright-mcp/
+!tests/fixtures/**

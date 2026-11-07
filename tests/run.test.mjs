@@ -1,16 +1,12 @@
 // Seam 1: run the orchestrator CLI against fixture Websites, assert on rows and stored images.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { startFixtureServer } from './support/fixture-server.mjs';
 import { freshTestStore } from './support/test-store.mjs';
+import { runOrchestrator as runCli, screensOf as readScreens } from './support/orchestrator.mjs';
 import { createLocalFolderStorage } from '../src/storage.mjs';
 
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let fixtures, store, storage;
 
 before(async () => {
@@ -19,37 +15,16 @@ before(async () => {
   storage = createLocalFolderStorage(store.storageDir);
 });
 after(async () => {
-  await store.db.end();
+  await store.close();
   await fixtures.close();
 });
 
 async function runOrchestrator(...domains) {
-  await promisify(execFile)('node', ['scripts/run.mjs', '--seed', 'tests/fixtures/seed.jsonl', '--only', domains.join(',')], {
-    cwd: REPO,
-    env: {
-      ...process.env,
-      DATABASE_URL: store.databaseUrl,
-      STORAGE_DIR: store.storageDir,
-      CAPTURE_HOST_RESOLVER_RULES: fixtures.hostResolverRules,
-      CAPTURE_DELAY_MS: '0',
-      CAPTURE_SETTLE_MS: '0',
-    },
-    timeout: 120_000,
-  });
+  await runCli(store, fixtures, ['--only', domains.join(',')]);
 }
 
 async function screensOf(domain) {
-  const { rows } = await store.db.query(
-    `SELECT s.viewport, s.tile_index, v.image_key_full, v.tile_text, v.thai_ratio, pg.url
-       FROM screen_version v
-       JOIN screen s ON s.id = v.screen_id
-       JOIN page pg ON pg.id = s.page_id
-       JOIN product p ON p.id = pg.product_id
-      WHERE p.domain = $1
-      ORDER BY s.viewport, s.tile_index`,
-    [domain],
-  );
-  return rows;
+  return readScreens(store, domain);
 }
 
 async function storedImageSize(key) {
