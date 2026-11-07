@@ -1,0 +1,146 @@
+[
+  {
+    "page": "/",
+    "vp": "390x844",
+    "msgs": [
+      "startGroup: %c[impeccable] 1 anti-pattern found color: oklch(84% 0.19 80.46); font-weight: bold",
+      "log: %cflat-type-hierarchy%c Sizes: 13px, 14px, 16px, 20px, 22.2px (ratio 1.7:1) color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %cgradient-text%c background-clip: text + gradient color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ctheater-slop-phrase%c \"X theater\" color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node"
+    ]
+  },
+  {
+    "page": "/flavors",
+    "vp": "390x844",
+    "msgs": [
+      "startGroup: %c[impeccable] 3 anti-patterns found color: oklch(84% 0.19 80.46); font-weight: bold",
+      "log: %ccramped-padding%c 0px vertical padding (need ≥4.8px for 16px text) color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ccramped-padding%c 0px vertical padding (need ≥4.8px for 16px text) color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %cflat-type-hierarchy%c Sizes: 13px, 14px, 16px, 20px, 25px (ratio 1.9:1) color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %cgradient-text%c background-clip: text + gradient color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ctheater-slop-phrase%c \"X theater\" color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node"
+    ]
+  },
+  {
+    "page": "/flavors/article-page",
+    "vp": "390x844",
+    "msgs": [
+      "startGroup: %c[impeccable] 1 anti-pattern found color: oklch(84% 0.19 80.46); font-weight: bold",
+      "log: %cflat-type-hierarchy%c Sizes: 13px, 14px, 16px, 25px (ratio 1.9:1) color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %cgradient-text%c background-clip: text + gradient color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ctheater-slop-phrase%c \"X theater\" color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node"
+    ]
+  },
+  {
+    "page": "/products/finnomena.com",
+    "vp": "390x844",
+    "msgs": [
+      "startGroup: %c[impeccable] 1 anti-pattern found color: oklch(84% 0.19 80.46); font-weight: bold",
+      "log: %cflat-type-hierarchy%c Sizes: 13px, 14px, 16px, 25px (ratio 1.9:1) color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %cgradient-text%c background-clip: text + gradient color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ctheater-slop-phrase%c \"X theater\" color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node"
+    ]
+  },
+  {
+    "page": "/screens/finnomena.com__home__mobile__t0",
+    "vp": "390x844",
+    "msgs": [
+      "startGroup: %c[impeccable] 1 anti-pattern found color: oklch(84% 0.19 80.46); font-weight: bold",
+      "log: %csingle-font%c only font used is ibm plex sans thai color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %cflat-type-hierarchy%c Sizes: 13px, 14px, 16px, 20.7px (ratio 1.6:1) color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %cgradient-text%c background-clip: text + gradient color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ctheater-slop-phrase%c \"X theater\" color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node"
+    ]
+  },
+  {
+    "page": "/?device=desktop",
+    "vp": "390x844",
+    "msgs": [
+      "startGroup: %c[impeccable] 1 anti-pattern found color: oklch(84% 0.19 80.46); font-weight: bold",
+      "log: %cflat-type-hierarchy%c Sizes: 13px, 14px, 16px, 20px, 22.2px (ratio 1.7:1) color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %cgradient-text%c background-clip: text + gradient color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ctheater-slop-phrase%c \"X theater\" color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node"
+    ]
+  },
+  {
+    "page": "/flavors?device=desktop",
+    "vp": "390x844",
+    "msgs": [
+      "startGroup: %c[impeccable] 3 anti-patterns found color: oklch(84% 0.19 80.46); font-weight: bold",
+      "log: %ccramped-padding%c 0px vertical padding (need ≥4.8px for 16px text) color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ccramped-padding%c 0px vertical padding (need ≥4.8px for 16px text) color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %cflat-type-hierarchy%c Sizes: 13px, 14px, 16px, 20px, 25px (ratio 1.9:1) color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %cgradient-text%c background-clip: text + gradient color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ctheater-slop-phrase%c \"X theater\" color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node"
+    ]
+  },
+  {
+    "page": "/",
+    "vp": "1440x900",
+    "msgs": [
+      "startGroup: %c[impeccable] 1 anti-pattern found color: oklch(84% 0.19 80.46); font-weight: bold",
+      "log: %cgradient-text%c background-clip: text + gradient color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ctheater-slop-phrase%c \"X theater\" color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node"
+    ]
+  },
+  {
+    "page": "/flavors",
+    "vp": "1440x900",
+    "msgs": [
+      "startGroup: %c[impeccable] 3 anti-patterns found color: oklch(84% 0.19 80.46); font-weight: bold",
+      "log: %ccramped-padding%c 0px vertical padding (need ≥4.8px for 16px text) color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ccramped-padding%c 0px vertical padding (need ≥4.8px for 16px text) color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %cgradient-text%c background-clip: text + gradient color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ctheater-slop-phrase%c \"X theater\" color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node"
+    ]
+  },
+  {
+    "page": "/flavors/article-page",
+    "vp": "1440x900",
+    "msgs": [
+      "startGroup: %c[impeccable] 1 anti-pattern found color: oklch(84% 0.19 80.46); font-weight: bold",
+      "log: %cgradient-text%c background-clip: text + gradient color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ctheater-slop-phrase%c \"X theater\" color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node"
+    ]
+  },
+  {
+    "page": "/products/finnomena.com",
+    "vp": "1440x900",
+    "msgs": [
+      "startGroup: %c[impeccable] 1 anti-pattern found color: oklch(84% 0.19 80.46); font-weight: bold",
+      "log: %cgradient-text%c background-clip: text + gradient color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ctheater-slop-phrase%c \"X theater\" color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node"
+    ]
+  },
+  {
+    "page": "/screens/finnomena.com__home__mobile__t0",
+    "vp": "1440x900",
+    "msgs": [
+      "startGroup: %c[impeccable] 1 anti-pattern found color: oklch(84% 0.19 80.46); font-weight: bold",
+      "log: %csingle-font%c only font used is ibm plex sans thai color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %cflat-type-hierarchy%c Sizes: 13px, 14px, 16px, 25px (ratio 1.9:1) color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %cgradient-text%c background-clip: text + gradient color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ctheater-slop-phrase%c \"X theater\" color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node"
+    ]
+  },
+  {
+    "page": "/?device=desktop",
+    "vp": "1440x900",
+    "msgs": [
+      "startGroup: %c[impeccable] 1 anti-pattern found color: oklch(84% 0.19 80.46); font-weight: bold",
+      "log: %cgradient-text%c background-clip: text + gradient color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ctheater-slop-phrase%c \"X theater\" color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node"
+    ]
+  },
+  {
+    "page": "/flavors?device=desktop",
+    "vp": "1440x900",
+    "msgs": [
+      "startGroup: %c[impeccable] 3 anti-patterns found color: oklch(84% 0.19 80.46); font-weight: bold",
+      "log: %ccramped-padding%c 0px vertical padding (need ≥4.8px for 16px text) color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ccramped-padding%c 0px vertical padding (need ≥4.8px for 16px text) color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %cgradient-text%c background-clip: text + gradient color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node",
+      "log: %ctheater-slop-phrase%c \"X theater\" color: oklch(84% 0.19 80.46); font-weight: bold color: inherit JSHandle@node"
+    ]
+  }
+]

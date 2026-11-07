@@ -1,0 +1,862 @@
+[
+  {
+    "name": "mobile390 home: every Screen image decodes once scrolled to",
+    "ok": true,
+    "detail": "21/21"
+  },
+  {
+    "name": "mobile390 home: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 home: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "mobile390 home: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 home: no sign-in link",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 home: no block page or covered tile featured",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 home: capture-problem page types not in the rail",
+    "ok": true,
+    "detail": "/flavors/article-page /flavors/home-page /flavors/about-page /flavors/news-list /flavors/product-marketing-page /flavors/fund-list /flavors/how-to-steps /flavors/promo-banner /flavors/document-download-list /flavors/fund-lineup-grid /flavors/app-feature-showcase /flavors/company-history-timeline"
+  },
+  {
+    "name": "mobile390 home: rail starts aligned with the next card peeking",
+    "ok": true,
+    "detail": "{\"scrollLeft\":0,\"first\":16,\"peek\":true,\"more\":true}"
+  },
+  {
+    "name": "mobile390 home: rail cards reached by Tab are fully in view",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 finder: no-results message",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 finder: Escape clears and keeps focus",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 finder: English match",
+    "ok": true,
+    "detail": "1 of 40 page types"
+  },
+  {
+    "name": "mobile390 finder: query kept in address",
+    "ok": true,
+    "detail": "http://localhost:3140/flavors?q=fund+list"
+  },
+  {
+    "name": "mobile390 finder: Thai match",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 finder: every Screen image decodes once scrolled to",
+    "ok": true,
+    "detail": "5/5"
+  },
+  {
+    "name": "mobile390 all page types: every Screen image decodes once scrolled to",
+    "ok": true,
+    "detail": "38/38"
+  },
+  {
+    "name": "mobile390 preview fund-nav-prices: hand-picked Screen, cropped to its pattern",
+    "ok": true,
+    "detail": "{\"src\":\"/img/public/779158c42848ed835378eb686d53cd6c85fcda770aaaf1ff111d8105166d2ca6.jpg\",\"position\":\"center 31.9%\"}"
+  },
+  {
+    "name": "mobile390 preview fund-lineup-grid: hand-picked Screen, cropped to its pattern",
+    "ok": true,
+    "detail": "{\"src\":\"/img/public/ea6abe7448d685324f4bdf61d1cb076a1e9963a7fd86999633fb960d01e4b908.jpg\",\"position\":\"center 5%\"}"
+  },
+  {
+    "name": "mobile390 finder: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 finder: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "mobile390 finder: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 finder: Tab reaches a result with visible focus",
+    "ok": true,
+    "detail": "solid 2px"
+  },
+  {
+    "name": "mobile390 finder: Enter opens the type",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 filter: device narrows the list",
+    "ok": true,
+    "detail": "3 → 2"
+  },
+  {
+    "name": "mobile390 filter: current option marked",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 flavor filtered: every Screen image decodes once scrolled to",
+    "ok": true,
+    "detail": "2/2"
+  },
+  {
+    "name": "mobile390 cards: captions tell the cards apart",
+    "ok": true,
+    "detail": "scbam.comข้อมูลกองทุนรวม6 of 6 sections | finnomena.comFinnomena - ซื้อขายกองทุนรวม พร้อมแหล่งความรู้การลงทุน1 of 6 sections"
+  },
+  {
+    "name": "mobile390 cards: captions do not repeat the page type",
+    "ok": true,
+    "detail": "scbam.comข้อมูลกองทุนรวม6 of 6 sections"
+  },
+  {
+    "name": "mobile390 flavor filtered: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 flavor filtered: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "mobile390 flavor filtered: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 screen: carries the filter",
+    "ok": true,
+    "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t1?device=mobile"
+  },
+  {
+    "name": "mobile390 screen: real image loaded",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 screen: image is the public variant",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 screen: back link names the filtered list",
+    "ok": true,
+    "detail": "← Back to Fund list · Mobile"
+  },
+  {
+    "name": "mobile390 screen: position shown in the list",
+    "ok": true,
+    "detail": "2 / 7"
+  },
+  {
+    "name": "mobile390 screen: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 screen: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "mobile390 screen: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 screen: targets ≥44px tall",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 screen: sections of the page in order, current marked",
+    "ok": true,
+    "detail": "Section 1 | Section 2 | Section 3 | Section 4 | Section 5 | Section 6"
+  },
+  {
+    "name": "mobile390 screen: → moves within the filtered list",
+    "ok": true,
+    "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t2?device=mobile"
+  },
+  {
+    "name": "mobile390 screen: ← moves back",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 screen: quick → ← ends on the starting Screen",
+    "ok": true,
+    "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t1?device=mobile · 2 / 7"
+  },
+  {
+    "name": "mobile390 screen: quick → → ← ends one Screen on",
+    "ok": true,
+    "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t2?device=mobile · 3 / 7"
+  },
+  {
+    "name": "mobile390 screen: pager matches after quick keys",
+    "ok": true,
+    "detail": "3 / 7"
+  },
+  {
+    "name": "mobile390 screen: two quick clicks on Next go two Screens on",
+    "ok": true,
+    "detail": "4 / 7 · http://localhost:3140/screens/scbam.com__fund__mobile__t3?device=mobile"
+  },
+  {
+    "name": "mobile390 screen: browser Back after quick steps returns to a Screen of the list",
+    "ok": true,
+    "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t1?device=mobile"
+  },
+  {
+    "name": "mobile390 zoom: same public image at its own width",
+    "ok": true,
+    "detail": "{\"shown\":720,\"natural\":720,\"src\":\"/img/public/cafe9d7c9c4ac224a6e45fbec8552637e5c6788715b089a2bab7528eddf89988.jpg\"}"
+  },
+  {
+    "name": "mobile390 zoom: focus moves to the image",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 zoomed: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 zoomed: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "mobile390 zoomed: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 zoom: right edge shaded while more is hidden",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 zoom: arrows pan the image, not the Screen",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 zoom: › button pans to the rest",
+    "ok": true,
+    "detail": "380 of 380"
+  },
+  {
+    "name": "mobile390 zoom: left edge shaded, right edge clear at the end",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 zoom: fit button stays on screen while scrolling",
+    "ok": true,
+    "detail": "{\"x\":239.21875,\"y\":9,\"width\":125.78125,\"height\":44}"
+  },
+  {
+    "name": "mobile390 zoom: Escape fits it again",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 return: filter kept",
+    "ok": true,
+    "detail": "http://localhost:3140/flavors/fund-list?device=mobile#s-scbam.com__fund__mobile__t0"
+  },
+  {
+    "name": "mobile390 return: anchored at the card",
+    "ok": true,
+    "detail": "http://localhost:3140/flavors/fund-list?device=mobile#s-scbam.com__fund__mobile__t0"
+  },
+  {
+    "name": "mobile390 return: card is on screen",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 browser back: filter and scroll kept",
+    "ok": true,
+    "detail": "list 42px, after back 228px"
+  },
+  {
+    "name": "mobile390 filter: product options offered",
+    "ok": true,
+    "detail": "All7 | scbam.com6 | finnomena.com1"
+  },
+  {
+    "name": "mobile390 direct entry: back to the type",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 edited context: no outside links built",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 no console or page errors",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 failed image: message shown",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 failed image: retry loads it",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 /flavors/nope is 404",
+    "ok": true,
+    "detail": "404"
+  },
+  {
+    "name": "mobile390 /screens/nope is 404",
+    "ok": true,
+    "detail": "404"
+  },
+  {
+    "name": "mobile390 /products/nope is 404",
+    "ok": true,
+    "detail": "404"
+  },
+  {
+    "name": "mobile390 404 page: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 /about: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 /about: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "mobile390 /about: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 /takedown: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 /takedown: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "mobile390 /takedown: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 /login: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 /login: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "mobile390 /login: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 /products/scbam.com: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 /products/scbam.com: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "mobile390 /products/scbam.com: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "mobile390 product: every Screen image decodes once scrolled to",
+    "ok": true,
+    "detail": "3/3"
+  },
+  {
+    "name": "mobile390 full-res route stays closed",
+    "ok": true,
+    "detail": "404"
+  },
+  {
+    "name": "desktop1440 home: every Screen image decodes once scrolled to",
+    "ok": true,
+    "detail": "21/21"
+  },
+  {
+    "name": "desktop1440 home: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 home: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "desktop1440 home: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 home: no sign-in link",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 home: no block page or covered tile featured",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 home: capture-problem page types not in the rail",
+    "ok": true,
+    "detail": "/flavors/article-page /flavors/home-page /flavors/about-page /flavors/news-list /flavors/product-marketing-page /flavors/fund-list /flavors/how-to-steps /flavors/promo-banner /flavors/document-download-list /flavors/fund-lineup-grid /flavors/app-feature-showcase /flavors/company-history-timeline"
+  },
+  {
+    "name": "desktop1440 finder: no-results message",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 finder: Escape clears and keeps focus",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 finder: English match",
+    "ok": true,
+    "detail": "1 of 40 page types"
+  },
+  {
+    "name": "desktop1440 finder: query kept in address",
+    "ok": true,
+    "detail": "http://localhost:3140/flavors?q=fund+list"
+  },
+  {
+    "name": "desktop1440 finder: Thai match",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 finder: every Screen image decodes once scrolled to",
+    "ok": true,
+    "detail": "5/5"
+  },
+  {
+    "name": "desktop1440 all page types: every Screen image decodes once scrolled to",
+    "ok": true,
+    "detail": "38/38"
+  },
+  {
+    "name": "desktop1440 preview fund-nav-prices: hand-picked Screen, cropped to its pattern",
+    "ok": true,
+    "detail": "{\"src\":\"/img/public/779158c42848ed835378eb686d53cd6c85fcda770aaaf1ff111d8105166d2ca6.jpg\",\"position\":\"center 31.9%\"}"
+  },
+  {
+    "name": "desktop1440 preview fund-lineup-grid: hand-picked Screen, cropped to its pattern",
+    "ok": true,
+    "detail": "{\"src\":\"/img/public/ea6abe7448d685324f4bdf61d1cb076a1e9963a7fd86999633fb960d01e4b908.jpg\",\"position\":\"center 5%\"}"
+  },
+  {
+    "name": "desktop1440 finder: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 finder: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "desktop1440 finder: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 finder: Tab reaches a result with visible focus",
+    "ok": true,
+    "detail": "solid 2px"
+  },
+  {
+    "name": "desktop1440 finder: Enter opens the type",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 filter: device narrows the list",
+    "ok": true,
+    "detail": "3 → 2"
+  },
+  {
+    "name": "desktop1440 filter: current option marked",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 flavor filtered: every Screen image decodes once scrolled to",
+    "ok": true,
+    "detail": "2/2"
+  },
+  {
+    "name": "desktop1440 cards: captions tell the cards apart",
+    "ok": true,
+    "detail": "scbam.comข้อมูลกองทุนรวม6 of 6 sections | finnomena.comFinnomena - ซื้อขายกองทุนรวม พร้อมแหล่งความรู้การลงทุน1 of 6 sections"
+  },
+  {
+    "name": "desktop1440 cards: captions do not repeat the page type",
+    "ok": true,
+    "detail": "scbam.comข้อมูลกองทุนรวม6 of 6 sections"
+  },
+  {
+    "name": "desktop1440 flavor filtered: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 flavor filtered: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "desktop1440 flavor filtered: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 screen: carries the filter",
+    "ok": true,
+    "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t1?device=mobile"
+  },
+  {
+    "name": "desktop1440 screen: real image loaded",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 screen: image is the public variant",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 screen: back link names the filtered list",
+    "ok": true,
+    "detail": "← Back to Fund list · Mobile"
+  },
+  {
+    "name": "desktop1440 screen: position shown in the list",
+    "ok": true,
+    "detail": "2 / 7"
+  },
+  {
+    "name": "desktop1440 screen: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 screen: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "desktop1440 screen: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 screen: targets ≥44px tall",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 screen: sections of the page in order, current marked",
+    "ok": true,
+    "detail": "Section 1 | Section 2 | Section 3 | Section 4 | Section 5 | Section 6"
+  },
+  {
+    "name": "desktop1440 screen: → moves within the filtered list",
+    "ok": true,
+    "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t2?device=mobile"
+  },
+  {
+    "name": "desktop1440 screen: ← moves back",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 screen: quick → ← ends on the starting Screen",
+    "ok": true,
+    "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t1?device=mobile · 2 / 7"
+  },
+  {
+    "name": "desktop1440 screen: quick → → ← ends one Screen on",
+    "ok": true,
+    "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t2?device=mobile · 3 / 7"
+  },
+  {
+    "name": "desktop1440 screen: pager matches after quick keys",
+    "ok": true,
+    "detail": "3 / 7"
+  },
+  {
+    "name": "desktop1440 screen: two quick clicks on Next go two Screens on",
+    "ok": true,
+    "detail": "4 / 7 · http://localhost:3140/screens/scbam.com__fund__mobile__t3?device=mobile"
+  },
+  {
+    "name": "desktop1440 screen: browser Back after quick steps returns to a Screen of the list",
+    "ok": true,
+    "detail": "http://localhost:3140/screens/scbam.com__fund__mobile__t1?device=mobile"
+  },
+  {
+    "name": "desktop1440 zoom: same public image at its own width",
+    "ok": true,
+    "detail": "{\"shown\":720,\"natural\":720,\"src\":\"/img/public/cafe9d7c9c4ac224a6e45fbec8552637e5c6788715b089a2bab7528eddf89988.jpg\"}"
+  },
+  {
+    "name": "desktop1440 zoom: focus moves to the image",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 zoomed: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 zoomed: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "desktop1440 zoomed: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 zoom: right edge shaded while more is hidden",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 zoom: arrows pan the image, not the Screen",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 zoom: › button pans to the rest",
+    "ok": true,
+    "detail": "298 of 298"
+  },
+  {
+    "name": "desktop1440 zoom: left edge shaded, right edge clear at the end",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 zoom: fit button stays on screen while scrolling",
+    "ok": true,
+    "detail": "{\"x\":377.21875,\"y\":70,\"width\":125.78125,\"height\":44}"
+  },
+  {
+    "name": "desktop1440 zoom: Escape fits it again",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 return: filter kept",
+    "ok": true,
+    "detail": "http://localhost:3140/flavors/fund-list?device=mobile#s-scbam.com__fund__mobile__t0"
+  },
+  {
+    "name": "desktop1440 return: anchored at the card",
+    "ok": true,
+    "detail": "http://localhost:3140/flavors/fund-list?device=mobile#s-scbam.com__fund__mobile__t0"
+  },
+  {
+    "name": "desktop1440 return: card is on screen",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 browser back: filter and scroll kept",
+    "ok": true,
+    "detail": "list 154px, after back 295px"
+  },
+  {
+    "name": "desktop1440 filter: product options offered",
+    "ok": true,
+    "detail": "All7 | scbam.com6 | finnomena.com1"
+  },
+  {
+    "name": "desktop1440 direct entry: back to the type",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 edited context: no outside links built",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 no console or page errors",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 failed image: message shown",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 failed image: retry loads it",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 /flavors/nope is 404",
+    "ok": true,
+    "detail": "404"
+  },
+  {
+    "name": "desktop1440 /screens/nope is 404",
+    "ok": true,
+    "detail": "404"
+  },
+  {
+    "name": "desktop1440 /products/nope is 404",
+    "ok": true,
+    "detail": "404"
+  },
+  {
+    "name": "desktop1440 404 page: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 /about: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 /about: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "desktop1440 /about: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 /takedown: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 /takedown: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "desktop1440 /takedown: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 /login: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 /login: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "desktop1440 /login: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 /products/scbam.com: gallery text is English",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 /products/scbam.com: no horizontal overflow",
+    "ok": true,
+    "detail": "overflow 0px"
+  },
+  {
+    "name": "desktop1440 /products/scbam.com: no broken images",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "desktop1440 product: every Screen image decodes once scrolled to",
+    "ok": true,
+    "detail": "3/3"
+  },
+  {
+    "name": "desktop1440 full-res route stays closed",
+    "ok": true,
+    "detail": "404"
+  }
+]

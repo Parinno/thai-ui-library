@@ -1,0 +1,205 @@
+PASS mobile390 home: Mobile is the default mode
+PASS mobile390 switch: focus ring shows at once — solid 2px
+PASS mobile390 home: every Screen card is Mobile
+PASS mobile390 home: page type, product and header links keep the mode
+PASS mobile390 home: counts name the device — 110 Mobile Screens · 10 products · 39 page types
+PASS mobile390 home: every Screen image decodes once scrolled to — 21/21
+PASS mobile390 home: gallery text is English
+PASS mobile390 home: no horizontal overflow — overflow 0px
+PASS mobile390 home: no broken images
+PASS mobile390 home: no sign-in link
+PASS mobile390 home: no block page or covered tile featured
+PASS mobile390 home: capture-problem page types not in the rail — /flavors/article-page /flavors/about-page /flavors/news-list /flavors/fund-list /flavors/home-page /flavors/promo-banner /flavors/how-to-steps /flavors/product-marketing-page /flavors/app-feature-showcase /flavors/fund-lineup-grid /flavors/document-download-list /flavors/company-history-timeline
+PASS mobile390 home: rail starts aligned with the next card peeking — {"scrollLeft":0,"first":16,"peek":true,"more":true}
+PASS mobile390 home: rail cards reached by Tab are fully in view
+PASS mobile390 page types: mode kept from the header link — http://localhost:3140/flavors
+PASS mobile390 page types: previews in the Mobile frame — 3 / 4
+PASS mobile390 page types: says which types are Desktop only, with a way there — 1 more page type has Desktop Screens only. Show Desktop page types
+PASS mobile390 finder: no-results message
+PASS mobile390 finder: Escape clears and keeps focus
+PASS mobile390 finder: English match — 1 of 39 page types
+PASS mobile390 finder: query and mode kept in address — http://localhost:3140/flavors?q=fund+list
+PASS mobile390 finder: Thai match
+PASS mobile390 finder: every Screen image decodes once scrolled to — 5/5
+PASS mobile390 all page types: every Screen image decodes once scrolled to — 37/37
+PASS mobile390 preview fund-nav-prices: hand-picked Screen, cropped to its pattern — {"src":"/img/public/779158c42848ed835378eb686d53cd6c85fcda770aaaf1ff111d8105166d2ca6.jpg","position":"center 31.9%"}
+PASS mobile390 preview fund-lineup-grid: hand-picked Screen, cropped to its pattern — {"src":"/img/public/ea6abe7448d685324f4bdf61d1cb076a1e9963a7fd86999633fb960d01e4b908.jpg","position":"center 5%"}
+PASS mobile390 finder: gallery text is English
+PASS mobile390 finder: no horizontal overflow — overflow 0px
+PASS mobile390 finder: no broken images
+PASS mobile390 finder: Tab reaches a result with visible focus — solid 2px
+PASS mobile390 finder: Enter opens the type in the same mode — http://localhost:3140/flavors/fund-list
+PASS mobile390 list: no device filter and no "All devices"
+PASS mobile390 list: every card is Mobile, linking in mode — /screens/scbam.com__fund__mobile__t1 /screens/finnomena.com__home__mobile__t2
+PASS mobile390 list: count names the device — 7 Mobile Screens
+PASS mobile390 filter: product narrows within Mobile, counts agree — 6 cards' Screens vs option 6 · http://localhost:3140/flavors/fund-list?product=scbam.com
+PASS mobile390 filter: current option marked
+PASS mobile390 filter: Clear keeps the mode — http://localhost:3140/flavors/fund-list
+PASS mobile390 flavor list: every Screen image decodes once scrolled to — 2/2
+PASS mobile390 cards: captions tell the cards apart — scbam.comข้อมูลกองทุนรวม6 sections | finnomena.comFinnomena - ซื้อขายกองทุนรวม พร้อมแหล่งความรู้การลงทุน1 of 6 sections shown
+PASS mobile390 cards: captions do not repeat the page type — scbam.comข้อมูลกองทุนรวม6 sections
+PASS mobile390 flavor list: gallery text is English
+PASS mobile390 flavor list: no horizontal overflow — overflow 0px
+PASS mobile390 flavor list: no broken images
+PASS mobile390 screen: a Mobile Screen, mode kept — http://localhost:3140/screens/scbam.com__fund__mobile__t1
+PASS mobile390 screen: real image loaded
+PASS mobile390 screen: image is the public variant
+PASS mobile390 screen: back link names the list — ← Back to Fund list
+PASS mobile390 screen: position counted in the Mobile list only — 2 / 7 vs list 7
+PASS mobile390 screen: Previous/Next stay on Mobile — /screens/scbam.com__fund__mobile__t0 /screens/scbam.com__fund__mobile__t2
+PASS mobile390 screen: gallery text is English
+PASS mobile390 screen: no horizontal overflow — overflow 0px
+PASS mobile390 screen: no broken images
+PASS mobile390 screen: targets ≥44px tall
+PASS mobile390 screen: sections of the page in order, current marked — Section 1 | Section 2 | Section 3 | Section 4 | Section 5 | Section 6
+PASS mobile390 screen: → moves within the Mobile list — http://localhost:3140/screens/scbam.com__fund__mobile__t2
+PASS mobile390 screen: ← moves back
+PASS mobile390 screen: quick → ← ends on the starting Screen — http://localhost:3140/screens/scbam.com__fund__mobile__t1 · 2 / 7
+PASS mobile390 screen: quick → → ← ends one Screen on — http://localhost:3140/screens/scbam.com__fund__mobile__t2 · 3 / 7
+PASS mobile390 screen: pager matches after quick keys — 3 / 7
+PASS mobile390 screen: two quick clicks on Next go two Screens on — 4 / 7 · http://localhost:3140/screens/scbam.com__fund__mobile__t3
+PASS mobile390 screen: browser Back after steps returns to the list — http://localhost:3140/flavors/fund-list
+PASS mobile390 switch on a Screen: same page on Desktop, or that device's list — http://localhost:3140/screens/scbam.com__fund__desktop__t1?device=desktop
+PASS mobile390 switch on a Screen: its Previous/Next are Desktop — /screens/scbam.com__fund__desktop__t0?device=desktop
+PASS mobile390 switch on a Screen: Desktop marked current
+PASS mobile390 switch on a Screen: Back returns to the Mobile Screen — http://localhost:3140/screens/scbam.com__fund__mobile__t1
+PASS mobile390 product: Mobile Screens only, mode kept — http://localhost:3140/products/scbam.com
+PASS mobile390 zoom: same public image at its own width — {"shown":720,"natural":720,"src":"/img/public/cafe9d7c9c4ac224a6e45fbec8552637e5c6788715b089a2bab7528eddf89988.jpg"}
+PASS mobile390 zoom: focus moves to the image
+PASS mobile390 zoomed: gallery text is English
+PASS mobile390 zoomed: no horizontal overflow — overflow 0px
+PASS mobile390 zoomed: no broken images
+PASS mobile390 zoom: right edge shaded while more is hidden
+PASS mobile390 zoom: arrows pan the image, not the Screen
+PASS mobile390 zoom: › button pans to the rest — 380 of 380
+PASS mobile390 zoom: left edge shaded, right edge clear at the end
+PASS mobile390 zoom: fit button stays on screen while scrolling — {"x":239.21875,"y":9,"width":125.78125,"height":44}
+PASS mobile390 zoom: Escape fits it again
+PASS mobile390 return: mode kept — http://localhost:3140/flavors/fund-list#s-scbam.com__fund__mobile__t0
+PASS mobile390 return: anchored at the card — http://localhost:3140/flavors/fund-list#s-scbam.com__fund__mobile__t0
+PASS mobile390 return: card is on screen
+PASS mobile390 browser back: mode and scroll kept — list 0px, after back 41px
+PASS mobile390 filter: product options offered — All products7 | scbam.com6 | finnomena.com1
+PASS mobile390 empty: says there are no Mobile Screens — Awards and news cards has no Mobile Screens yet; it has 1 Desktop Screen.Show Desktop Screens
+PASS mobile390 empty: the switch lands on Desktop Screens — http://localhost:3140/flavors/awards-and-news-cards?device=desktop
+PASS mobile390 direct entry: back to the type, on the Screen's device — /flavors/fund-list#s-scbam.com__fund__mobile__t0
+PASS mobile390 direct entry: the switch marks the Screen's device — http://localhost:3140/screens/scbam.com__fund__mobile__t1
+PASS mobile390 edited context: no outside links built
+PASS mobile390 no console or page errors
+PASS mobile390 failed image: message shown
+PASS mobile390 failed image: retry loads it
+PASS mobile390 /flavors/nope is 404 — 404
+PASS mobile390 /screens/nope is 404 — 404
+PASS mobile390 /products/nope is 404 — 404
+PASS mobile390 404 page: gallery text is English
+PASS mobile390 /about: gallery text is English
+PASS mobile390 /about: no horizontal overflow — overflow 0px
+PASS mobile390 /about: no broken images
+PASS mobile390 /takedown: gallery text is English
+PASS mobile390 /takedown: no horizontal overflow — overflow 0px
+PASS mobile390 /takedown: no broken images
+PASS mobile390 /login: gallery text is English
+PASS mobile390 /login: no horizontal overflow — overflow 0px
+PASS mobile390 /login: no broken images
+PASS mobile390 /products/scbam.com: gallery text is English
+PASS mobile390 /products/scbam.com: no horizontal overflow — overflow 0px
+PASS mobile390 /products/scbam.com: no broken images
+PASS mobile390 product: every Screen image decodes once scrolled to — 2/2
+PASS mobile390 full-res route stays closed — 404
+PASS desktop1440 home: Mobile is the default mode
+PASS desktop1440 switch: focus ring shows at once — solid 2px
+PASS desktop1440 switch: Enter switches to Desktop, marked current
+PASS desktop1440 home: every Screen card is Desktop
+PASS desktop1440 home: page type, product and header links keep the mode
+PASS desktop1440 home: counts name the device — 54 Desktop Screens · 10 products · 21 page types
+PASS desktop1440 home: every Screen image decodes once scrolled to — 21/21
+PASS desktop1440 home: gallery text is English
+PASS desktop1440 home: no horizontal overflow — overflow 0px
+PASS desktop1440 home: no broken images
+PASS desktop1440 home: no sign-in link
+PASS desktop1440 home: no block page or covered tile featured
+PASS desktop1440 home: capture-problem page types not in the rail — /flavors/home-page?device=desktop /flavors/article-page?device=desktop /flavors/product-marketing-page?device=desktop /flavors/about-page?device=desktop /flavors/how-to-steps?device=desktop /flavors/promo-banner?device=desktop /flavors/document-download-list?device=desktop /flavors/fund-list?device=desktop /flavors/app-promo-hero?device=desktop /flavors/awards-and-news-cards?device=desktop /flavors/company-history-timeline?device=desktop /flavors/fee-schedule?device=desktop
+PASS desktop1440 page types: mode kept from the header link — http://localhost:3140/flavors?device=desktop
+PASS desktop1440 page types: previews in the Desktop frame — 16 / 10
+PASS desktop1440 page types: says which types are Mobile only, with a way there — 19 more page types have Mobile Screens only. Show Mobile page types
+PASS desktop1440 finder: no-results message
+PASS desktop1440 finder: Escape clears and keeps focus
+PASS desktop1440 finder: English match — 1 of 21 page types
+PASS desktop1440 finder: query and mode kept in address — http://localhost:3140/flavors?device=desktop&q=fund+list
+PASS desktop1440 finder: Thai match
+PASS desktop1440 finder: every Screen image decodes once scrolled to — 3/3
+PASS desktop1440 all page types: every Screen image decodes once scrolled to — 20/20
+PASS desktop1440 finder: gallery text is English
+PASS desktop1440 finder: no horizontal overflow — overflow 0px
+PASS desktop1440 finder: no broken images
+PASS desktop1440 finder: Tab reaches a result with visible focus — solid 2px
+PASS desktop1440 finder: Enter opens the type in the same mode — http://localhost:3140/flavors/fund-list?device=desktop
+PASS desktop1440 list: no device filter and no "All devices"
+PASS desktop1440 list: every card is Desktop, linking in mode — /screens/krungsriasset.com__fund__desktop__t0?device=desktop /screens/set.or.th__fund__desktop__t0?device=desktop /screens/finnomena.com__fund__desktop__t0?device=desktop
+PASS desktop1440 list: count names the device — 7 Desktop Screens
+PASS desktop1440 filter: product narrows within Desktop, counts agree — 3 cards' Screens vs option 3 · http://localhost:3140/flavors/article-page?product=krungsriasset.com&device=desktop
+PASS desktop1440 filter: current option marked
+PASS desktop1440 filter: Clear keeps the mode — http://localhost:3140/flavors/article-page?device=desktop
+PASS desktop1440 flavor list: every Screen image decodes once scrolled to — 3/3
+PASS desktop1440 cards: captions tell the cards apart — krungsriasset.comKrungsri Asset Management - KFGDC / KF-GDCRMF กองทุนผสมทั่วโลก | บลจ.กรุงศรี3 sections | set.or.thหลักทรัพย์ที่เข้าข่ายมาตรการกำกับการซื้อขาย - ตลาดหลักทรัพย์แห่งประเทศไทย1 section | finnomena.comสรุปกองทุนแนะนำ โอกาสทยอยสะสม รับจุดเปลี่ยน Mid-Term Election [อัปเดตมุมมอง 2 พ.ย. 2026] - Finnomena3 sections
+PASS desktop1440 cards: captions do not repeat the page type — krungsriasset.comKrungsri Asset Management - KFGDC / KF-GDCRMF กองทุนผสมทั่วโลก | บลจ.กรุงศรี3 sections
+PASS desktop1440 flavor list: gallery text is English
+PASS desktop1440 flavor list: no horizontal overflow — overflow 0px
+PASS desktop1440 flavor list: no broken images
+PASS desktop1440 screen: a Desktop Screen, mode kept — http://localhost:3140/screens/krungsriasset.com__fund__desktop__t0?device=desktop
+PASS desktop1440 screen: real image loaded
+PASS desktop1440 screen: image is the public variant
+PASS desktop1440 screen: back link names the list — ← Back to Article page
+PASS desktop1440 screen: position counted in the Desktop list only — 1 / 7 vs list 7
+PASS desktop1440 screen: Previous/Next stay on Desktop — /screens/krungsriasset.com__fund__desktop__t1?device=desktop
+PASS desktop1440 screen: gallery text is English
+PASS desktop1440 screen: no horizontal overflow — overflow 0px
+PASS desktop1440 screen: no broken images
+PASS desktop1440 screen: targets ≥44px tall
+PASS desktop1440 screen: sections of the page in order, current marked — Section 1 | Section 2 | Section 3
+PASS desktop1440 screen: → moves within the Desktop list — http://localhost:3140/screens/krungsriasset.com__fund__desktop__t1?device=desktop
+PASS desktop1440 screen: ← moves back
+PASS desktop1440 screen: quick → ← ends on the starting Screen — http://localhost:3140/screens/krungsriasset.com__fund__desktop__t0?device=desktop · 1 / 7
+PASS desktop1440 screen: quick → → ← ends one Screen on — http://localhost:3140/screens/krungsriasset.com__fund__desktop__t1?device=desktop · 2 / 7
+PASS desktop1440 screen: pager matches after quick keys — 2 / 7
+PASS desktop1440 screen: two quick clicks on Next go two Screens on — 3 / 7 · http://localhost:3140/screens/krungsriasset.com__fund__desktop__t2?device=desktop
+PASS desktop1440 screen: browser Back after steps returns to the list — http://localhost:3140/flavors/article-page?device=desktop
+PASS desktop1440 switch on a Screen: same page on Mobile, or that device's list — http://localhost:3140/screens/krungsriasset.com__fund__mobile__t0
+PASS desktop1440 switch on a Screen: its Previous/Next are Mobile — /screens/krungsriasset.com__fund__mobile__t1
+PASS desktop1440 switch on a Screen: Mobile marked current
+PASS desktop1440 switch on a Screen: Back returns to the Desktop Screen — http://localhost:3140/screens/krungsriasset.com__fund__desktop__t0?device=desktop
+PASS desktop1440 product: Desktop Screens only, mode kept — http://localhost:3140/products/krungsriasset.com?device=desktop
+PASS desktop1440 zoom: not offered (image already at its own width)
+PASS desktop1440 return: mode kept — http://localhost:3140/flavors/article-page?device=desktop#s-krungsriasset.com__fund__desktop__t0
+PASS desktop1440 return: anchored at the card — http://localhost:3140/flavors/article-page?device=desktop#s-krungsriasset.com__fund__desktop__t0
+PASS desktop1440 return: card is on screen
+PASS desktop1440 browser back: mode and scroll kept — list 0px, after back 0px
+PASS desktop1440 filter: product options offered — All products7 | krungsriasset.com3 | set.or.th1 | finnomena.com3
+PASS desktop1440 empty: says there are no Desktop Screens — App feature showcase has no Desktop Screens yet; it has 4 Mobile Screens.Show Mobile Screens
+PASS desktop1440 empty: the switch lands on Mobile Screens — http://localhost:3140/flavors/app-feature-showcase
+PASS desktop1440 direct entry: back to the type, on the Screen's device — /flavors/article-page?device=desktop#s-krungsriasset.com__fund__desktop__t0
+PASS desktop1440 direct entry: the switch marks the Screen's device — http://localhost:3140/screens/krungsriasset.com__fund__desktop__t0?device=desktop
+PASS desktop1440 edited context: no outside links built
+PASS desktop1440 no console or page errors
+PASS desktop1440 failed image: message shown
+PASS desktop1440 failed image: retry loads it
+PASS desktop1440 /flavors/nope is 404 — 404
+PASS desktop1440 /screens/nope is 404 — 404
+PASS desktop1440 /products/nope is 404 — 404
+PASS desktop1440 404 page: gallery text is English
+PASS desktop1440 /about: gallery text is English
+PASS desktop1440 /about: no horizontal overflow — overflow 0px
+PASS desktop1440 /about: no broken images
+PASS desktop1440 /takedown: gallery text is English
+PASS desktop1440 /takedown: no horizontal overflow — overflow 0px
+PASS desktop1440 /takedown: no broken images
+PASS desktop1440 /login: gallery text is English
+PASS desktop1440 /login: no horizontal overflow — overflow 0px
+PASS desktop1440 /login: no broken images
+PASS desktop1440 /products/scbam.com: gallery text is English
+PASS desktop1440 /products/scbam.com: no horizontal overflow — overflow 0px
+PASS desktop1440 /products/scbam.com: no broken images
+PASS desktop1440 product: every Screen image decodes once scrolled to — 2/2
+PASS desktop1440 full-res route stays closed — 404
+
+203/203 checks passed; screenshots in qa/device-modes-impeccable/browse-flow

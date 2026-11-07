@@ -25,13 +25,21 @@ A Product's iOS or Android app.
 _Avoid_: App (alone)
 
 **Screen**:
-One whole captured view of a Product at one width, the unit people and agents search. A long Website page may be split into several Screens.
-_Avoid_: Screenshot, page, shot
+One whole captured page or view of a Product at one size, such as a home page at Desktop. A Product has the same pages at Desktop and at Mobile, so it has the same number of Screens at each size.
+_Avoid_: Screenshot, shot, tile
+
+**Section**:
+One slice of a Screen, cut from a long page in reading order and stacked back to show the whole page. The unit the library tags with a Flavor and the unit a Flow is made of.
+_Avoid_: Tile, slice, Screen (when you mean a slice)
 
 **Screen Version**:
-How a Screen looked on one capture date. A Screen keeps every Version that differs from the one before it.
+How a Section looked on one capture date. A Section keeps every Version that differs from the one before it.
 _Avoid_: Snapshot, revision
 
 **Flavor**:
-The kind of Screen, such as a pricing page or an OTP step. A Flavor may have narrower sub-Flavors.
-_Avoid_: Tag, category, pattern (when you mean a Screen kind)
+The kind of Section, such as a promo banner or a fund NAV table. A Flavor may have narrower sub-Flavors. The gallery calls them patterns.
+_Avoid_: Tag, category, page type
+
+**Flow**:
+An ordered sequence of Sections for one task in one Product, such as onboarding or top-up, captured on one date.
+_Avoid_: Journey, funnel, user flow

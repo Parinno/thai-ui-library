@@ -1,0 +1,92 @@
+[
+  {
+    "name": "normal: card → Screen morphs the image (≤ 300 ms)",
+    "ok": true,
+    "detail": "[[\"::view-transition-group(screen-scbam-com__fund__mobile__t1)\",260]]"
+  },
+  {
+    "name": "normal: zoom grows the image inside the stage (≤ 300 ms, no page-level overlay)",
+    "ok": true,
+    "detail": "{\"stage-image\":260,\"::after\":180}"
+  },
+  {
+    "name": "normal: zoom never covers the toolbar or the facts",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "normal: focus ring is not animated",
+    "ok": true,
+    "detail": "{\"property\":\"all\",\"duration\":\"0s\"}"
+  },
+  {
+    "name": "normal: back morphs the image to its card",
+    "ok": true,
+    "detail": "[[\"::view-transition-group(screen-scbam-com__fund__mobile__t1)\",260]]"
+  },
+  {
+    "name": "normal: filter change animates cards, all ≤ 300 ms",
+    "ok": true,
+    "detail": "{\"well\":120,\"::view-transition-group(screen-scbam-com__fund__mobile__t1)\":220,\"::view-transition-old(root)\":160,\"::view-transition-new(screen-scbam-com__fund__mobile__t1)\":220,\"::view-transition-old(screen-scbam-com__fund__mobile__t1)\":220,\"::view-transition-group(root)\":0,\"::view-transition\":0}"
+  },
+  {
+    "name": "reduced: card → Screen runs no animation",
+    "ok": true,
+    "detail": "{\"::view-transition-group(root)\":0,\"::view-transition\":0}"
+  },
+  {
+    "name": "reduced: zoom runs no animation",
+    "ok": true,
+    "detail": "{}"
+  },
+  {
+    "name": "reduced: focus ring is not animated",
+    "ok": true,
+    "detail": "{\"property\":\"none\",\"duration\":\"0s\"}"
+  },
+  {
+    "name": "reduced: back runs no animation",
+    "ok": true,
+    "detail": "{\"::view-transition-group(root)\":0,\"::view-transition\":0}"
+  },
+  {
+    "name": "reduced: filter change runs no animation",
+    "ok": true,
+    "detail": "{\"::view-transition-group(root)\":0,\"::view-transition\":0}"
+  },
+  {
+    "name": "reduced: no transitions anywhere (sampled button)",
+    "ok": true,
+    "detail": "0s"
+  },
+  {
+    "name": "slow4x: card → Screen morphs the image (≤ 300 ms)",
+    "ok": true,
+    "detail": "[[\"::view-transition-group(screen-scbam-com__fund__mobile__t1)\",260]]"
+  },
+  {
+    "name": "slow4x: zoom grows the image inside the stage (≤ 300 ms, no page-level overlay)",
+    "ok": true,
+    "detail": "{\"stage-image\":260}"
+  },
+  {
+    "name": "slow4x: zoom never covers the toolbar or the facts",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "slow4x: focus ring is not animated",
+    "ok": true,
+    "detail": "{\"property\":\"all\",\"duration\":\"0s\"}"
+  },
+  {
+    "name": "slow4x: back morphs the image to its card",
+    "ok": true,
+    "detail": "[[\"::view-transition-group(screen-scbam-com__fund__mobile__t1)\",260]]"
+  },
+  {
+    "name": "slow4x: filter change animates cards, all ≤ 300 ms",
+    "ok": true,
+    "detail": "{\"well\":116,\"::view-transition-group(screen-scbam-com__fund__mobile__t1)\":220,\"::view-transition-old(root)\":160,\"::view-transition-new(screen-scbam-com__fund__mobile__t1)\":220,\"::view-transition-old(screen-scbam-com__fund__mobile__t1)\":220,\"::view-transition-group(root)\":0,\"::view-transition\":0}"
+  }
+]

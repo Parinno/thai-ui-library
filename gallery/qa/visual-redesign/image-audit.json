@@ -1,0 +1,135 @@
+{
+  "requests": {
+    "total": 136,
+    "outsidePublic": [],
+    "hashMismatch": []
+  },
+  "render": [
+    {
+      "viewport": "390",
+      "route": "/",
+      "where": "type card",
+      "count": 12,
+      "loaded": 12,
+      "drawnWidth": "148",
+      "density": "1.62–1.62"
+    },
+    {
+      "viewport": "390",
+      "route": "/",
+      "where": "screen card",
+      "count": 9,
+      "loaded": 9,
+      "drawnWidth": "277/148",
+      "density": "0.87–1.62"
+    },
+    {
+      "viewport": "390",
+      "route": "/flavors",
+      "where": "type card",
+      "count": 38,
+      "loaded": 38,
+      "drawnWidth": "169",
+      "density": "1.42–1.42"
+    },
+    {
+      "viewport": "390",
+      "route": "/flavors/fund-list",
+      "where": "screen card",
+      "count": 3,
+      "loaded": 3,
+      "drawnWidth": "356/169",
+      "density": "0.67–1.42"
+    },
+    {
+      "viewport": "390",
+      "route": "/screens/scbam.com__fund__mobile__t1",
+      "where": "stage",
+      "count": 1,
+      "loaded": 1,
+      "drawnWidth": "324",
+      "density": "0.74–0.74"
+    },
+    {
+      "viewport": "390",
+      "route": "/screens/scbam.com__fund__mobile__t1",
+      "where": "sections",
+      "count": 6,
+      "loaded": 6,
+      "drawnWidth": "94",
+      "density": "2.55–2.55"
+    },
+    {
+      "viewport": "390",
+      "route": "/screens/finnomena.com__home__desktop__t0?in=home",
+      "where": "stage",
+      "count": 1,
+      "loaded": 1,
+      "drawnWidth": "324",
+      "density": "0.74–0.74"
+    },
+    {
+      "viewport": "1440",
+      "route": "/",
+      "where": "type card",
+      "count": 12,
+      "loaded": 12,
+      "drawnWidth": "201",
+      "density": "1.79–1.79"
+    },
+    {
+      "viewport": "1440",
+      "route": "/",
+      "where": "screen card",
+      "count": 9,
+      "loaded": 9,
+      "drawnWidth": "419/310",
+      "density": "0.86–1.16"
+    },
+    {
+      "viewport": "1440",
+      "route": "/flavors",
+      "where": "type card",
+      "count": 38,
+      "loaded": 38,
+      "drawnWidth": "201",
+      "density": "1.79–1.79"
+    },
+    {
+      "viewport": "1440",
+      "route": "/flavors/fund-list",
+      "where": "screen card",
+      "count": 3,
+      "loaded": 3,
+      "drawnWidth": "718/258",
+      "density": "0.5–1.4"
+    },
+    {
+      "viewport": "1440",
+      "route": "/screens/scbam.com__fund__mobile__t1",
+      "where": "stage",
+      "count": 1,
+      "loaded": 1,
+      "drawnWidth": "390",
+      "density": "0.92–0.92"
+    },
+    {
+      "viewport": "1440",
+      "route": "/screens/scbam.com__fund__mobile__t1",
+      "where": "sections",
+      "count": 6,
+      "loaded": 6,
+      "drawnWidth": "110",
+      "density": "3.27–3.27"
+    },
+    {
+      "viewport": "1440",
+      "route": "/screens/finnomena.com__home__desktop__t0?in=home",
+      "where": "stage",
+      "count": 1,
+      "loaded": 1,
+      "drawnWidth": "720",
+      "density": "0.5–0.5"
+    }
+  ]
+}
