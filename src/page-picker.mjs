@@ -24,7 +24,8 @@ const LOGIN_HOST_LABELS = new Set(['login', 'auth', 'sso', 'signin', 'accounts']
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const registrableDomain = (url) => getDomain(url.hostname) ?? url.hostname;
-const sameAddress = (a, b) => a.origin === b.origin && a.pathname.replace(/\/$/, '') === b.pathname.replace(/\/$/, '');
+const sameAddress = (a, b) =>
+  a.origin === b.origin && a.pathname.replace(/\/$/, '') === b.pathname.replace(/\/$/, '') && a.search === b.search;
 
 function readablePath(url) {
   try { return decodeURIComponent(url.pathname); } catch { return url.pathname; }
