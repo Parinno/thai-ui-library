@@ -1,9 +1,40 @@
 // Writes Products, Pages, Screens, Screen Versions and Runs to Postgres.
+// First half of the two-part advisory lock key; the second half is the run id.
+export const RUN_LOCK_NAMESPACE = 1;
+
+// `db` is one connection held for the whole run, so the run's advisory lock lives as long as the run.
 export function createStore(db) {
+  // Only one process may work on a run: a second one resuming it would delete the first one's Versions.
+  async function takeRunLock(runId) {
+    const { rows } = await db.query('SELECT pg_try_advisory_lock($1, $2) AS taken', [RUN_LOCK_NAMESPACE, runId]);
+    if (!rows[0].taken) throw new Error(`run ${runId} is already in progress`);
+  }
+
   return {
-    async startRun(options) {
-      const { rows } = await db.query('INSERT INTO run (options) VALUES ($1) RETURNING id', [options]);
-      return rows[0].id;
+    // Resumes the latest unfinished run started this month (Bangkok time) with the same `only`,
+    // or starts a new one. An unfinished run from an earlier month is left alone, never resumed.
+    // returns { id, progress, report, resumed }
+    async resumeOrStartRun({ only }) {
+      const options = JSON.stringify({ only });
+      const { rows: open } = await db.query(
+        `SELECT id, progress, report FROM run
+          WHERE finished_at IS NULL AND options = $1::jsonb
+            AND date_trunc('month', started_at AT TIME ZONE 'Asia/Bangkok')
+              = date_trunc('month', now() AT TIME ZONE 'Asia/Bangkok')
+          ORDER BY id DESC LIMIT 1`,
+        [options],
+      );
+      if (open.length) {
+        await takeRunLock(open[0].id);
+        return { ...open[0], resumed: true };
+      }
+      const { rows } = await db.query('INSERT INTO run (options) VALUES ($1) RETURNING id, progress, report', [options]);
+      await takeRunLock(rows[0].id);
+      return { ...rows[0], resumed: false };
+    },
+    // Lets go of the run's lock. Closing the connection does the same, so a crashed run is never stuck.
+    async releaseRun(runId) {
+      await db.query('SELECT pg_advisory_unlock($1, $2)', [RUN_LOCK_NAMESPACE, runId]);
     },
     async recordProgress(runId, domain, stage, state) {
       await db.query(
@@ -11,6 +42,9 @@ export function createStore(db) {
           WHERE id = $1`,
         [runId, domain, stage, state],
       );
+    },
+    async saveReport(runId, report) {
+      await db.query('UPDATE run SET report = $2 WHERE id = $1', [runId, report]);
     },
     async finishRun(runId, report) {
       await db.query('UPDATE run SET finished_at = now(), report = $2 WHERE id = $1', [runId, report]);
@@ -42,6 +76,13 @@ export function createStore(db) {
         [productId, url, pickedBy],
       );
       return rows[0].id;
+    },
+    async deleteRunVersions(runId, pageId) {
+      await db.query(
+        `DELETE FROM screen_version v USING screen s
+          WHERE v.screen_id = s.id AND s.page_id = $2 AND v.run_id = $1`,
+        [runId, pageId],
+      );
     },
     async addScreenVersion({ pageId, viewport, tileIndex, runId, imageKey, tileText, thaiRatio }) {
       const { rows } = await db.query(

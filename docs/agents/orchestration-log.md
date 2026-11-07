@@ -109,6 +109,17 @@
 - Freed slot → spawn AFK #16 site config (ticket-16-site-config). No Parin ping.
 - #16 launch: ticket-16-site-config / term_f710d3a3… (prompt handed-to-terminal). #18 /clear (draft discarded).
 
+## 2026-11-06 — #17 resumable run (AFK)
+- Done, all 4 ACs, TDD (`tests/resumable-run.test.mjs`, `tests/launchd.test.mjs`) → `node --test` 10/10 pass. Every new gate mutation-checked: each fails when its piece is removed (skip settled, clean half-done Page, resume, --stage leaves run open, --stage honoured, --only honoured, unknown stage refused).
+- Stages `seed` → `capture` in `src/run-orchestrator.mjs` (`runPipeline`, `STAGES`), stage-major loop. `run.progress` = domain → stage → `done`|`failed`; failed counts as settled (not retried in the same run).
+- Resume rule: latest unfinished run with the same `options` (`{only}`, sorted, or null = whole seed). `--stage` never closes a run; a full run closes it. A Product killed mid-capture has its partial Versions from that run deleted, then it is recaptured. Report saved after each Product, so it carries across a resume.
+- `--only` now optional (no flag = every seed Product).
+- launchd: `launchd/com.thai-ui-library.monthly-run.plist` (02:00 on the 1st) → `scripts/monthly-run.sh` (colima start if needed, `db:up`, full run). Not loaded; test asserts `launchctl print` finds nothing. Load command in `docs/agents/monthly-run.md`.
+- Test DB is now `thai_ui_test_<pid>`, dropped after the file. The fixed `thai_ui_test` clashed across parallel worktrees. Leftover DBs from other worktrees left alone.
+- Decisions for Parin to check: (1) cut stays inside `capture` until raw page captures are stored between stages; (2) a crash waits for the next launchd start (monthly) unless resumed by hand; (3) plist hardcodes `/Users/parin/thai-ui-library` and the zsh login shell for PATH.
+- Merge note: #14/#18 also edit `src/run-orchestrator.mjs`; their code goes in as stage steps in `STAGE_STEPS`.
+- Local commits only, no push. Waiting for Orca Bro.
+
 ## 2026-11-07 — #26 seed list builder (AFK)
 - Done, all 6 ACs, TDD (`/implement` isn't installed, so I used plain red-green). `npm test` 19/19. Each AC gate was mutation-checked: I broke the blocklist, seed source, `.th` rule, Thai filter, quota, biggest-first spare, rank order, and the re-run upsert one at a time, and the matching test failed every time.
 - Source: monthly CrUX Thailand top list from github.com/zakird/crux-top-lists (public CrUX BigQuery export, CC BY 4.0). Plain download, no signup, no BigQuery. `npm run seed` fetches the latest month into `data/seed/crux/` (gitignored). `--crux <file>`, `--dry-run`, `--out <jsonl>`, `--scan-limit` (default 6000).
