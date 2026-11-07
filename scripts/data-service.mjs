@@ -5,7 +5,8 @@
 //                                                            --name labels a single folder (default: its folder name)
 //   node scripts/data-service.mjs blur [--limit N]           cut tiles and write full + public images for pending Versions
 //   node scripts/data-service.mjs publish                    rewrite library.json from 'done' Versions
-//   node scripts/data-service.mjs run <capture folder>…      all three, in that order
+//   node scripts/data-service.mjs upload                     copy the published store to Backblaze B2 (images first, library.json last)
+//   node scripts/data-service.mjs run <capture folder>…      ingest, blur, publish, then upload when B2 is configured
 // Env (names only; defaults in brackets):
 //   DATABASE_URL       Postgres [docker-compose database]
 //   STORAGE_DIR        private storage for the whole-page shots [~/thai-ui-library-data/storage]
@@ -15,28 +16,35 @@
 //   PUBLISHER_PYTHON   Python with pillow [python3]
 //   BLOCKLIST          comma-separated domain list files [data/blocklist.txt]
 //   QUARANTINE         comma-separated domain list files [data/quarantine.txt]
+//   DATA_SERVICE_ENV_FILE  file of KEY=value lines loaded first (the launchd plist sets it); variables already set win
+//   B2_BUCKET, B2_ENDPOINT, B2_REGION, B2_KEY_ID, B2_APPLICATION_KEY   Backblaze B2 (ADR 0001). All unset: `run` skips the
+//                      upload with a log line and `upload` fails. Some set: error. Never B2_MASTER_*.
+//   B2_PREFIX          folder in the bucket for the published store [published/]
 //   KNOWN_SHOTS        comma-separated shot folders already in the library; byte-identical shots are skipped
 //                      [~/thai-ui-library-data/captures/dry-run-20261106/shots, the sample's source]
-// Exit codes: 0 ok, 1 error or problems reported, 2 usage, 4 another data-service command holds the lock.
+// Exit codes: 0 ok, 1 error or problems reported (an upload failure is in report.upload.error), 2 usage, 4 another data-service command holds the lock.
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { DEFAULT_DATABASE_URL } from '../db/apply-schema.mjs';
-import { createLocalFolderStorage } from '../src/storage.mjs';
+import { loadEnvFileFromEnv } from '../src/env-file.mjs';
+import { b2ConfigFromEnv, createB2Storage, createLocalFolderStorage } from '../src/storage.mjs';
 import { ingestCapture, knownShotHashes, loadDomainList } from '../src/capture-ingest.mjs';
 import { blurPending } from '../src/blur-pending.mjs';
 import { publishLibrary } from '../src/library-publish.mjs';
+import { uploadPublishedStore } from '../src/published-store-upload.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
 const LOCK_KEY = 'thai-ui-library data-service';
 
+loadEnvFileFromEnv();
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { limit: { type: 'string', default: '500' }, name: { type: 'string' } } });
 const [command, ...captureDirs] = positionals;
-if (!['ingest', 'blur', 'publish', 'run'].includes(command) || (['ingest', 'run'].includes(command) && captureDirs.length === 0)) {
-  console.error('usage: node scripts/data-service.mjs ingest|run <capture folder>… | blur [--limit N] | publish');
+if (!['ingest', 'blur', 'publish', 'upload', 'run'].includes(command) || (['ingest', 'run'].includes(command) && captureDirs.length === 0)) {
+  console.error('usage: node scripts/data-service.mjs ingest|run <capture folder>… | blur [--limit N] | publish | upload');
   process.exit(2);
 }
 
@@ -57,6 +65,18 @@ const config = {
 };
 if (values.name && captureDirs.length !== 1) {
   console.error('[data-service] --name labels one capture folder');
+  process.exit(2);
+}
+
+let b2Config;
+try {
+  b2Config = b2ConfigFromEnv();
+} catch (error) {
+  console.error(`[data-service] ${error.message}`);
+  process.exit(2);
+}
+if (command === 'upload' && !b2Config) {
+  console.error('[data-service] set B2_BUCKET, B2_ENDPOINT, B2_REGION, B2_KEY_ID and B2_APPLICATION_KEY to upload');
   process.exit(2);
 }
 
@@ -87,6 +107,21 @@ try {
     }
     if (command === 'publish' || command === 'run') {
       report.publish = await publishLibrary({ db, storeDir: config.storeDir, blocklist: config.blocklist });
+    }
+    if (command === 'upload' || command === 'run') {
+      if (!b2Config) {
+        console.error('[data-service] upload skipped: no B2 environment variables set');
+        report.upload = { skipped: 'no B2 environment variables set' };
+      } else {
+        try {
+          const storage = createB2Storage({ ...b2Config, prefix: process.env.B2_PREFIX || 'published/' });
+          report.upload = await uploadPublishedStore({ storage, storeDir: config.storeDir });
+        } catch (error) {
+          console.error(`[data-service] upload failed: ${error.name}: ${error.message}`);
+          report.upload = { error: `${error.name}: ${error.message}` };
+          exitCode = 1;
+        }
+      }
     }
     console.log(JSON.stringify(report, null, 1));
   }

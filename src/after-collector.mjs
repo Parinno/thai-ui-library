@@ -112,6 +112,7 @@ export function planWork({ runs, status, now, busy, excludedShotFolders = [] }) 
 export function classifyOutcome({ exitCode, report }) {
   if (exitCode === 0) return { result: 'done' };
   if (exitCode === 4) return { result: 'later', reason: 'data-service lock held' };
+  if (exitCode === 1 && report?.upload?.error) return { result: 'retry', reason: `upload failed: ${report.upload.error}` };
   if (exitCode === 1 && report) {
     const ingestErrors = (report.ingest ?? []).reduce((sum, r) => sum + r.errors.length, 0);
     const stillPending = report.blur?.stillPending ?? 0;
