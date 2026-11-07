@@ -1,0 +1,225 @@
+{
+  "requests": {
+    "total": 214,
+    "outsidePublic": [],
+    "hashMismatch": []
+  },
+  "render": [
+    {
+      "viewport": "390",
+      "route": "/",
+      "where": "type card",
+      "count": 12,
+      "loaded": 12,
+      "drawnWidth": "148",
+      "density": "1.62–1.62"
+    },
+    {
+      "viewport": "390",
+      "route": "/",
+      "where": "screen card",
+      "count": 9,
+      "loaded": 9,
+      "drawnWidth": "148",
+      "density": "1.62–1.62"
+    },
+    {
+      "viewport": "390",
+      "route": "/?device=desktop",
+      "where": "type card",
+      "count": 12,
+      "loaded": 12,
+      "drawnWidth": "148",
+      "density": "1.62–1.62"
+    },
+    {
+      "viewport": "390",
+      "route": "/?device=desktop",
+      "where": "screen card",
+      "count": 9,
+      "loaded": 9,
+      "drawnWidth": "277",
+      "density": "0.87–0.87"
+    },
+    {
+      "viewport": "390",
+      "route": "/flavors",
+      "where": "type card",
+      "count": 37,
+      "loaded": 37,
+      "drawnWidth": "169",
+      "density": "1.42–1.42"
+    },
+    {
+      "viewport": "390",
+      "route": "/flavors?device=desktop",
+      "where": "type card",
+      "count": 20,
+      "loaded": 20,
+      "drawnWidth": "169",
+      "density": "1.42–1.42"
+    },
+    {
+      "viewport": "390",
+      "route": "/flavors/fund-list",
+      "where": "screen card",
+      "count": 2,
+      "loaded": 2,
+      "drawnWidth": "169",
+      "density": "1.42–1.42"
+    },
+    {
+      "viewport": "390",
+      "route": "/flavors/article-page?device=desktop",
+      "where": "screen card",
+      "count": 3,
+      "loaded": 3,
+      "drawnWidth": "356",
+      "density": "0.67–0.67"
+    },
+    {
+      "viewport": "390",
+      "route": "/products/dime.co.th",
+      "where": "screen card",
+      "count": 2,
+      "loaded": 2,
+      "drawnWidth": "169",
+      "density": "1.42–1.42"
+    },
+    {
+      "viewport": "390",
+      "route": "/screens/scbam.com__fund__mobile__t1",
+      "where": "stage",
+      "count": 1,
+      "loaded": 1,
+      "drawnWidth": "324",
+      "density": "0.74–0.74"
+    },
+    {
+      "viewport": "390",
+      "route": "/screens/scbam.com__fund__mobile__t1",
+      "where": "sections",
+      "count": 6,
+      "loaded": 6,
+      "drawnWidth": "94",
+      "density": "2.55–2.55"
+    },
+    {
+      "viewport": "390",
+      "route": "/screens/finnomena.com__home__desktop__t0?in=home&device=desktop",
+      "where": "stage",
+      "count": 1,
+      "loaded": 1,
+      "drawnWidth": "324",
+      "density": "0.74–0.74"
+    },
+    {
+      "viewport": "1440",
+      "route": "/",
+      "where": "type card",
+      "count": 12,
+      "loaded": 12,
+      "drawnWidth": "201",
+      "density": "1.79–1.79"
+    },
+    {
+      "viewport": "1440",
+      "route": "/",
+      "where": "screen card",
+      "count": 9,
+      "loaded": 9,
+      "drawnWidth": "244",
+      "density": "1.48–1.48"
+    },
+    {
+      "viewport": "1440",
+      "route": "/?device=desktop",
+      "where": "type card",
+      "count": 12,
+      "loaded": 12,
+      "drawnWidth": "201",
+      "density": "1.79–1.79"
+    },
+    {
+      "viewport": "1440",
+      "route": "/?device=desktop",
+      "where": "screen card",
+      "count": 9,
+      "loaded": 9,
+      "drawnWidth": "419",
+      "density": "0.86–0.86"
+    },
+    {
+      "viewport": "1440",
+      "route": "/flavors",
+      "where": "type card",
+      "count": 37,
+      "loaded": 37,
+      "drawnWidth": "201",
+      "density": "1.79–1.79"
+    },
+    {
+      "viewport": "1440",
+      "route": "/flavors?device=desktop",
+      "where": "type card",
+      "count": 20,
+      "loaded": 20,
+      "drawnWidth": "201",
+      "density": "1.79–1.79"
+    },
+    {
+      "viewport": "1440",
+      "route": "/flavors/fund-list",
+      "where": "screen card",
+      "count": 2,
+      "loaded": 2,
+      "drawnWidth": "338",
+      "density": "1.07–1.07"
+    },
+    {
+      "viewport": "1440",
+      "route": "/flavors/article-page?device=desktop",
+      "where": "screen card",
+      "count": 3,
+      "loaded": 3,
+      "drawnWidth": "419",
+      "density": "0.86–0.86"
+    },
+    {
+      "viewport": "1440",
+      "route": "/products/dime.co.th",
+      "where": "screen card",
+      "count": 2,
+      "loaded": 2,
+      "drawnWidth": "338",
+      "density": "1.07–1.07"
+    },
+    {
+      "viewport": "1440",
+      "route": "/screens/scbam.com__fund__mobile__t1",
+      "where": "stage",
+      "count": 1,
+      "loaded": 1,
+      "drawnWidth": "390",
+      "density": "0.92–0.92"
+    },
+    {
+      "viewport": "1440",
+      "route": "/screens/scbam.com__fund__mobile__t1",
+      "where": "sections",
+      "count": 6,
+      "loaded": 6,
+      "drawnWidth": "110",
+      "density": "3.27–3.27"
+    },
+    {
+      "viewport": "1440",
+      "route": "/screens/finnomena.com__home__desktop__t0?in=home&device=desktop",
+      "where": "stage",
+      "count": 1,
+      "loaded": 1,
+      "drawnWidth": "720",
+      "density": "0.5–0.5"
+    }
+  ]
+}
