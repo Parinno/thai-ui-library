@@ -220,6 +220,8 @@ async function run(browser, viewportName, viewport) {
 
   // 5b. Two quick presses step one Screen at a time, never from the Screen being left
   if (stepped) {
+    // Let the previous step's view transition finish, so this starts from a settled Screen.
+    await page.waitForTimeout(500);
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowLeft');
     await page.waitForTimeout(1500);
