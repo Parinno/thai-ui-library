@@ -236,6 +236,8 @@ async function run(browser, viewportName, viewport) {
   check(`${v} list: every card is ${mode.label}, linking in mode`, listHrefs.length > 1 && listHrefs.every((href) => ofDevice(href) && inMode(href)), listHrefs.join(' '));
   const lead = (await page.locator('.page-lead').textContent()).trim();
   check(`${v} list: count names the device`, lead.includes(`${mode.label} Screens`), lead);
+  const leadPages = Number((lead.match(/from (\d+) pages?$/) ?? [])[1]);
+  check(`${v} list: "from N pages" is the number of cards`, leadPages === listHrefs.length, `${leadPages} vs ${listHrefs.length} cards`);
   // The public count is the lead's "· N public" when the sample is capped, else its whole count.
   const listTotal = Number((lead.match(/· (\d+) public/) ?? lead.match(/^(\d+)/))[1]);
   // Product filter: narrows within the device, then clears.
