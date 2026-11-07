@@ -271,3 +271,13 @@
 - Evidence: `~/orca/workspaces/thai-ui-library/gallery-mvp/gallery/qa/ux-review/` (14 PNGs + `results.json`, gitignored). Main session viewed: mobile390 screen, finder results, desktop1440 filtered Flavor page. Fixed from that look: pager labels wrapping at 390px, duplicate clear control (native ×), blank lazy previews.
 - Deferred: cards in a Flavor still repeat the Flavor name (redundant on that page); no route-level loading skeleton (kept off for real 404s); takedown form and membership not built; product names are domains.
 - Server: http://localhost:3140 running on `c2d7ca9`. No merge/push/deploy.
+
+## 2026-11-07 Asia/Bangkok — parent visual critique round 2: main session owns fixes
+- Parent read 10 current screenshots (home, finder results, filtered Flavor, Screen, zoomed; 390 + 1440). Verdict: usable, reviewable foundation, not great yet. Strengths to keep: neutral/green look, readable hierarchy, simple nav, metadata placed progressively.
+- Scope (t37u, ORCH follow-up):
+  - P1 preview crop/scent: check "ราคา NAV กองทุน" and "ตารางกองทุนแนะนำ"
+  - P1 blank mobile previews: is it capture timing or a real bug?
+  - P1 card captions: lead with product/source and a distinguisher
+  - P2 zoom pan hint and fit action
+  - P2 mobile card density
+- Same worktree/branch `Parinno/gallery-mvp`. No new workers, merge, push, deploy, delete or spend. Keep the blurred-only image route, public cap, real 404s and browse context.
