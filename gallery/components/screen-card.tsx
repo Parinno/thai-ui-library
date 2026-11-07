@@ -18,9 +18,8 @@ export default function ScreenCard({ screen, href, text, sectionCount, priority 
   const size = query.getScreenSize({ access: ACCESS, id: screen.id });
   const source = query.getScreenSource({ access: ACCESS, id: screen.id });
   const frame = tileFrame[screen.viewport];
-  const data = sectionCount > 1
-    ? `${sectionCount} sections`
-    : source.sectionCount > 1 ? `Section ${source.section} of ${source.sectionCount}` : 'Whole page';
+  // Always the same form: how many of the page's sections this list holds.
+  const data = source.sectionCount === 1 ? '1 section' : `${sectionCount} of ${source.sectionCount} sections`;
   return (
     <Link href={href} className="screen-card">
       <ViewTransition name={screenImageName(screen.id)} share="screen-morph" update="card-move" enter="card-enter" exit="card-exit" default="none">

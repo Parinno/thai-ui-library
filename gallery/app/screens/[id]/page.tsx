@@ -69,7 +69,7 @@ export default async function ScreenPage({ params, searchParams }: Props) {
           <span aria-hidden="true">←</span>
         </Link>
       ) : <button type="button" className="button button-quiet" disabled aria-label="Previous Screen"><span aria-hidden="true">←</span></button>}
-      <span className="pager-count data">{count(position + 1)} / {count(results.length)}</span>
+      <span className="pager-count data" aria-label={`Screen ${count(position + 1)} of ${count(results.length)} in ${scope}`}>{count(position + 1)} / {count(results.length)}</span>
       {nextHref ? (
         <Link href={nextHref} className="button button-quiet" aria-keyshortcuts="ArrowRight" rel="next" aria-label="Next Screen">
           <span aria-hidden="true">→</span>
@@ -77,6 +77,30 @@ export default async function ScreenPage({ params, searchParams }: Props) {
       ) : <button type="button" className="button button-quiet" disabled aria-label="Next Screen"><span aria-hidden="true">→</span></button>}
     </nav>
   ) : null;
+
+  // Desktop sections sit under the wide image; mobile ones fill the rail beside the narrow one.
+  const sectionStrip = sections.length > 1 ? (
+            <section className={`section-strip section-strip-${screen.viewport}`} aria-labelledby="sections-title">
+              <h2 id="sections-title">Sections of this page <span className="data fact-note">{count(sections.length)}</span></h2>
+              <ol>
+                {sections.map((sibling) => {
+                  const siblingSource = query.getScreenSource({ access: ACCESS, id: sibling.id });
+                  const siblingSize = query.getScreenSize({ access: ACCESS, id: sibling.id });
+                  const frame = tileFrame[sibling.viewport];
+                  return (
+                    <li key={sibling.id}>
+                      <Link href={screenHref(sibling.id, context)} aria-current={sibling.id === id ? 'page' : undefined}>
+                        <span className="well" style={{ aspectRatio: frame.aspectRatio }}>
+                          <ScreenImage src={sibling.imageUrl} alt="" width={siblingSize.width} height={siblingSize.height} loading="lazy" decoding="async" />
+                        </span>
+                        <span className="data">Section {siblingSource.section}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          ) : null;
 
   return (
     <div className="wrap page">
@@ -111,28 +135,7 @@ export default async function ScreenPage({ params, searchParams }: Props) {
             stepper={stepper}
           />
 
-          {sections.length > 1 ? (
-            <section className={`section-strip section-strip-${screen.viewport}`} aria-labelledby="sections-title">
-              <h2 id="sections-title">Sections of this page <span className="data fact-note">{count(sections.length)}</span></h2>
-              <ol>
-                {sections.map((sibling) => {
-                  const siblingSource = query.getScreenSource({ access: ACCESS, id: sibling.id });
-                  const siblingSize = query.getScreenSize({ access: ACCESS, id: sibling.id });
-                  const frame = tileFrame[sibling.viewport];
-                  return (
-                    <li key={sibling.id}>
-                      <Link href={screenHref(sibling.id, context)} aria-current={sibling.id === id ? 'page' : undefined}>
-                        <span className="well" style={{ aspectRatio: frame.aspectRatio }}>
-                          <ScreenImage src={sibling.imageUrl} alt="" width={siblingSize.width} height={siblingSize.height} loading="lazy" decoding="async" />
-                        </span>
-                        <span className="data">Section {siblingSource.section}</span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ol>
-            </section>
-          ) : null}
+          {screen.viewport === 'desktop' ? sectionStrip : null}
         </div>
 
         <aside className="screen-side" aria-label="About this Screen">
@@ -150,6 +153,7 @@ export default async function ScreenPage({ params, searchParams }: Props) {
             <div><dt>Captured</dt><dd>{capturedOn}</dd></div>
             {screen.thaiRatio !== null ? <div><dt>Thai text</dt><dd>{Math.round(screen.thaiRatio * 100)}%</dd></div> : null}
           </dl>
+          {screen.viewport === 'mobile' ? sectionStrip : null}
           <PublicLimit title="Low-resolution public image" detail="Full resolution is for members. Membership is not open yet." />
         </aside>
       </div>

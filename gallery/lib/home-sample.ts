@@ -1,7 +1,7 @@
 import { ACCESS, query } from './library';
 import { isCaptureProblem, isFeaturable } from './capture-flags';
 
-const SAMPLE_SIZE = 8;
+const SAMPLE_SIZE = 12;
 
 // One Screen from each Product in turn, alternating desktop and mobile, so the sample is not one site.
 // Captures that show a block page, a blank page or a covering popup are never featured here.

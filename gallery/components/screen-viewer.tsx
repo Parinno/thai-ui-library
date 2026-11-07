@@ -75,15 +75,16 @@ export default function ScreenViewer({ src, alt, width, height, viewport, viewNa
   return (
     <figure className={`viewer${isZoomed ? ' is-zoomed' : ''}`}>
       <div className="viewer-tools">
-        {stepper}
+        {/* Zoomed, the arrows pan the image, so the list stepper steps aside. */}
+        {isZoomed ? null : stepper}
         <div className="viewer-tools-end">
           {isZoomed ? (
             <>
-              <button type="button" className="button button-quiet" aria-label="Pan left" disabled={!more.left} onClick={() => pan(-1)}>
-                <span aria-hidden="true">⇠</span> Pan
+              <button type="button" className="button button-quiet button-icon" aria-label="Pan left" title="Pan left" disabled={!more.left} onClick={() => pan(-1)}>
+                <span aria-hidden="true">⇠</span>
               </button>
-              <button type="button" className="button button-quiet" aria-label="Pan right" disabled={!more.right} onClick={() => pan(1)}>
-                Pan <span aria-hidden="true">⇢</span>
+              <button type="button" className="button button-quiet button-icon" aria-label="Pan right" title="Pan right" disabled={!more.right} onClick={() => pan(1)}>
+                <span aria-hidden="true">⇢</span>
               </button>
             </>
           ) : null}

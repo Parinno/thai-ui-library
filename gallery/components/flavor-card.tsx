@@ -24,8 +24,8 @@ export default function FlavorCard({ flavor, priority = false }: { flavor: Flavo
       <span className="card-text">
         <span className="card-title flavor-card-title">{flavor.title}</span>
         <span className="card-data data flavor-card-count">
-          {screensLabel(flavor.screenCount)}
-          {flavor.productCount !== null ? ` · ${count(flavor.productCount)} ${flavor.productCount === 1 ? 'product' : 'products'}` : null}
+          <span className="nowrap">{screensLabel(flavor.screenCount)}</span>
+          {flavor.productCount !== null ? <> · <span className="nowrap">{count(flavor.productCount)} {flavor.productCount === 1 ? 'product' : 'products'}</span></> : null}
         </span>
       </span>
     </Link>

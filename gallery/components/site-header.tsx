@@ -7,8 +7,7 @@ export default function SiteHeader() {
     <header className="site-header">
       <div className="wrap site-header-row">
         <Link href="/" className="brand">
-          <span>Thai UI Library</span>
-          <span className="brand-mark" aria-hidden="true">TH</span>
+          Thai UI Library
         </Link>
         <nav aria-label="Main" className="site-nav">
           <NavLink href="/flavors">Page types</NavLink>

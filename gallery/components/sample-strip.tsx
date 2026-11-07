@@ -6,7 +6,7 @@ export default function SampleStrip() {
     <aside className="sample-strip" aria-label="Sample data">
       <p className="wrap">
         <strong>Sample data</strong>
-        <span>These Screens come from a trial capture, not the full library.</span>
+        <span>A trial capture, not the full library.</span>
       </p>
     </aside>
   );
