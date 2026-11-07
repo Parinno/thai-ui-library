@@ -39,8 +39,7 @@ async function settleImages(page, label) {
   )));
   const loaded = states.filter(Boolean).length;
   check(`${label}: every Screen image decodes once scrolled to`, loaded === count, `${loaded}/${count}`);
-  // Scrolling each image into view swiped the home rails; put them back where a fresh visit has them.
-  await page.evaluate(() => { document.querySelectorAll('.is-rail').forEach((rail) => { rail.scrollLeft = 0; }); window.scrollTo(0, 0); });
+  await page.evaluate(() => window.scrollTo(0, 0));
 }
 
 // A phone-sized view partway down the page, to show below-the-fold images as a visitor sees them.
@@ -121,44 +120,40 @@ async function run(browser, viewportName, viewport) {
     await Promise.all([page.waitForURL(/device=desktop/), page.keyboard.press('Enter')]);
     check(`${v} switch: Enter switches to Desktop, marked current`, (await switchLink('Desktop').getAttribute('aria-current')) === 'true');
   }
-  const homeHrefs = await page.locator('.screen-card').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-  check(`${v} home: every Screen card is ${mode.label}`, homeHrefs.length > 0 && homeHrefs.every((href) => ofDevice(href) && inMode(href)), homeHrefs.filter((href) => !ofDevice(href)).join(' '));
-  const typeHrefs = await page.locator('.flavor-card').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+  // Home: page types gathered by task, then products. Every task opens its section of the index.
+  const taskHrefs = await page.locator('.task-card').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
   const productHrefs = await page.locator('.product-list a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
   const headerHrefs = await page.locator('.site-header .brand, .site-nav a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-  check(`${v} home: page type, product and header links keep the mode`, [...typeHrefs, ...productHrefs, ...headerHrefs].every((href) => inMode(href)), [...typeHrefs, ...productHrefs, ...headerHrefs].filter((href) => !inMode(href)).join(' '));
+  check(`${v} home: task, product and header links keep the mode`, taskHrefs.length > 1 && [...taskHrefs, ...productHrefs, ...headerHrefs].every((href) => inMode(href)), [...taskHrefs, ...productHrefs, ...headerHrefs].filter((href) => !inMode(href)).join(' '));
+  check(`${v} home: every task opens its section of the page types`, taskHrefs.every((href) => /^\/flavors(\?[^#]*)?#[a-z-]+$/.test(href)), taskHrefs.join(' '));
+  check(`${v} home: no Screen rail repeating the products`, await page.locator('.screen-card').count() === 0);
   const homeCounts = await page.locator('.intro-counts').textContent();
   check(`${v} home: counts name the device`, homeCounts.includes(`${mode.label} Screens`), homeCounts.trim());
+  // The tasks hold every page type but the capture problems, which are never featured.
+  const allTypes = Number((await page.locator('.section-head .text-link').textContent()).match(/All (\d+) page types/)[1]);
+  const taskTypes = (await page.locator('.task-card .card-data').allTextContents()).reduce((sum, text) => sum + Number(text.match(/^(\d+) page type/)[1]), 0);
+  const taskText = (await page.locator('.task-card').allTextContents()).join(' ');
+  const problemTypes = mode.device === 'mobile' ? 2 : 1; // Mobile: error page, blank page; Desktop: error page
+  check(`${v} home: tasks hold every page type but the capture problems`, taskTypes + problemTypes === allTypes && !/Error page|Blank page/.test(taskText), `${taskTypes} + ${problemTypes} vs ${allTypes}`);
+  if (v === 'mobile390') {
+    const firstPreview = await page.locator('.task-card img').first().evaluate((image) => Math.round(image.getBoundingClientRect().top));
+    check(`${v} home: first preview starts in the top 330px`, firstPreview <= 330, `${firstPreview}px`);
+  }
   await settleImages(page, `${v} home`);
   await shot(page, `${v}-01-home`);
-  if (v === 'mobile390') await scrolledShot(page, `${v}-01b-home-scrolled`, page.locator('.screen-grid > li').last());
+  if (v === 'mobile390') await scrolledShot(page, `${v}-01b-home-scrolled`, page.locator('.product-list li').last());
   await pageHealth(page, `${v} home`);
   check(`${v} home: no sign-in link`, (await page.locator('a[href="/login"]').count()) === 0);
-  // Block pages and covered tiles are never featured: none of the home cards opens one.
-  const homeCards = await page.locator('.screen-card').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-  const featuredProblems = homeCards.filter((href) => /sec\.or\.th|set\.or\.th__account__mobile__t0|bblam\.co\.th__fund__mobile__t1|dime\.co\.th__account__mobile__t2|scbam\.com__fund__desktop__t0|set\.or\.th__fund__desktop__t0/.test(href));
-  check(`${v} home: no block page or covered tile featured`, homeCards.length > 0 && featuredProblems.length === 0, featuredProblems.join(', '));
-  const flavorLinks = await page.locator('.flavor-card').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-  check(`${v} home: capture-problem page types not in the rail`, !flavorLinks.some((href) => /error-page|blank-page/.test(href)), flavorLinks.join(' '));
-  // Rails on phones: the first card lines up with the page edge, the next one peeks in, and every
-  // card Tab reaches is brought fully into view.
-  if (v === 'mobile390') {
-    const rail = await page.locator('.is-rail').first().evaluate((element) => ({
-      scrollLeft: element.scrollLeft, first: element.children[0].getBoundingClientRect().left,
-      peek: element.children[1].getBoundingClientRect().left < innerWidth, more: element.scrollWidth > element.clientWidth,
-    }));
-    check(`${v} home: rail starts aligned with the next card peeking`, rail.scrollLeft === 0 && rail.first === 16 && rail.peek && rail.more, JSON.stringify(rail));
-    await page.locator('.is-rail a').first().focus();
-    const hidden = [];
-    for (let index = 0; index < 5; index++) {
-      await page.keyboard.press('Tab');
-      await page.waitForTimeout(400);
-      const box = await page.evaluate(() => { const card = document.activeElement.closest('.is-rail > li'); if (!card) return null; const r = card.getBoundingClientRect(); return { left: r.left, right: r.right, text: card.textContent.slice(0, 20) }; });
-      if (box && (box.left < 0 || box.right > 390)) hidden.push(`${box.text} ${Math.round(box.left)}–${Math.round(box.right)}`);
-    }
-    check(`${v} home: rail cards reached by Tab are fully in view`, hidden.length === 0, hidden.join('; '));
-    await page.evaluate(() => { document.querySelectorAll('.is-rail').forEach((rail) => { rail.scrollLeft = 0; }); window.scrollTo(0, 0); });
-  }
+  // A task opens the index at its section, in the same mode.
+  const secondTask = page.locator('.task-card').nth(1);
+  const taskId = (await secondTask.getAttribute('href')).split('#')[1];
+  await Promise.all([page.waitForURL(new RegExp(`/flavors.*#${taskId}$`)), secondTask.click()]);
+  await page.waitForFunction((id) => { const box = document.getElementById(id)?.getBoundingClientRect(); return box && box.top >= 0 && box.top < 120; }, taskId, { timeout: STEP_MS }).catch(() => {});
+  const sectionTop = await page.locator(`#${taskId}`).evaluate((section) => Math.round(section.getBoundingClientRect().top));
+  check(`${v} task: opens its section at the top of the index, in the same mode`, sectionTop >= 0 && sectionTop < 120 && inMode(page.url()), `${sectionTop}px · ${page.url()}`);
+  await shot(page, `${v}-01c-task-section`);
+  await page.goBack({ timeout: STEP_MS });
+  check(`${v} task: Back returns home`, new URL(page.url()).pathname === '/' && inMode(page.url()), page.url());
 
   // 2. Find a page type (through the header, so the mode has to travel)
   await Promise.all([page.waitForURL(/\/flavors(\?|$)/), page.locator('.site-nav a', { hasText: 'Page types' }).click()]);
@@ -184,6 +179,24 @@ async function run(browser, viewportName, viewport) {
   await shot(page, `${v}-03-finder-results`);
   if (v === 'mobile390') await scrolledShot(page, `${v}-03b-finder-scrolled`, page.locator('.flavor-grid > li').last());
   await finder.fill('');
+  // Grouped by task: one jump link per section, counts that add up to the cards shown.
+  const groups = await page.locator('.page-type-group').evaluateAll((sections) => sections.map((section) => ({ id: section.id, cards: section.querySelectorAll('.flavor-card').length })));
+  const jumps = await page.locator('nav[aria-label="Tasks"] a').evaluateAll((links) => links.map((link) => ({ href: link.getAttribute('href'), count: Number(link.querySelector('.filter-count').textContent) })));
+  const cardsShown = await page.locator('.flavor-grid .flavor-card').count();
+  check(`${v} page types: one jump link per task, counts match its section`, groups.length > 1 && jumps.length === groups.length && jumps.every((jump, index) => jump.href === `#${groups[index].id}` && jump.count === groups[index].cards), JSON.stringify({ groups, jumps }));
+  const statusTotal = Number((await page.locator('.finder-status').textContent()).match(/^(\d+) page types$/)[1]);
+  const problemChips = await page.locator('.flavor-problems .chip').count();
+  check(`${v} page types: every page type is in a section or the capture problems`, cardsShown + problemChips === statusTotal, `${cardsShown} + ${problemChips} vs ${statusTotal}`);
+  if (v === 'mobile390') {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const firstCard = await page.locator('.flavor-grid .flavor-card img').first().evaluate((image) => Math.round(image.getBoundingClientRect().top));
+    check(`${v} page types: task links and first previews in the first screen`, firstCard <= 380, `${firstCard}px`);
+    const jumpRow = await page.locator('nav[aria-label="Tasks"] .filter-options').evaluate((row) => ({ scrolls: row.scrollWidth > row.clientWidth, mask: getComputedStyle(row).maskImage }));
+    check(`${v} page types: the task row scrolls and fades at its end`, jumpRow.scrolls && jumpRow.mask.includes('gradient'), JSON.stringify(jumpRow));
+  }
+  await finder.fill('fund list');
+  check(`${v} finder: a search across tasks hides empty sections and the jump row`, await page.locator('.page-type-group').count() === 1 && await page.locator('nav[aria-label="Tasks"]').count() === 0);
+  await finder.fill('');
   await settleImages(page, `${v} all page types`);
   await shot(page, `${v}-03d-all-page-types`);
 
@@ -204,7 +217,7 @@ async function run(browser, viewportName, viewport) {
   // Keyboard: Tab from the field to the first result and open it with Enter.
   await finder.focus();
   let reached = false;
-  for (let index = 0; index < 4 && !reached; index++) {
+  for (let index = 0; index < 12 && !reached; index++) {
     await page.keyboard.press('Tab');
     reached = await page.evaluate(() => document.activeElement?.getAttribute('href')?.startsWith('/flavors/') ?? false);
   }
@@ -238,6 +251,23 @@ async function run(browser, viewportName, viewport) {
   await shot(page, `${v}-04a-flavor-product-filter`);
   await Promise.all([page.waitForURL((url) => !url.href.includes('product=')), page.locator('.results-bar .text-link').click()]);
   check(`${v} filter: Clear keeps the mode`, inMode(page.url()) && page.url().split('#')[0] === listUrl, page.url());
+  // The Product row scrolls sideways on phones: Tab reaches its last option and shows it whole, and a
+  // link to the last product opens with that option in view. Article page has the longest row.
+  await page.goto(`${BASE}/flavors/article-page${modeQuery}`, { timeout: STEP_MS });
+  const productOptions = page.locator('.filter-group[aria-label="Product"] .filter-option');
+  const lastOption = productOptions.last();
+  await productOptions.first().focus();
+  for (let index = 1; index < await productOptions.count(); index++) await page.keyboard.press('Tab');
+  await page.waitForTimeout(300);
+  const lastBox = await lastOption.evaluate((option) => { const box = option.getBoundingClientRect(); return { left: Math.round(box.left), right: Math.round(box.right), focused: option === document.activeElement }; });
+  const width = page.viewportSize().width;
+  check(`${v} filter: Tab reaches the last product, shown whole and clear of the fade`, lastBox.focused && lastBox.left >= 0 && lastBox.right <= width - 30, JSON.stringify(lastBox));
+  await page.goto(`${BASE}${await lastOption.getAttribute('href')}`, { timeout: STEP_MS });
+  await page.waitForTimeout(300);
+  const chosen = await page.locator('.filter-group[aria-label="Product"] .filter-option[aria-current="true"]').evaluate((option) => { const box = option.getBoundingClientRect(); return { left: Math.round(box.left), right: Math.round(box.right) }; });
+  check(`${v} filter: a link to the last product opens with it in view`, chosen.left >= 0 && chosen.right <= width - 30, JSON.stringify(chosen));
+  if (v === 'mobile390') await page.screenshot({ path: path.join(OUT, `${v}-04b-last-product-chosen.png`), timeout: STEP_MS });
+  await page.goto(listUrl, { timeout: STEP_MS });
   await settleImages(page, `${v} flavor list`);
   await shot(page, `${v}-04-flavor-list`);
   if (v === 'mobile390') await scrolledShot(page, `${v}-04b-flavor-list-scrolled`, page.locator('.screen-grid > li').last());
