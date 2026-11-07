@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const BASE = process.argv[2] ?? 'http://localhost:3140';
-const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ux-review');
+const OUT = process.env.QA_OUT ?? path.join(path.dirname(fileURLToPath(import.meta.url)), 'ux-review');
 const STEP_MS = 15_000;
 const WATCHDOG_MS = 240_000;
 fs.mkdirSync(OUT, { recursive: true });
@@ -105,6 +105,12 @@ async function run(browser, viewportName, viewport) {
   if (v === 'mobile390') await scrolledShot(page, `${v}-01b-home-scrolled`, page.locator('.screen-grid > li').last());
   await pageHealth(page, `${v} home`);
   check(`${v} home: no sign-in link`, (await page.locator('a[href="/login"]').count()) === 0);
+  // Block pages and covered tiles are never featured: none of the home cards opens one.
+  const homeCards = await page.locator('.screen-card').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+  const featuredProblems = homeCards.filter((href) => /sec\.or\.th|set\.or\.th__account__mobile__t0|bblam\.co\.th__fund__mobile__t1|dime\.co\.th__account__mobile__t2|scbam\.com__fund__desktop__t0|set\.or\.th__fund__desktop__t0/.test(href));
+  check(`${v} home: no block page or covered tile featured`, homeCards.length > 0 && featuredProblems.length === 0, featuredProblems.join(', '));
+  const flavorLinks = await page.locator('.flavor-card').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+  check(`${v} home: capture-problem page types not in the rail`, !flavorLinks.some((href) => /error-page|blank-page/.test(href)), flavorLinks.join(' '));
 
   // 2. Find a page type
   await page.goto(`${BASE}/flavors`, { timeout: STEP_MS });
@@ -130,7 +136,7 @@ async function run(browser, viewportName, viewport) {
 
   // The two page types whose old previews showed a banner and a promotion: each now shows its pattern.
   for (const [flavor, expected] of [['fund-nav-prices', 'bblam.co.th__home__mobile__t1'], ['fund-lineup-grid', 'finnomena.com__account__mobile__t3']]) {
-    const preview = page.locator(`a[href="/flavors/${flavor}"] .flavor-card-preview`);
+    const preview = page.locator(`a[href="/flavors/${flavor}"] .well`);
     const shown = await preview.locator('img').evaluate((image) => ({ src: image.getAttribute('src'), position: image.style.objectPosition }));
     const screenPage = await page.context().newPage();
     await screenPage.goto(`${BASE}/screens/${expected}`, { timeout: STEP_MS });
@@ -167,13 +173,13 @@ async function run(browser, viewportName, viewport) {
   await shot(page, `${v}-04-flavor-filtered`);
   if (v === 'mobile390') await scrolledShot(page, `${v}-04b-flavor-filtered-scrolled`, page.locator('.screen-grid > li').last());
   // Cards on one page type's list lead with what differs: product, page and section, not the type again.
-  const captions = await page.locator('.screen-card-caption').allTextContents();
+  const captions = await page.locator('.screen-card .card-text').allTextContents();
   check(`${v} cards: captions tell the cards apart`, new Set(captions).size === captions.length, captions.join(' | '));
   check(`${v} cards: captions do not repeat the page type`, captions.every((text) => !/fund list/i.test(text)), captions[0]);
   await pageHealth(page, `${v} flavor filtered`);
 
-  // 4. Open the second card after scrolling to it
-  const card = page.locator('.screen-grid > li').nth(Math.min(1, after - 1));
+  // 4. Open the first page's card (a page of several sections) after scrolling to it
+  const card = page.locator('.screen-grid > li').first();
   const cardId = await card.getAttribute('id');
   await card.scrollIntoViewIfNeeded();
   const listScroll = await page.evaluate(() => window.scrollY);
@@ -187,11 +193,17 @@ async function run(browser, viewportName, viewport) {
   const backText = await page.locator('.back-link').textContent();
   check(`${v} screen: back link names the filtered list`, backText.includes('Fund list · Mobile'), backText.trim());
   const scope = await page.locator('.pager-count').textContent();
-  check(`${v} screen: position names its scope`, /\d+ \/ \d+/.test(scope) && scope.includes('in Fund list · Mobile'), scope.replace(/\s+/g, ' '));
+  check(`${v} screen: position shown in the list`, /^\d+ \/ \d+$/.test(scope.trim()), scope.replace(/\s+/g, ' '));
   await shot(page, `${v}-05-screen`);
   await pageHealth(page, `${v} screen`);
   const tooSmall = await smallTargets(page);
   check(`${v} screen: targets ≥44px tall`, tooSmall.length === 0, tooSmall.join('; '));
+  // The page's other sections, in order, with this one marked.
+  const sectionLabels = await page.locator('.section-strip li').allTextContents();
+  const sectionNumbers = sectionLabels.map((text) => Number(text.replace(/\D+/g, '')));
+  check(`${v} screen: sections of the page in order, current marked`,
+    sectionNumbers.length > 1 && sectionNumbers.every((n, i) => i === 0 || n > sectionNumbers[i - 1]) && await page.locator('.section-strip a[aria-current="page"]').count() === 1,
+    sectionLabels.join(' | '));
 
   // 5. Arrow key steps within the filtered list
   const firstScreen = page.url();
@@ -222,6 +234,9 @@ async function run(browser, viewportName, viewport) {
   const zoom = page.getByRole('button', { name: 'View full size' });
   if (await zoom.isVisible().catch(() => false)) {
     await zoom.click();
+    // The switch runs as a view transition; wait for it to land (≤ 300 ms) before measuring.
+    await page.getByRole('button', { name: 'Fit to screen' }).waitFor({ timeout: STEP_MS });
+    await page.waitForTimeout(350);
     const zoomed = await page.evaluate(() => { const image = document.querySelector('.stage img'); return { shown: image.clientWidth, natural: image.naturalWidth, src: image.getAttribute('src') }; });
     check(`${v} zoom: same public image at its own width`, zoomed.shown >= zoomed.natural * 0.95 && zoomed.src.startsWith('/img/public/'), JSON.stringify(zoomed));
     check(`${v} zoom: focus moves to the image`, await page.locator('.stage').evaluate((element) => element === document.activeElement));
@@ -256,6 +271,7 @@ async function run(browser, viewportName, viewport) {
     const fitBox = await fit.boundingBox();
     check(`${v} zoom: fit button stays on screen while scrolling`, fitBox && fitBox.y >= 0 && fitBox.y < viewport.height, JSON.stringify(fitBox));
     await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'View full size' }).waitFor({ timeout: STEP_MS }).catch(() => {});
     check(`${v} zoom: Escape fits it again`, await page.getByRole('button', { name: 'View full size' }).isVisible());
   } else {
     check(`${v} zoom: not offered (image already at its own width)`, true);
@@ -296,7 +312,7 @@ async function run(browser, viewportName, viewport) {
   // 11. A failed image says so and can be retried
   await page.route('**/img/public/**', (route) => route.abort());
   await page.goto(`${BASE}${screenPath}`, { timeout: STEP_MS });
-  const failed = page.getByText("Image didn't load");
+  const failed = page.locator('.stage').getByText("Image didn't load");
   await failed.waitFor({ timeout: STEP_MS }).catch(() => {});
   check(`${v} failed image: message shown`, await failed.isVisible());
   await shot(page, `${v}-07-image-failed`);

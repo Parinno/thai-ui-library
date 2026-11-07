@@ -17,3 +17,7 @@ __pycache__/
 
 # Gallery QA evidence (screenshots, results)
 gallery/qa/ux-review/
+# Visual redesign evidence: screenshots and recordings stay local; scripts and results are committed.
+gallery/qa/visual-redesign/**/*.png
+gallery/qa/visual-redesign/**/*.webm
+gallery/qa/visual-redesign/wip/
