@@ -36,3 +36,8 @@ export function groupByPage(screens: ScreenResult[]): DeviceGroups[] {
 export function inPageOrder(screens: ScreenResult[]) {
   return groupByPage(screens).flatMap((group) => group.pages.flatMap((page) => page.screens));
 }
+
+// How many captured pages these Screens were cut from: the number of cards a grid of them shows.
+export function pageCount(screens: ScreenResult[]) {
+  return groupByPage(screens).reduce((sum, group) => sum + group.pages.length, 0);
+}

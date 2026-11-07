@@ -5,7 +5,8 @@ import PublicLimit from '@/components/public-limit';
 import { flavorsHref, productHref, productTeaser } from '@/lib/browse-context';
 import { otherDevice, readDevice } from '@/lib/device-mode';
 import { ACCESS, orNotFound, query } from '@/lib/library';
-import { categoryName, count, deviceScreensLabel, viewportLabel } from '@/lib/words';
+import { pageCount } from '@/lib/page-groups';
+import { categoryName, count, deviceScreensLabel, fromPagesLabel, viewportLabel } from '@/lib/words';
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -44,6 +45,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
           {category ? `${category} · ` : ''}
           {total === 0 ? `No ${viewportLabel[device]} Screens` : deviceScreensLabel(total, device)}
           {total > results.length ? ` · ${count(results.length)} public` : ''}
+          {total > 0 ? fromPagesLabel(pageCount(results)) : ''}
         </p>
       </header>
 

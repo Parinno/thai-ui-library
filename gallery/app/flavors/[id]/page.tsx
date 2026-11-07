@@ -7,7 +7,8 @@ import { ACCESS, orNotFound, query } from '@/lib/library';
 import { applyFlavorFilters, flavorHref, flavorSample, flavorsHref, readFlavorFilters, type FlavorFilters } from '@/lib/browse-context';
 import { isCaptureProblem } from '@/lib/capture-flags';
 import { otherDevice, readDevice } from '@/lib/device-mode';
-import { count, deviceScreensLabel, flavorTitle, screensLabel, viewportLabel } from '@/lib/words';
+import { pageCount } from '@/lib/page-groups';
+import { count, deviceScreensLabel, flavorTitle, fromPagesLabel, screensLabel, viewportLabel } from '@/lib/words';
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -92,7 +93,7 @@ export default async function FlavorPage({ params, searchParams }: Props) {
         <p className="page-lead data">
           {total === 0
             ? `No ${viewportLabel[device]} Screens`
-            : `${deviceScreensLabel(total, device)}${total > sample.length ? ` · ${count(sample.length)} public` : ''}`}
+            : `${deviceScreensLabel(total, device)}${total > sample.length ? ` · ${count(sample.length)} public` : ''}${fromPagesLabel(pageCount(sample))}`}
         </p>
       </header>
 

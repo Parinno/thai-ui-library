@@ -45,3 +45,8 @@ export function capturedDate(iso: string) {
 export function sectionLabel({ section, sectionCount }: { section: number; sectionCount: number }) {
   return sectionCount > 1 ? `Section ${section} of ${sectionCount}` : null;
 }
+
+// ", from 1 page", ", from 3 pages": ties a Screen count to the cards, one card per captured page.
+export function fromPagesLabel(value: number) {
+  return `, from ${count(value)} ${value === 1 ? 'page' : 'pages'}`;
+}
