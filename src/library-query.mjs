@@ -24,12 +24,25 @@ export class LibraryError extends Error {
 
 export function loadPublishedLibrary(dir) {
   const file = path.join(dir, 'library.json');
-  let library;
+  let text;
   try {
-    library = JSON.parse(fs.readFileSync(file, 'utf8'));
+    text = fs.readFileSync(file, 'utf8');
   } catch (error) {
     throw new Error(`Cannot read the published library at ${file}: ${error.message}`);
   }
+  return parsePublishedLibrary(text, { dir, label: file });
+}
+
+// The library from the text of its library.json, read from anywhere (a folder, or Backblaze B2).
+// With no `dir` there is no local folder: resolveImage then returns the key only, and the caller fetches it.
+export function parsePublishedLibrary(text, { dir = null, label = 'library.json' } = {}) {
+  let library;
+  try {
+    library = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`Cannot read the published library at ${label}: ${error.message}`);
+  }
+  const file = label;
   for (const list of ['products', 'flavors', 'screens']) {
     if (!Array.isArray(library[list])) throw new Error(`${file} has no "${list}" list`);
   }
@@ -381,7 +394,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
   function resolveImage({ access, key }) {
     checkAccess(access);
     for (const product of listProducts({ access })) {
-      if (productsById.get(product.id).iconKey === key) return { key, filePath: path.join(library.dir, key) };
+      if (productsById.get(product.id).iconKey === key) return { key, filePath: library.dir ? path.join(library.dir, key) : null };
     }
     for (const screen of library.screens) {
       for (const version of screen.versions) {
@@ -389,7 +402,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
         const isFullVariant = version.imageKeyFull === key;
         if (!isPublicVariant && !isFullVariant) continue;
         if (!isServable(screen, version)) continue;
-        return { key, filePath: path.join(library.dir, key) };
+        return { key, filePath: library.dir ? path.join(library.dir, key) : null };
       }
     }
     throw new LibraryError('unknown_image', 'No servable image has that key');

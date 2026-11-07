@@ -4,15 +4,25 @@ The public, read-only gallery for the Thai UI Library. Next.js (App Router), ser
 
 ## Run
 
+Exactly one store must be configured. There is no default: with none, or both, the server stops at start with a message.
+
 ```
 cd gallery
 npm install
-npm run dev        # http://localhost:3140
+PUBLISHED_STORE=~/thai-ui-library-data/published-sample npm run dev    # http://localhost:3140
 ```
 
-For a production check: `npm run build && npm start`.
+For a production check: `npm run build && npm start`. A small example store for tests lives in `../tests/fixtures/library`.
 
-The store is read from `PUBLISHED_STORE`, default `~/thai-ui-library-data/published-sample`. A small example store for tests lives in `../tests/fixtures/library`.
+### Store settings
+
+| Name | Meaning |
+|---|---|
+| `PUBLISHED_STORE` | A local folder holding `library.json` and `images/` (development). |
+| `PUBLISHED_STORE_B2_PREFIX` | The prefix of the published store in the private Backblaze B2 bucket, e.g. `published/` (hosted). Needs the five settings below. |
+| `B2_BUCKET`, `B2_ENDPOINT`, `B2_REGION`, `B2_KEY_ID`, `B2_APPLICATION_KEY` | The bucket and a read key for it. Only read when `PUBLISHED_STORE_B2_PREFIX` is set. |
+
+Hosted, the server loads `library.json` from B2 when it starts and refreshes it in the background when the copy is older than five minutes. Images are streamed from B2 by `/img/<variant>/<file>` with `Cache-Control: public, max-age=31536000, s-maxage=31536000, immutable`, so a CDN in front keeps repeat requests off B2. Nothing is read from the local disk in hosted mode.
 
 Pages are organised by Product Kind: `/website`, `/web-app`, `/mobile-app`. Only Website has Screens in the sample store; the others show an empty state until the store has them.
 

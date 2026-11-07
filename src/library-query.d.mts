@@ -23,7 +23,7 @@ export type FlowResult = { id: string; productId: string; kind: Kind; name: stri
 export type FlowNameResult = { name: string; flowCount: number; productCount: number; screenCount: number };
 
 export type PublishedLibrary = {
-  dir: string;
+  dir: string | null;
   sample: boolean;
   sampleNote: string | null;
   generatedAt: string | null;
@@ -59,7 +59,7 @@ export type LibraryQuery = {
   getSection(options: { access: Access; id: string }): SectionResult & { versions: SectionResult[] };
   getSectionSize(options: { access: Access; id: string }): { width: number; height: number };
   getSectionSource(options: { access: Access; id: string }): SectionSource;
-  resolveImage(options: { access: Access; key: string }): { key: string; filePath: string };
+  resolveImage(options: { access: Access; key: string }): { key: string; filePath: string | null };
 };
 
 export const PAGE_CHROME: string;
@@ -72,6 +72,7 @@ export class LibraryError extends Error {
 }
 
 export function loadPublishedLibrary(dir: string): PublishedLibrary;
+export function parsePublishedLibrary(text: string, options?: { dir?: string | null; label?: string }): PublishedLibrary;
 
 export function createLibraryQuery(
   library: PublishedLibrary,

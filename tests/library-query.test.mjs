@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createLibraryQuery, loadPublishedLibrary, monthOf, LibraryError } from '../src/library-query.mjs';
+import fs from 'node:fs';
+import { createLibraryQuery, loadPublishedLibrary, parsePublishedLibrary, monthOf, LibraryError } from '../src/library-query.mjs';
 
 const fixtureDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'library');
 const library = loadPublishedLibrary(fixtureDir);
@@ -306,4 +307,13 @@ test('two records for the same section count once, the newest', () => {
   const [mobile] = createLibraryQuery(twice).listScreens({ access: 'public', product: 'example-bank.test', viewport: 'mobile' });
   assert.equal(mobile.sectionCount, 1);
   assert.equal(mobile.sections[0].id, 'dup-of-funds');
+});
+
+test('a library read from text (no folder) answers the same, and an image key resolves to the key only', () => {
+  const remote = createLibraryQuery(parsePublishedLibrary(fs.readFileSync(path.join(fixtureDir, 'library.json'), 'utf8'), { label: 'b2:published/library.json' }));
+  assert.deepEqual(remote.listProducts({ access: 'public' }).map((p) => p.id), query.listProducts({ access: 'public' }).map((p) => p.id));
+  const key = library.screens.find((s) => s.id === 'example-shop.test__pay__desktop__t0').versions[0].imageKeyFull;
+  assert.deepEqual(remote.resolveImage({ access: 'public', key }), { key, filePath: null });
+  assert.throws(() => remote.resolveImage({ access: 'public', key: 'images/full/nope.jpg' }), (error) => error.code === 'unknown_image');
+  assert.throws(() => parsePublishedLibrary('{not json', { label: 'b2:published/library.json' }), /b2:published\/library\.json/);
 });
