@@ -19,6 +19,7 @@ export default function FlavorCard({ flavor, priority = false }: { flavor: Flavo
             style={{ objectPosition: flavor.preview.position }}
             loading={priority ? 'eager' : 'lazy'}
             decoding="async"
+            sizes="(min-width: 56.25rem) 20vw, 50vw"
           />
         ) : null}
       </span>

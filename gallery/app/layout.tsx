@@ -34,7 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <div className="app-shell">
           <Suspense fallback={<StaticAppRail />}><AppRail /></Suspense>
           <div className="app-main">
-            <main id="main">{children}</main>
+            <main id="main" className="panel">{children}</main>
             <SiteFooter />
           </div>
         </div>

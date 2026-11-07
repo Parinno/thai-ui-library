@@ -1,4 +1,4 @@
-import { ACCESS, query } from './library';
+import { ACCESS, EVERY_SCREEN, query } from './library';
 import { isCaptureProblem, isFeaturable } from './capture-flags';
 import { cropPosition } from './representative-crops';
 import { flavorPreviewFrame } from './tile-frames';
@@ -12,6 +12,9 @@ export type ProductSummary = {
   name: string;
   domain: string;
   category: string | null;
+  iconUrl: string | null;
+  iconWidth: number | null;
+  iconHeight: number | null;
   screenCount: number;
   preview: { src: string; width: number; height: number; position: string } | null;
 };
@@ -20,7 +23,7 @@ export type ProductSummary = {
 // first Screen not showing a capture problem, a popup or heavy blur. Most Screens first.
 export function productSummaries(productKind: Kind, device: Device): ProductSummary[] {
   return query.listProducts({ access: ACCESS, kind: productKind })
-    .map((product) => ({ product, sample: query.searchScreens({ access: ACCESS, kind: productKind, product: product.id, viewport: device, limit: 100 }) }))
+    .map((product) => ({ product, sample: query.searchScreens({ access: ACCESS, kind: productKind, product: product.id, viewport: device, limit: EVERY_SCREEN }) }))
     .filter(({ sample }) => sample.total > 0)
     .map(({ product, sample }) => {
       const pick = sample.results.find((screen) => !isCaptureProblem(screen.flavor) && isFeaturable(screen.id)) ?? sample.results[0];
@@ -32,6 +35,9 @@ export function productSummaries(productKind: Kind, device: Device): ProductSumm
         name: product.name,
         domain: product.domain,
         category: product.category,
+        iconUrl: product.iconUrl,
+        iconWidth: product.iconWidth,
+        iconHeight: product.iconHeight,
         screenCount: sample.total,
         preview: {
           src: pick.imageUrl,

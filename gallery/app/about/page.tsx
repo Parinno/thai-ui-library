@@ -19,7 +19,7 @@ export default function AboutPage() {
       </p>
       <p>
         Every image comes from a page anyone can open without signing in.
-        Faces are blurred before publishing, and the images shown here are low-resolution copies.
+        Faces are blurred before publishing.
       </p>
 
       <section className="notice" aria-labelledby="notice-title">

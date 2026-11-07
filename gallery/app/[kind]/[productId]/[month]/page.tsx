@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import Pane from '@/components/pane';
 import ProductShell from '@/components/product-shell';
-import PublicLimit from '@/components/public-limit';
 import { productSample } from '@/lib/browse-context';
 import { isCaptureProblem } from '@/lib/capture-flags';
 import { otherDevice, readDevice } from '@/lib/device-mode';
@@ -56,7 +55,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
 
   const lead = total === 0
     ? `No ${widthWord(kind, device)}Screens`
-    : `${kindScreensLabel(kind, total, device)}${total > results.length ? ` · ${count(results.length)} public` : ''}`;
+    : kindScreensLabel(kind, total, device);
 
   return (
     <ProductShell
@@ -79,12 +78,6 @@ export default async function ProductPage({ params, searchParams }: Props) {
             note={!selected.children && isCaptureProblem(selected.id)
               ? <p className="capture-note">These captures got an empty page instead of the product’s own design.</p> : null}
           />
-          {total > results.length ? (
-            <PublicLimit
-              title={`Public sample: ${count(results.length)} of ${kindScreensLabel(kind, total, device)}`}
-              detail="The rest is for members. Membership is not open yet."
-            />
-          ) : null}
         </>
       )}
     </ProductShell>

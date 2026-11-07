@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import ScreenGrid from '@/components/screen-grid';
-import PublicLimit from '@/components/public-limit';
 import FilterGroup, { type FilterOption } from '@/components/filter-group';
 import { ACCESS, orNotFound, query } from '@/lib/library';
 import { applyFlavorFilters, flavorSample, readFlavorFilters } from '@/lib/browse-context';
@@ -30,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-// One page type across Products, shown at Desktop size. The Product filter narrows its public sample.
+// One page type across Products, shown at Desktop size. The Product filter narrows it.
 export default async function FlavorPage({ params, searchParams }: Props) {
   const { kind: kindName, id } = await params;
   const kind = kindOrNotFound(kindName);
@@ -43,7 +42,7 @@ export default async function FlavorPage({ params, searchParams }: Props) {
   const isFiltered = filters.product !== undefined;
   const hrefFor = (next: FlavorFilters) => flavorHref(kind, id, next);
 
-  // Options come from this device's public sample.
+  // Options come from this page type's Screens.
   const productIds = [...new Set(sample.map((screen) => screen.product))];
   const productOptions: FilterOption[] = [
     { label: 'All products', count: sample.length, href: hrefFor({}), isCurrent: !filters.product },
@@ -67,7 +66,7 @@ export default async function FlavorPage({ params, searchParams }: Props) {
         <p className="page-lead data">
           {total === 0
             ? `No ${widthWord(kind, device)}Screens`
-            : `${kindScreensLabel(kind, total, device)}${total > sample.length ? ` · ${count(sample.length)} public` : ''}${fromPagesLabel(pageCount(sample))}`}
+            : `${kindScreensLabel(kind, total, device)}${fromPagesLabel(pageCount(sample))}`}
         </p>
       </header>
 
@@ -104,12 +103,6 @@ export default async function FlavorPage({ params, searchParams }: Props) {
             <ScreenGrid screens={shown} context={{ kind: 'flavor', productKind: kind, flavorId: id, device, filters }} />
           )}
 
-          {total > sample.length ? (
-            <PublicLimit
-              title={`Public sample: ${count(sample.length)} of ${kindScreensLabel(kind, total, device)}`}
-              detail="The rest is for members. Membership is not open yet."
-            />
-          ) : null}
         </>
       )}
     </div>

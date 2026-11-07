@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import DeviceSwitch from './device-switch';
 import ItemSelect from './item-select';
+import ProductIcon from './product-icon';
 import MonthMenu from './month-menu';
 import ItemTree from './item-tree';
 import type { Device } from '@/lib/device-mode';
@@ -11,7 +12,7 @@ import { categoryName, monthName } from '@/lib/words';
 
 type Props = {
   kind: Kind;
-  product: { id: string; name: string; domain: string; category: string | null };
+  product: { id: string; name: string; domain: string; category: string | null; iconUrl: string | null; iconWidth: number | null; iconHeight: number | null };
   month: string;
   months: string[];
   device: Device;
@@ -36,8 +37,7 @@ export default function ProductShell({ kind, product, month, months, device, tab
   return (
     <div className="product">
       <header className="product-head">
-        {/* A monogram until real app icons are captured. */}
-        <span className="product-mark" aria-hidden="true">{[...product.name][0].toUpperCase()}</span>
+        <ProductIcon name={product.name} iconUrl={product.iconUrl} iconWidth={product.iconWidth} iconHeight={product.iconHeight} size="large" />
         <div className="product-head-text">
           {category ? <span className="tag">{category}</span> : null}
           <h1>{product.name}</h1>

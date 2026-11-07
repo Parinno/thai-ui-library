@@ -35,6 +35,7 @@ export default function ScreenCard({ screen, href, text, sectionCount, priority 
             style={{ objectPosition: cropPosition(screen.id, size, frame.heightPerWidth) }}
             loading={priority ? 'eager' : 'lazy'}
             decoding="async"
+            sizes="(min-width: 56.25rem) 20vw, 50vw"
           />
         </span>
       </ViewTransition>

@@ -2,7 +2,7 @@
 // and link back to them. Every value read from the address is checked against the library;
 // anything else is dropped, so no link is ever built from raw input.
 import type { ScreenResult } from '../../src/library-query.mjs';
-import { ACCESS, query } from './library';
+import { ACCESS, EVERY_SCREEN, query } from './library';
 import { type Device, withDevice } from './device-mode';
 import { groupByPage, inPageOrder } from './page-groups';
 import { flavorHref, flowHref, productHref, withItem, type FlavorFilters } from './links';
@@ -29,19 +29,18 @@ export function readFlavorFilters(productKind: Kind, params: SearchParams): Flav
   return filters;
 }
 
-// The public sample of a Flavor on one device: what a signed-out visitor may see, capped by the
-// query service. Filters narrow this sample; they never reach past the cap.
+// Every Screen of a Flavor on one device. Filters narrow this list.
 export function flavorSample(productKind: Kind, flavorId: string, device: Device) {
-  return query.searchScreens({ access: ACCESS, kind: productKind, flavor: flavorId, viewport: device, limit: 100 });
+  return query.searchScreens({ access: ACCESS, kind: productKind, flavor: flavorId, viewport: device, limit: EVERY_SCREEN });
 }
 
 export function applyFlavorFilters(screens: ScreenResult[], filters: FlavorFilters) {
   return screens.filter((screen) => filters.product === undefined || screen.product === filters.product);
 }
 
-// One Product's public sample for one capture month on one device.
+// Every Screen of one Product for one capture month on one device.
 export function productSample(productKind: Kind, productId: string, month: string, device: Device) {
-  return query.searchScreens({ access: ACCESS, kind: productKind, product: productId, month, viewport: device, limit: 100 });
+  return query.searchScreens({ access: ACCESS, kind: productKind, product: productId, month, viewport: device, limit: EVERY_SCREEN });
 }
 
 // In reading order (page, then section), the order the cards show and the Screen page steps through.

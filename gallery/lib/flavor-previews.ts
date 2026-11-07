@@ -1,4 +1,4 @@
-import { ACCESS, query } from './library';
+import { ACCESS, EVERY_SCREEN, query } from './library';
 import { isCaptureProblem, isFeaturable } from './capture-flags';
 import { cropPosition, flavorPreviews } from './representative-crops';
 import { flavorPreviewFrame } from './tile-frames';
@@ -13,17 +13,17 @@ export type FlavorSummary = {
   title: string;
   thai: string | null;
   screenCount: number;
-  productCount: number | null; // only when the whole page type is in the public sample
+  productCount: number | null; // how many Products have it
   isCaptureProblem: boolean;
   preview: { src: string; width: number; height: number; position: string } | null;
 };
 
 // The page types that have Screens of one Product Kind on one device, each with its count on that device and the Screen
-// that stands for it there: the hand-picked one if it is in that device's public sample, otherwise the
+// that stands for it there: the hand-picked one if it is among that device's Screens, otherwise the
 // first featurable one. Capture problems get no preview. Most Screens first.
 export function flavorSummaries(productKind: Kind, device: Device): FlavorSummary[] {
   return query.listFlavors({ access: ACCESS })
-    .map((flavor) => ({ flavor, sample: query.searchScreens({ access: ACCESS, kind: productKind, flavor: flavor.id, viewport: device, limit: 100 }) }))
+    .map((flavor) => ({ flavor, sample: query.searchScreens({ access: ACCESS, kind: productKind, flavor: flavor.id, viewport: device, limit: EVERY_SCREEN }) }))
     .filter(({ sample }) => sample.total > 0)
     .sort((a, b) => b.sample.total - a.sample.total)
     .map(({ flavor, sample }) => {

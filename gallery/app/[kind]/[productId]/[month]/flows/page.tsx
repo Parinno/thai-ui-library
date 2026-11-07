@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Pane from '@/components/pane';
 import ProductShell from '@/components/product-shell';
-import PublicLimit from '@/components/public-limit';
 import { readDevice } from '@/lib/device-mode';
 import { selectedItem, type TreeItem } from '@/lib/item-tree';
 import { ACCESS, query } from '@/lib/library';
@@ -49,12 +48,6 @@ export default async function ProductFlowsPage({ params, searchParams }: Props) 
             labelFor={(screen, index) => `${index + 1}. ${flavorTitle(query.getFlavor({ access: ACCESS, id: screen.flavor }))}`}
             note={<p className="pane-note data">Captured {capturedDate(flow.capturedAt)}</p>}
           />
-          {flow.screenCount > flow.screens.length ? (
-            <PublicLimit
-              title={`Public sample: ${count(flow.screens.length)} of ${screensLabel(flow.screenCount)}`}
-              detail="The rest is for members. Membership is not open yet."
-            />
-          ) : null}
         </>
       ) : (
         <p className="empty">No Flows yet</p>

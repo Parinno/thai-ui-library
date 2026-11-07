@@ -1,11 +1,14 @@
 'use client';
 
+import Image from 'next/image';
 import { useEffect, useRef, useState, type ImgHTMLAttributes } from 'react';
 
 type State = 'loading' | 'loaded' | 'failed';
 
 // A Screen image that says when it is still loading or did not load, instead of a blank or broken box.
 // `canRetry` adds a retry button; leave it off inside a link, where a button cannot go.
+// With `sizes` the image goes through Next's optimiser, so a card loads a file the size it shows; without,
+// it is the file itself (the Screen viewer).
 export default function ScreenImage({ canRetry = false, src, ...image }: ImgHTMLAttributes<HTMLImageElement> & { src: string; canRetry?: boolean }) {
   const ref = useRef<HTMLImageElement>(null);
   const [state, setState] = useState<State>('loading');
@@ -31,14 +34,29 @@ export default function ScreenImage({ canRetry = false, src, ...image }: ImgHTML
           ) : null}
         </span>
       ) : (
-        <img
-          {...image}
-          ref={ref}
-          key={attempt}
-          src={shownSrc}
-          onLoad={() => setState('loaded')}
-          onError={() => setState('failed')}
-        />
+        image.sizes ? (
+          <Image
+            {...image}
+            ref={ref}
+            key={attempt}
+            src={shownSrc}
+            alt={image.alt ?? ''}
+            width={Number(image.width)}
+            height={Number(image.height)}
+            sizes={image.sizes}
+            onLoad={() => setState('loaded')}
+            onError={() => setState('failed')}
+          />
+        ) : (
+          <img
+            {...image}
+            ref={ref}
+            key={attempt}
+            src={shownSrc}
+            onLoad={() => setState('loaded')}
+            onError={() => setState('failed')}
+          />
+        )
       )}
       {state === 'loading' ? <span className="screen-image-loading" aria-hidden="true" /> : null}
     </span>

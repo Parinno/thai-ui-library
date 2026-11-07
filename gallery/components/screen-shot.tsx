@@ -28,6 +28,7 @@ export default function ScreenShot({ screen, href, label, priority = false }: {
               style={{ objectPosition: cropPosition(screen.id, size, frame.heightPerWidth) }}
               loading={priority ? 'eager' : 'lazy'}
               decoding="async"
+              sizes={screen.viewport === 'mobile' ? '256px' : '480px'}
             />
           </span>
         </ViewTransition>

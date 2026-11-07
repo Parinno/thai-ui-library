@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import PublicLimit from '@/components/public-limit';
 import ScreenKeyNav from '@/components/screen-key-nav';
 import { StepLink } from '@/components/screen-steps';
 import ScreenViewer from '@/components/screen-viewer';
@@ -39,7 +38,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 // The list this Screen was opened from. If the address names a list the Screen is not in
-// (an edited link, or a Screen past the public sample), fall back to its Flavor's sample.
+// (an edited link), fall back to its Flavor's list.
 function placeIn(context: BrowseContext, id: string) {
   const results = resultsFor(context);
   const position = results.findIndex((result) => result.id === id);
@@ -99,7 +98,7 @@ export default async function ScreenPage({ params, searchParams }: Props) {
                     <li key={sibling.id}>
                       <Link href={screenHref(sibling.id, context)} aria-current={sibling.id === id ? 'page' : undefined}>
                         <span className="well" style={{ aspectRatio: frame.aspectRatio }}>
-                          <ScreenImage src={sibling.imageUrl} alt="" width={siblingSize.width} height={siblingSize.height} loading="lazy" decoding="async" />
+                          <ScreenImage src={sibling.imageUrl} alt="" width={siblingSize.width} height={siblingSize.height} loading="lazy" decoding="async" sizes="168px" />
                         </span>
                         <span className="data">Section {siblingSource.section}</span>
                       </Link>
@@ -162,7 +161,6 @@ export default async function ScreenPage({ params, searchParams }: Props) {
             {screen.thaiRatio !== null ? <div><dt>Thai text</dt><dd>{Math.round(screen.thaiRatio * 100)}%</dd></div> : null}
           </dl>
           {screen.viewport === 'mobile' ? sectionStrip : null}
-          <PublicLimit title="Low-resolution public image" detail="Full resolution is for members. Membership is not open yet." />
         </aside>
       </div>
     </div>

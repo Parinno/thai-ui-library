@@ -5,10 +5,13 @@ import { createLibraryQuery, loadPublishedLibrary, LibraryError, type LibraryQue
 
 const storeDir = process.env.PUBLISHED_STORE ?? path.join(os.homedir(), 'thai-ui-library-data', 'published-sample');
 
-// Every page asks as a signed-out visitor. Member access arrives with login (#28).
+// There is no membership (ADR 0008): every page asks the same way, and nothing is capped.
 export const ACCESS = 'public' as const;
 
-// Image keys look like images/public/<sha256>.jpg; the gallery serves them from /img/public/<sha256>.jpg.
+// A limit big enough that a list holds every match (the query service's default is 20).
+export const EVERY_SCREEN = 100_000;
+
+// Image keys look like images/full/<sha256>.jpg; the gallery serves them from /img/full/<sha256>.jpg.
 export function imageUrlFor(key: string) {
   return `/${key.replace(/^images\//, 'img/')}`;
 }

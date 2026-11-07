@@ -16,4 +16,4 @@ The store is read from `PUBLISHED_STORE`, default `~/thai-ui-library-data/publis
 
 Pages are organised by Product Kind: `/website`, `/web-app`, `/mobile-app`. Only Website has Screens in the sample store; the others show an empty state until the store has them.
 
-Images are served only by `/img/public/<file>`, which asks the query service whether a public visitor may see that file. Everything else is a 404.
+Images are served only by `/img/full/<file>`, which asks the query service whether that file may be shown. Everything else is a 404. Grids and panes ask Next's image optimiser for a size that fits; the Screen viewer uses the full file.
