@@ -9,6 +9,7 @@ export const FREE_TIER_LIMIT_BYTES = 9 * 1024 ** 3; // the free tier is 10 GB; s
 export const IMAGE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 export const LIBRARY_CACHE_CONTROL = 'public, max-age=300';
 const UPLOAD_PARALLELISM = 8;
+const CONTENT_TYPES = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 
 function imageFiles(storeDir) {
   const found = [];
@@ -48,7 +49,7 @@ export async function uploadPublishedStore({ storage, storeDir, limitBytes = FRE
   }
 
   await inParallel(missing, async (image) => {
-    await storage.put(image.key, fs.readFileSync(image.file), 'image/jpeg', { cacheControl: IMAGE_CACHE_CONTROL });
+    await storage.put(image.key, fs.readFileSync(image.file), CONTENT_TYPES[path.extname(image.key)] ?? 'application/octet-stream', { cacheControl: IMAGE_CACHE_CONTROL });
   });
   if (libraryChanged) await storage.put('library.json', library, 'application/json', { cacheControl: LIBRARY_CACHE_CONTROL });
 

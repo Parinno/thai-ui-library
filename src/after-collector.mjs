@@ -159,6 +159,7 @@ export function summarize(report) {
     skipped: ingest.reduce((sum, r) => sum + r.skipped.length, 0),
     ingestErrors: ingest.reduce((sum, r) => sum + r.errors.length, 0),
     blur: report.blur ? { done: report.blur.done, failed: report.blur.failed, stillPending: report.blur.stillPending, facesBlurred: report.blur.facesBlurred } : null,
+    icons: report.icons ? { added: report.icons.added.length, failed: report.icons.failed.length } : null,
     publish: report.publish ? { screens: report.publish.screens, fromDataService: report.publish.fromDataService, keptFromBefore: report.publish.keptFromBefore, sameImageAsExisting: report.publish.sameImageAsExisting } : null,
   };
 }

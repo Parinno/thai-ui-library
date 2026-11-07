@@ -14,6 +14,22 @@ The `blur` step no longer detects or blurs faces. New Screens are published as c
 
 The rest of this file describes the data service as built on 2026-11-07 with face blur; read "blur" below as "publish images".
 
+## Product icons (contract addition for `library.json`)
+
+Every Product in `library.json` has an icon field. `gallery-contract.md` lives on the gallery branches, so this is the text to merge into its "library.json" section:
+
+```jsonc
+{ "id": "bblam.co.th", "name": "BBLAM", "domain": "bblam.co.th", "category": "finance-investment",
+  "iconKey": "images/icons/<sha256>.png",   // or null when no icon was found
+  "iconWidth": 256, "iconHeight": 256 }     // present only when iconKey is not null
+```
+
+- The file sits in the published store at `iconKey` and is uploaded to B2 with the other images (`image/png`, immutable cache). `<sha256>` is the hash of the file's own bytes.
+- `iconKey` may be `png`, `jpg`, `webp`, `svg` or `ico` in the contract, but the data service writes only PNG: raster icons are normalized to at most 256x256 with transparency kept, and SVG is rasterized (never published as is).
+- `iconKey: null` means no icon. The gallery shows its own placeholder.
+- `node scripts/data-service.mjs icons [--refresh]` fetches the icons: home page `<head>` (apple-touch-icon, then `<link rel=icon>`, then the web manifest, then `/favicon.ico`), robots.txt honoured, the collector's user agent, 15 s timeout, 1 s between requests. An icon of 128 px or more (or an SVG) is taken at once; otherwise the largest found is kept. It covers Products in `library.json` and Products with servable Versions, minus the blocklist. It also runs inside `run`, before `publish`, so the after-collector flow gets it once it is re-pinned.
+- Results live in the `product_icon` table (new, additive in `db/schema.sql`). A Product with no usable icon gets a `failure` (`blocked`, `none-found`, `unreachable` and why), is listed in the report's `icons.failed`, and is tried again on the next run. It never fails the run.
+
 ## Where it stands
 
 | Path | State |
