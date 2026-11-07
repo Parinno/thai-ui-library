@@ -7,7 +7,8 @@ import { useRouter } from 'next/navigation';
 // Each press steps from the Screen the visitor is heading to, not the one still on screen: → then ←
 // quickly ends where it started, → → goes two on. The newest step replaces one still loading, so the
 // page shown always catches up with the last press. One chain is shared by the keys and the pager
-// (it lives outside React because each Screen page mounts fresh).
+// (it lives outside React because each Screen page mounts fresh). A step replaces the history entry
+// instead of adding one, so the browser's Back returns to the list, not through every Screen seen.
 type Chain = { list: string; target: number; hrefs: Set<string> };
 let chain: Chain | null = null;
 
@@ -28,7 +29,7 @@ export function useScreenSteps(hrefs: string[], position: number) {
     const visited = chain?.list === list ? chain.hrefs : new Set([hrefs[position]]);
     visited.add(hrefs[target]);
     chain = { list, target, hrefs: visited };
-    router.push(hrefs[target]);
+    router.replace(hrefs[target]);
     return true;
   }, [router, list, hrefs, position]);
 }
