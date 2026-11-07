@@ -588,3 +588,23 @@
 - Received owner t42u (explicit Mobile/Desktop mode, Mobile default, carried through every route) and t43u (Impeccable init → critique → fixes, evidence under `gallery/qa/device-modes-impeccable`).
 - Image policy unchanged: 720px desktop public, baked watermark and face blur kept. The UI draft "Keep desktop at 720px…" was not treated as approval.
 - Context is about 210k, and the brief says compact before further work. The main session cannot run /compact itself, so it is waiting for /compact in this terminal. The brief is saved in the session scratchpad (`t42u-t43u-brief.md`). The exact plan and file list will be logged here before any edit.
+
+## 2026-11-07 13:59 +07 — Orca Bro watch (intervened: /compact + resume t42u/t43u)
+
+- Main term_8e0aba64 was **IDLE** after receiving t42u/t43u (~13:52), waiting for orchestrator `/compact` (context ~214k footer; brief saved in scratchpad `t42u-t43u-brief.md`; receipt commit `5f98c3c`). UI draft was `/compact` (not submitted).
+- Watch submitted `/compact` → accepted + turn_started (receipt requestId 47e6996d…); compact completed ("Compacted"); draft cleared.
+- Agent sat at empty prompt after compact (did not auto-continue). Watch sent resume nudge pointing at scratchpad brief + 13:16 log order (Impeccable init → plan log → critiques A/B → Mobile/Desktop mode → evidence). Receipt requestId b711af1d… accepted + turn_started.
+- gallery-mvp HEAD still `cf41ed1` local pending this work; :3140 200. Secondary #14–#18/#26 idle left alone. No merge/push/deploy. No WakeParent (work advancing; no new Parin decision).
+
+## 2026-11-07 14:02 — Main (t42u/t43u resumed): Impeccable init done, critiques running, device-mode plan
+
+- **Impeccable init**: `context.mjs --target gallery` reported NO_PRODUCT_MD (projectRoot gallery-mvp, productPath/designPath null; UPDATE_AVAILABLE 3.8.0→4.8.0, not updated). Wrote `gallery-mvp/PRODUCT.md` (register product) from CONTEXT.md, GLOSSARY.md, gallery/design.md, README, ADRs and the owner brief; no invented research or references. Re-run of context.mjs now prints it. Existing `gallery/design.md` stays the visual system (not overwritten, no duplicate DESIGN.md); live-mode config skipped (not needed for this task).
+- **Critique**: Assessment A (design review) and Assessment B (detector + injected browser overlay) running as two isolated sub-agents, read-only, standalone headless Playwright. A is read before B in synthesis.
+- **Plan (gallery-mvp, owner: main)**, one logical commit each:
+  1. Mode model — `lib/browse-context.ts` (Device always set, `device` URL param, mobile default = no param, desktop = `?device=desktop`; every href builder carries it), `lib/page-groups.ts`, `lib/flavor-previews.ts` (per-device preview + counts), `lib/home-sample.ts` (per-device). Lists ask the query service with `viewport`, same limits as now (type sample ≤ public cap 12, product teaser 6, home 12), so the public cap still holds per request; images, watermark, blur and the image route are untouched.
+  2. Switch — new `components/device-switch.tsx` (two links in a labelled nav, aria-current, 44px, visible focus), placed in the site header on every page; header links (`site-header`, `nav-link`, `site-search`) carry the mode. On a Screen, switching goes to the same page's other-device Screen when one exists, else that mode's list.
+  3. Pages — `app/page.tsx`, `app/flavors/page.tsx` + `components/flavor-finder.tsx`, `app/flavors/[id]/page.tsx` (Device filter and its "All" removed; Product filter stays), `app/products/[id]/page.tsx`, `app/screens/[id]/page.tsx`; `components/screen-grid.tsx`, `flavor-card.tsx`, `screen-card.tsx` single-device grids. Truthful empty state per mode with a switch link and the other mode's count.
+  4. CSS in `app/globals.css` + `gallery/design.md` amended (mode switch, per-mode grids, header density at 320/375).
+  5. Critique-driven fixes, prioritised after synthesis (logged before editing).
+  6. QA — `qa/browse-flow.mjs` updated for modes (URL persistence, Back, scoped counts/prev-next, empty state, switch keyboard/focus) + existing rapid key/pointer, motion, image audit, 404, tests, build; evidence in `gallery/qa/device-modes-impeccable/` (before/ after/, 320/390/768/1440, both modes, key routes, above/below fold, empty states).
+- Untouched: uncommitted watch notes in this log, `browse-flow/` and `parent-review-1246.zip` (not committed). No merge/push/deploy.
