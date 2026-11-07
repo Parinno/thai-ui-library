@@ -64,6 +64,9 @@ export default async function ScreenPage({ params, searchParams }: Props) {
     redirect(counterpart ? screenHref(counterpart.id, target) : listHref(target));
   }
 
+  // An older link to a Desktop Screen names no device; give it one, so the header shows Desktop.
+  if (!switchTo && screen.viewport === 'desktop') redirect(screenHref(id, asked));
+
   let place = placeIn(asked, id);
   if (place.position < 0) place = placeIn({ kind: 'flavor', flavorId: screen.flavor, device: screen.viewport, filters: {} }, id);
   const { context, results, position } = place;
