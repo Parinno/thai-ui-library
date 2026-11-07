@@ -235,3 +235,10 @@
 - 14:00 functional gallery on real blurred sample store, tests + build green.
 - 14:00–16:00 polish; 390px + 1440px QA; image loading/nav; loading/empty/error; keyboard.
 - 16:00–17:00 fix regressions; hand Parin the run command + screenshots. No merge/push/deploy.
+
+## 2026-11-07 ~10:45 Asia/Bangkok — gallery functional (ahead of 14:00 milestone)
+- `Parinno/gallery-mvp` (local only): `6680971` contract, `bb68cf7` query service + 14 tests (no Postgres), `fb98d69` YuNet blur + pytest (6 pass, mutation-checked), `62477d7` sample publisher (`npm run publish:sample`), `a6c6d66` + `06fb646` Next.js gallery.
+- Published store `~/thai-ui-library-data/published-sample/`: 57 full-page shots (10 sites) → 177 Screens, 177 blur done / 0 failed, 176 faces blurred, 13 page-chrome hidden, 40 Flavors. `sample: true`. Main session spot-checked full-res finnomena + innovestx tiles by eye: faces blurred; only ~20px avatar silhouettes remain, not identifiable.
+- Gallery prod build on :3140 against the real store. Image route 404s traversal, full-res keys and `full` variant. Bug: unknown Flavor/Screen URLs answer HTTP 200 with the not-found page.
+- Polish phase started early: independent UI/UX QA + WCAG review running; fixes follow. Known: home sample all one site, Flavor names English-only (no Thai names in repo data), products named by domain.
+- No merge/push/deploy. Critical path needs no integration permission.
