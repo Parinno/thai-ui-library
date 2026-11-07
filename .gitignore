@@ -23,3 +23,5 @@ gallery/qa/ux-review/
 gallery/qa/visual-redesign/**/*.png
 gallery/qa/visual-redesign/**/*.webm
 gallery/qa/visual-redesign/wip/
+.vercel
+.env*
