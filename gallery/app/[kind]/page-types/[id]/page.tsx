@@ -88,7 +88,7 @@ export default async function FlavorPage({ params, searchParams }: Props) {
           ) : null}
 
           {isCaptureProblem(id) ? (
-            <p className="capture-note">These captures got a block page or an empty page instead of the product’s own design.</p>
+            <p className="capture-note">These captures got an empty page instead of the product’s own design.</p>
           ) : null}
 
           {/* Says how many match once a filter is on; the heading already gives the total. */}

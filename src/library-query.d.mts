@@ -57,6 +57,7 @@ export type LibraryQuery = {
 };
 
 export const PAGE_CHROME: string;
+export const BLOCK_PAGE: string;
 export const PUBLIC_RESULT_CAP: number;
 export const KINDS: Kind[];
 export function monthOf(capturedAt: string): string;

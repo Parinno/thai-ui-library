@@ -140,7 +140,7 @@ export default async function ScreenPage({ params, searchParams }: Props) {
       </header>
 
       {isCaptureProblem(screen.flavor) ? (
-        <p className="capture-note">This capture got a block page or an empty page instead of the product’s own design.</p>
+        <p className="capture-note">This capture got an empty page instead of the product’s own design.</p>
       ) : null}
 
       <div className={`screen-layout screen-layout-${screen.viewport}`}>

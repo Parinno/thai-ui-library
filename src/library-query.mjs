@@ -4,6 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const PAGE_CHROME = 'page-chrome';
+// The Flavor the classifier gives a capture that is a site's block or challenge page, not its design.
+export const BLOCK_PAGE = 'error-page';
+// Flavors whose Screens are never served, and that the library need not list.
+const NEVER_SERVED_FLAVORS = [PAGE_CHROME, BLOCK_PAGE];
 export const PUBLIC_RESULT_CAP = 12;
 export const KINDS = ['website', 'web-app', 'mobile-app'];
 const ACCESS_LEVELS = ['public', 'member'];
@@ -58,7 +62,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
 
   for (const screen of library.screens) {
     if (!productsById.has(screen.productId)) throw new Error(`Screen ${screen.id} names unknown product ${screen.productId}`);
-    if (screen.flavor !== PAGE_CHROME && !flavorsById.has(screen.flavor)) throw new Error(`Screen ${screen.id} names unknown flavor ${screen.flavor}`);
+    if (!NEVER_SERVED_FLAVORS.includes(screen.flavor) && !flavorsById.has(screen.flavor)) throw new Error(`Screen ${screen.id} names unknown flavor ${screen.flavor}`);
     if (!KINDS.includes(kindOf(screen))) throw new Error(`Screen ${screen.id} has unknown kind ${screen.kind}`);
   }
 
@@ -71,9 +75,15 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     }
   }
 
-  // The one servable rule: blur done, not blocked, and the Screen is not page chrome.
+  // A capture whose page answered with an error status (a block or challenge page, 4xx or 5xx).
+  function isErrorCapture(screen, version) {
+    return screen.flavor === BLOCK_PAGE || version.httpStatus >= 400;
+  }
+
+  // The one servable rule: blur done, not blocked, not page chrome, and not a block or error page.
   function isServable(screen, version) {
     return screen.flavor !== PAGE_CHROME
+      && !isErrorCapture(screen, version)
       && version.blurState === 'done'
       && Boolean(version.imageKeyPublic)
       && Boolean(version.imageKeyFull)

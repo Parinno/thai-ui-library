@@ -123,7 +123,7 @@ export default function FlavorFinder({ title, productKind, flavors, cards, initi
       {problems.length > 0 ? (
         <section className="flavor-problems" aria-labelledby="problems-title">
           <h2 id="problems-title">Capture problems</h2>
-          <p>Pages where the capture got a block page or an empty page instead of the product’s own design.</p>
+          <p>Pages where the capture got an empty page instead of the product’s own design.</p>
           <ul className="chip-list">
             {problems.map((flavor) => (
               <li key={flavor.id}>

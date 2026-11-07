@@ -43,6 +43,7 @@ Image keys are content-addressed: `<sha256>` is the hash of the file's own bytes
           "id": "bblam.co.th__fund__desktop__t0@2026-11-06",
           "capturedAt": "2026-11-06T09:00:00Z",
           "thaiRatio": 0.71,
+          "httpStatus": 200,            // optional: the HTTP status the page answered with when captured
           "blurState": "done",          // "pending" | "done" | "failed"
           "facesBlurred": 0,
           "imageKeyFull": "images/full/<sha256>.jpg",     // null unless blurState = done
@@ -70,7 +71,7 @@ A Product's kinds are not stored; the query service derives them from its Screen
 
 ## Servable rule (owned by the query service)
 
-A Version is servable when `blurState = "done"` AND it is not blocked (hook only; blocking is #29) AND its Screen's Flavor is not `page-chrome`. A Screen is shown only if it has at least one servable Version. Pending/failed Versions never reach a page or an image URL.
+A Version is servable when `blurState = "done"` AND it is not blocked (hook only; blocking is #29) AND its Screen's Flavor is not `page-chrome` AND it is not a block or error page: the Flavor is not `error-page` (the classifier's name for a block or challenge page) and `httpStatus`, when recorded, is below 400. Neither Flavor needs to be listed in `flavors`. A Screen is shown only if it has at least one servable Version. Pending/failed Versions never reach a page or an image URL.
 
 A Flow lists only its servable Screens, in its own order, each as it looked in the Flow's capture month; a Flow with none does not exist. Public access returns at most the first 12 of a Flow's Screens and still reports the real `screenCount`.
 
