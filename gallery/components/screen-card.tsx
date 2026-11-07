@@ -9,7 +9,7 @@ import ScreenImage from './screen-image';
 
 // One captured page in a list: its first section's image in the device's frame, then three lines.
 // The title and subtitle are whatever the list around the card does not already say; the data line
-// counts the page's sections. A source page title is the site's own (`source-text`), in its language.
+// counts the page's sections and says when the list shows only some of them. A source page title is the site's own (`source-text`), in its language.
 export type CardText = { title: string; subtitle: string | null; subtitleIsSource: boolean };
 
 export default function ScreenCard({ screen, href, text, sectionCount, priority = false }: {
@@ -18,8 +18,10 @@ export default function ScreenCard({ screen, href, text, sectionCount, priority 
   const size = query.getScreenSize({ access: ACCESS, id: screen.id });
   const source = query.getScreenSource({ access: ACCESS, id: screen.id });
   const frame = tileFrame[screen.viewport];
-  // Always the same form: how many of the page's sections this list holds.
-  const data = source.sectionCount === 1 ? '1 section' : `${sectionCount} of ${source.sectionCount} sections`;
+  // How many of the page's sections this list holds: all of them, or how many are shown.
+  const data = sectionCount === source.sectionCount
+    ? `${source.sectionCount} ${source.sectionCount === 1 ? 'section' : 'sections'}`
+    : `${sectionCount} of ${source.sectionCount} sections shown`;
   return (
     <Link href={href} className="screen-card">
       <ViewTransition name={screenImageName(screen.id)} share="screen-morph" update="card-move" enter="card-enter" exit="card-exit" default="none">
