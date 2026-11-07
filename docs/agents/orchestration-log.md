@@ -534,3 +534,20 @@
   - `browse-flow-results.json`, `motion-results.json`, `image-audit.json`, `browse-flow/`
   - `after/` and the parent's box copy are pre-fix evidence.
 - **Commits** (gallery-mvp, local only): `7711dc1` `3d87cef` `a8e1ff5` `6e4a55b` `cf41ed1`. `parent-review-1246.zip` is left untracked and not committed. No merge, push or deploy.
+
+## 2026-11-07 13:14 +07 — Orca Bro watch (delivery → parent)
+
+- Main term_8e0aba64 **IDLE** after critique-fix delivery (~13:13). Done report: rapid-nav  + zoom/morph  + sparse  + rail-tab  + refresh  on Parinno/gallery-mvp.
+- QA this settle: browse-flow **172/172** (3 consecutive), motion **18/18** (normal / slow4x / reduced webms), image-audit **136** public hash-identical, node 21/21, pytest 6/6, tsc+build green, no overflow 320/375/390/414/768/1440.
+- Evidence:  (64 PNGs), motion webms, browse-flow-results / motion-results / image-audit JSON. Older  +  are pre-fix.
+- Image quality **blocked by asset policy** (not code): desktop public still 720px (2× stretch on retina). Needs Parin decision: (1) allow 1440px public desktop vs keep 720, (2) watermark lighter/smaller/corner-only (republish), (3) re-blur false positives  + .
+- Terminal draft present: "Keep desktop at 720px and the watermark as is" — **left untouched** (may be Parin typing). Context footer **210k dump-zone**; /compact deferred while draft sits.
+- Gallery http://localhost:3140 live (node:11202) home/flavors 200. Secondary #14–#18/#26 idle left alone.
+- Handing completed visual settle + policy questions to parent for independent review / Parin. No merge/push/deploy/send.
+
+## 2026-11-07 13:18 +07 — Orca Bro watch (quiet: unchanged)
+
+- Main term_8e0aba64 still **IDLE** (agent done) after ~13:13 critique-fix settle. gallery-mvp HEAD `cf41ed1` unchanged. Gallery :3140 home/flavors 200.
+- Same unsent draft: "Keep desktop at 720px and the watermark as is" — left untouched. Context still ~210k; /compact still deferred while draft sits.
+- Image-policy Q1–Q3 still open (draft covers keep-720 + keep-watermark intent; face-blur Q3 unanswered). No new authorized work to advance without submitting/overwriting draft.
+- Secondary #14–#18/#26 idle left alone. No terminal send / compact / merge / push / deploy. No WakeParent (unchanged since 13:14 handoff).
