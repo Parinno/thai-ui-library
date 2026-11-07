@@ -246,12 +246,13 @@ test('a flow never shows a screen that is blocked or still pending', () => {
   assert.deepEqual(everyScreenId(blocking.getFlow({ access: 'member', id: 'bank-onboarding' }).screens), ['example-bank.test__app3__mobile__t0', 'example-bank.test__app2__mobile__t0']);
 });
 
-test('a block or error page is never served: the error-page flavor, or a recorded status of 400 or more', () => {
+test('a block or error page is never served: the error-page flavor (and the other slices of that page), or a recorded status of 400 or more', () => {
   const blocked = {
     ...library,
     screens: [
       ...library.screens,
       { ...appScreen(7, 'error-page', '2026-11-02T09:00:00Z'), kind: 'website', id: 'block-by-flavor' },
+      { ...appScreen(6, 'otp-step', '2026-11-02T09:00:00Z'), kind: 'website', id: 'lower-slice-of-block', pageUrl: 'https://example-bank.test/app/7' },
       { ...appScreen(8, 'otp-step', '2026-11-02T09:00:00Z'), kind: 'website', id: 'block-by-status', versions: [{ ...version('block-by-status@a', '2026-11-02T09:00:00Z'), httpStatus: 403 }] },
       { ...appScreen(9, 'otp-step', '2026-11-02T09:00:00Z'), kind: 'website', id: 'fine-with-status', versions: [{ ...version('fine-with-status@a', '2026-11-02T09:00:00Z'), httpStatus: 200 }] },
     ],
@@ -259,6 +260,6 @@ test('a block or error page is never served: the error-page flavor, or a recorde
   const served = createLibraryQuery(blocked);
   const ids = everyScreenId(served.searchScreens({ access: 'member', limit: 100 }).results);
   assert.ok(ids.includes('fine-with-status'));
-  assert.ok(!ids.includes('block-by-flavor') && !ids.includes('block-by-status'));
+  assert.ok(!ids.includes('block-by-flavor') && !ids.includes('block-by-status') && !ids.includes('lower-slice-of-block'));
   assert.throws(() => served.getScreen({ access: 'member', id: 'block-by-status' }), (error) => error.code === 'unknown_screen');
 });

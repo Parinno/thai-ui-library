@@ -75,9 +75,14 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     }
   }
 
+  // A Screen is a slice of a captured page, so when one slice is classified as a block page the page was
+  // a block page, and so are its other slices (the classifier calls a lower slice blank).
+  const pageKey = (screen) => `${screen.productId}|${screen.pageUrl}|${screen.viewport}`;
+  const blockPages = new Set(library.screens.filter((screen) => screen.flavor === BLOCK_PAGE).map(pageKey));
+
   // A capture whose page answered with an error status (a block or challenge page, 4xx or 5xx).
   function isErrorCapture(screen, version) {
-    return screen.flavor === BLOCK_PAGE || version.httpStatus >= 400;
+    return blockPages.has(pageKey(screen)) || version.httpStatus >= 400;
   }
 
   // The one servable rule: blur done, not blocked, not page chrome, and not a block or error page.
