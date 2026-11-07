@@ -1,16 +1,43 @@
 # Collector
 
-The daily capture run, fired by launchd on this Mac. Plain Node and Playwright; no bot or model takes part in a run. It grew out of `scripts/capture-batch.mjs` (cap 50, disk floor, lock, ledger, same-day skip, 3-strike quarantine) and adds a run record per run, a watchdog, retries for transient errors only, and immediate quarantine for sites that refuse us. It has no stealth mode: a blocked site gets recorded and skipped.
+The daily capture runs, fired by launchd on this Mac. Plain Node and Playwright; no bot or model takes part in a run. It grew out of `scripts/capture-batch.mjs` (cap 50, disk floor, lock, ledger, same-day skip, 3-strike quarantine) and adds a run record per run, a watchdog, retries for transient errors only, and immediate quarantine for sites that refuse us. It has no stealth mode: a blocked site gets recorded and skipped.
 
-It only captures. Blur, tagging, embeddings, publishing and gallery refresh happen elsewhere. The weekly seed refresh (`scripts/refresh-seed-queue.mjs`) owns the live queue, `~/thai-ui-library-data/seed/queue.jsonl`, and the collector reads that file as one stable snapshot. The Grok Bot routines are retired (2026-11-07); launchd runs both the daily capture and the weekly seed refresh.
+It only captures. Blur, tagging, embeddings, publishing and gallery refresh happen elsewhere. The weekly seed refresh (`scripts/refresh-seed-queue.mjs`) owns the live queue, `~/thai-ui-library-data/seed/queue.jsonl`, and the collector reads that file as one stable snapshot. The Grok Bot routines are retired (2026-11-07); launchd runs the two daily capture jobs and the weekly seed refresh.
+
+## Two jobs
+
+`MODE` is required. Each job takes up to `LIMIT` sites (default 15, at most 50) and captures a site as its home page plus up to 11 more pages, one per page kind, on desktop and mobile.
+
+| Mode | Label | Runs | Takes |
+|------|-------|------|-------|
+| `new` | `com.parin.thai-ui-library.collector` | 06:00 | queue hosts that are not in the ledger yet |
+| `backfill` | `com.parin.thai-ui-library.collector-backfill` | 07:00 | ledger hosts that are not complete, least recently backfilled first; captures only the kinds they are missing |
+
+The page kinds, in the order they are picked: `fund` (product list), `product` (one product page), `pricing`, `account` (open an account, get started), `faq`, `contact`, `news` (news or blog list), `article` (one article), `about`, `careers`, `promotions`. `fund` and `account` keep their old names because Screens already exist under them. Links in the header, nav and footer win over body links; Thai and English text and paths both match. Sign-in, register, PDF, other-host and robots.txt-disallowed links are never opened, nor are cookie, privacy or terms pages.
+
+The two jobs share one lock and one state folder. The 07:00 job waits for the lock (checks every 60 s, up to 4 h, `LOCK_WAIT_MIN`) and then runs; if the wait runs out it logs why and exits `lock_contention`. Both write to the same `captures/<date>` folder and have different run IDs, so the after-collector picks each run up on its own.
+
+### Ledger
+
+`state/captured-hosts.json`, one entry per host: `capturedOn`, `out`, `runId`, `kinds` (`{ kind: url }` of the pages already captured), `complete`, and after a backfill `backfillRuns` and `lastBackfillOn`.
+
+- Entries from before kinds existed are migrated on the first run: the kinds are read from the `results.json` of the folder in `out` (a kind counts when any viewport has a good shot). The pages are in `kinds` by URL, so a backfill never captures a page again, even under another kind. An old entry whose folder cannot be read stops the run instead of being guessed.
+- A host is `complete` when every page found on its home page was captured and the site budget did not run out, so a site with few links is not revisited. A host that is still incomplete after 3 backfill runs is marked complete.
+- A backfill reloads the home page only to read its links. It takes no shot and adds no record for it. A backfill that is blocked adds no strike unless the site says no (denied), and never hides the pages the host already has.
+
+## Timing
+
+Measured on this Mac: 16 to 28 s per page and viewport (load, popups, scroll, shot, 3 s delay). A full site is about 24 captures plus the probe and the links load: 7 to 12 minutes. 15 sites take 2 to 3 hours. `SITE_BUDGET_MS` is 25 minutes per site (twice the slow case) and `WATCHDOG_MIN` is 270, so the 07:00 backfill, which waits at most 240 minutes from 07:00, always gets the lock before the 06:00 run's watchdog could end it (10:30).
 
 ## Files
 
 | Path | What |
 |------|------|
-| `collect.mjs` | One run: guards, queue snapshot, site loop, run record |
-| `page-capture.mjs` | Captures one page (from `capture-batch.mjs`, stealth removed) |
-| `deploy.sh <commit>` | Pins a commit (collector, seed refresh scripts, `npm ci --omit=dev`) into `~/thai-ui-library-collector/releases/<sha12>/` and renders the plists for the collector and the weekly seed refresh |
+| `collect.mjs` | One run: guards, lock, mode, site loop, run record |
+| `page-capture.mjs` | Captures one page (from `capture-batch.mjs`, stealth removed) and picks the pages of a site |
+| `select-sites.mjs` | Which sites a `new` or `backfill` run takes |
+| `ledger.mjs` | Ledger entries and the migration of old ones |
+| `deploy.sh <commit>` | Pins a commit (collector, seed refresh scripts, `npm ci --omit=dev`) into `~/thai-ui-library-collector/releases/<sha12>/` and renders the plists for the two collector jobs, an acceptance job and the weekly seed refresh |
 | `acceptance/run-proofs.sh` | Failure, lock, interruption and disk proofs, each with its own state |
 
 ## Status
@@ -19,10 +46,10 @@ Each run writes `<state>/runs/<runId>.json` (plus `<runId>.log`), updates `<stat
 
 | Status | Exit | When |
 |--------|------|------|
-| `success` | 0 | every selected site captured |
+| `success` | 0 | every selected site captured, or a backfill host had nothing new to take |
 | `failure` | 1 | nothing captured: disk under the floor at start, every site failed, a crash, or the watchdog or a signal stopped it before the first site finished |
 | `partial` | 2 | some sites captured but others failed, or the run stopped early (disk under the floor mid-run, watchdog, signal) |
-| `empty` | 3 | nothing left to capture |
+| `empty` | 3 | nothing left for this mode to take |
 | `lock_contention` | 4 | another collector or `capture-batch` run holds the lock |
 
 If a run is killed with no chance to clean up, its record stays `running`. The next run that gets the lock marks it `failure` with reason `abandoned`.
@@ -32,7 +59,7 @@ Denied (401, 403, 407, 429, 451, a block or challenge page, or robots.txt disall
 ## Run by hand
 
 ```bash
-CAPTURE_OUT=/tmp/c/out CAPTURE_STATE_DIR=/tmp/c/state LIMIT=1 \
+MODE=new CAPTURE_OUT=/tmp/c/out CAPTURE_STATE_DIR=/tmp/c/state LIMIT=1 \
   QUEUE_FILE=~/thai-ui-library-data/seed/queue.jsonl node collector/collect.mjs
 ```
 
@@ -40,10 +67,11 @@ CAPTURE_OUT=/tmp/c/out CAPTURE_STATE_DIR=/tmp/c/state LIMIT=1 \
 
 ```bash
 collector/deploy.sh <commit>                      # pin + render plists; loads nothing
-L=com.parin.thai-ui-library.collector
-cp ~/thai-ui-library-collector/launchd/$L.plist ~/Library/LaunchAgents/
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/$L.plist
-launchctl print gui/$(id -u)/$L | grep -E 'state|last exit|runs'
+for L in com.parin.thai-ui-library.collector com.parin.thai-ui-library.collector-backfill; do
+  cp ~/thai-ui-library-collector/launchd/$L.plist ~/Library/LaunchAgents/
+  launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/$L.plist
+  launchctl print gui/$(id -u)/$L | grep -E 'state|last exit|runs'
+done
 cat ~/thai-ui-library-data/state/last-run.json
 ```
 
@@ -51,7 +79,7 @@ The weekly seed refresh installs the same way, with label `com.parin.thai-ui-lib
 
 Moving the collector to a new queue path means re-rendering its plist with `deploy.sh`, then `bootout` and `bootstrap`. Do that only when no run is in progress.
 
-Roll back to an earlier release: run `deploy.sh <older commit>`, then `bootout`, copy, and `bootstrap` again. To remove the job:
+Roll back to an earlier release: run `deploy.sh <older commit>`, then `bootout`, copy, and `bootstrap` again. To remove a job (repeat for the backfill label):
 
 ```bash
 launchctl bootout gui/$(id -u)/$L
@@ -60,4 +88,4 @@ rm ~/Library/LaunchAgents/$L.plist
 
 Neither step touches captures, the ledger, strike counts or quarantine.
 
-launchd uses the Mac's time zone, which must be Asia/Bangkok. If the Mac is asleep at 09:30, launchd starts the run when it wakes.
+launchd uses the Mac's time zone, which must be Asia/Bangkok. If the Mac is asleep at 06:00, launchd starts the run when it wakes.

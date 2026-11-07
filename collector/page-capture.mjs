@@ -244,8 +244,14 @@ async function shot(page, file, cssHeight, maxH) {
     return 'ok';
   } catch (e) { return 'error: ' + e.message.split('\n')[0]; }
 }
+const PAGE_LINKS = () => [...document.querySelectorAll('a[href]')].map((a) => ({
+  href: a.href,
+  text: (a.innerText || a.title || '').trim().slice(0, 60),
+  inNav: !!a.closest('header, nav, footer, [role=navigation], [role=banner], [role=contentinfo]'),
+}));
+
 // ---------- one capture ----------
-// opts: { defaults, collectLinks, shotsDir }
+// opts: { defaults, collectLinks, linksOnly, shotsDir }. linksOnly loads the page and reads its links; no shot is taken.
 export async function capture(browser, url, vpName, pageKind, opts = {}) {
   const ctxOpts = opts.defaults ? { viewport: { width: 1440, height: 900 } } : { ...VIEWPORTS[vpName], ...THAI };
   const ctx = await browser.newContext(ctxOpts);
@@ -262,7 +268,9 @@ export async function capture(browser, url, vpName, pageKind, opts = {}) {
     rec.finalUrl = page.url();
     Object.assign(rec, await page.evaluate(() => __cap.page()));
     rec.overlaysInitial = await page.evaluate(() => __cap.summary());
-    if (opts.defaults) {
+    if (opts.linksOnly) {
+      rec.links = await page.evaluate(PAGE_LINKS);
+    } else if (opts.defaults) {
       await page.screenshot({ path: path.join(opts.shotsDir, `${rec.site}__probe.jpg`), type: 'jpeg', quality: 70 });
     } else {
       const base = path.join(opts.shotsDir, `${rec.site}__${pageKind}__${vpName}`);
@@ -287,7 +295,7 @@ export async function capture(browser, url, vpName, pageKind, opts = {}) {
       rec.shot = await shot(page, base + '.jpg', rec.height, MAX_SHOT_CSS_HEIGHT[vpName]);
       rec.msShot = Date.now() - tS;
       if (opts.collectLinks) {
-        rec.links = await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => ({ href: a.href, text: (a.innerText || a.title || '').trim().slice(0, 60) })));
+        rec.links = await page.evaluate(PAGE_LINKS);
       }
     }
   } catch (e) { rec.error = e.message.split('\n')[0]; }
@@ -301,18 +309,66 @@ export function isBlocked(r) {
   return !!(r.error || (r.status && r.status >= 400) || r.blockText || (r.textLen !== undefined && r.textLen < 200));
 }
 
-// pick up to 2 secondary pages: one fund/product, one account/pricing landing
-export function pickSecondary(home, links, rules) {
+// The page kinds taken after the home page, most useful first. 'fund' and 'account' keep their old names:
+// they are the kinds in the Screens already captured. A site gets at most one page per kind.
+const PRODUCT_PAGE = /\/(funds?|products?|services?|loans?|cards?|insurance|item|กองทุน|ผลิตภัณฑ์|สินเชื่อ|บัตร|ประกัน)\/[^/?#]{3,}/i;
+const ARTICLE_PAGE = /\/(news|newsroom|press|blogs?|articles?|insights?|knowledge|ข่าว|บทความ|ความรู้)\/[^/?#]{4,}/i;
+// re: words that mark the kind, in the link text or path. onlyPages: the path must look like one page of that kind.
+// notPages: a path like that belongs to the detail kind instead.
+const KIND_RULES = {
+  fund: { re: /กองทุน|ผลิตภัณฑ์|สินค้า|บริการ|หุ้น|ตลาด|สินเชื่อ|บัตร|ประกัน|ลงทุน|\b(funds?|products?|services?|stocks?|ssf|rmf|thaiesg|markets?|loans?|cards?|insurance|investments?|shop|catalog)\b/i, notPages: PRODUCT_PAGE },
+  product: { re: /./, onlyPages: PRODUCT_PAGE },
+  pricing: { re: /ค่าธรรมเนียม|ค่าบริการ|อัตราดอกเบี้ย|อัตราค่า|แพ็กเกจ|แพ็คเกจ|\b(pricing|fees?|rates?|plans?|packages?)\b/i },
+  account: { re: /เปิดบัญชี|สมัครสมาชิก|สมัครใช้|สมัครบัตร|สมัครสินเชื่อ|เริ่มลงทุน|เริ่มต้นใช้งาน|\b(open[- ]?account|get[- ]?started|apply|join|start[- ]?investing)\b/i },
+  faq: { re: /คำถามที่พบบ่อย|ศูนย์ช่วยเหลือ|ช่วยเหลือ|วิธีใช้|\b(faqs?|help|help[- ]?center|support|how[- ]?it[- ]?works)\b/i },
+  contact: { re: /ติดต่อ|สาขา|\b(contact|contact[- ]?us|branches|locations?)\b/i },
+  news: { re: /ข่าว|ประชาสัมพันธ์|กิจกรรม|บทความ|\b(news|newsroom|press|blogs?|articles?|insights?|knowledge|updates)\b/i, notPages: ARTICLE_PAGE },
+  article: { re: /./, onlyPages: ARTICLE_PAGE },
+  about: { re: /เกี่ยวกับ|เรื่องของเรา|ข้อมูลบริษัท|\b(about|about[- ]?us|company|who[- ]?we[- ]?are|our[- ]?story)\b/i },
+  careers: { re: /ร่วมงานกับเรา|สมัครงาน|ร่วมงาน|ตำแหน่งงาน|\b(careers?|jobs?|join[- ]?us|recruit\w*)\b/i },
+  promotions: { re: /โปรโมชัน|โปรโมชั่น|ส่วนลด|สิทธิพิเศษ|ข้อเสนอ|แคมเปญ|\b(promotions?|promo|offers?|deals?|campaigns?|privileges?|rewards?)\b/i },
+};
+export const SECONDARY_KINDS = Object.keys(KIND_RULES);
+export const ALL_KINDS = ['home', ...SECONDARY_KINDS];
+const NEVER_OPEN = /login|log-in|signin|sign-in|register|logout|\.pdf$|#|เข้าสู่ระบบ|ออกจากระบบ/i;
+// Legal pages and listings of one author or tag are not any of the kinds above, even when their words match.
+const NOT_A_KIND = /cookie|privacy|policy|terms|pdpa|นโยบาย|ข้อกำหนด|เงื่อนไข|คุกกี้|\/(author|tags?)\//i;
+
+const pageKey = (href) => { const u = new URL(href); return u.origin + u.pathname.replace(/\/$/, ''); };
+
+// How well a link fits a kind: 0 = not at all. Header, nav and footer links beat body links; link text beats path.
+function kindScore(rule, link) {
+  const { pathname } = new URL(link.href);
+  if (rule.onlyPages && !rule.onlyPages.test(pathname)) return 0;
+  if (rule.notPages?.test(pathname)) return 0;
+  const textHit = rule.re.test(link.text);
+  if (!textHit && !rule.re.test(pathname)) return 0;
+  return 1 + (textHit ? 1 : 0) + (link.inNav ? 2 : 0);
+}
+
+// Picks one page per kind from the links on the home page. `have` is { kind: url } for pages already
+// captured: those kinds are skipped and those URLs are never picked again.
+// Same host only, robots.txt respected, no sign-in or PDF links.
+export function pickPages(home, links, rules, have = {}) {
   const host = new URL(home).hostname.replace(/^www\./, '');
-  const buckets = [
-    { kind: 'fund', re: /กองทุน|fund|product|ผลิตภัณฑ์|หุ้น|stock|ssf|rmf|thaiesg|market|ตลาด/i },
-    { kind: 'account', re: /เปิดบัญชี|open.?account|account|pricing|ค่าธรรมเนียม|fee|สมัคร|เริ่มลงทุน|get.?started|about|เกี่ยวกับ/i },
-  ];
-  const seen = new Set([home.replace(/\/$/, '')]); const picks = [];
-  const cand = links.filter((l) => { try { const u = new URL(l.href); return /^https?:$/.test(u.protocol) && u.hostname.replace(/^www\./, '') === host && !/login|signin|sign-in|register|logout|\.pdf$|#/i.test(l.href); } catch { return false; } });
-  for (const b of buckets) {
-    const hit = cand.find((l) => !seen.has(l.href.replace(/\/$/, '')) && (b.re.test(l.text) || b.re.test(new URL(l.href).pathname)) && robotsAllows(rules, l.href));
-    if (hit) { seen.add(hit.href.replace(/\/$/, '')); picks.push({ kind: b.kind, url: hit.href, text: hit.text }); }
+  const taken = new Set([pageKey(home), ...Object.values(have).map(pageKey)]);
+  const candidates = links.filter((l) => {
+    try {
+      const u = new URL(l.href);
+      return /^https?:$/.test(u.protocol) && u.hostname.replace(/^www\./, '') === host && !NEVER_OPEN.test(l.href) && !NEVER_OPEN.test(l.text) && !NOT_A_KIND.test(l.href) && !NOT_A_KIND.test(l.text) && robotsAllows(rules, l.href);
+    } catch { return false; }
+  });
+  const picks = [];
+  for (const kind of SECONDARY_KINDS) {
+    if (have[kind]) continue;
+    const rule = KIND_RULES[kind];
+    let best = null;
+    for (const link of candidates) {
+      if (taken.has(pageKey(link.href))) continue;
+      const score = kindScore(rule, link);
+      if (score > (best?.score ?? 0)) best = { link, score };
+    }
+    if (best) { taken.add(pageKey(best.link.href)); picks.push({ kind, url: best.link.href, text: best.link.text }); }
   }
   return picks;
 }

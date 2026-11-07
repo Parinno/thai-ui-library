@@ -76,7 +76,7 @@ Checked against `scripts/capture-batch.mjs` and the collector worker's `collecto
 
 - `<capture folder>/results.json` = `{ sites: [...], results: [...] }`, written atomically.
   - `sites[]`: `site`, `home`, `mainBlocked`, optional `stealthBlocked` and `hardFail`.
-  - `results[]`: one record per page and viewport: `site`, `url`, `finalUrl`, `viewport` (`probe-default` | `desktop` | `mobile`), `pageKind` (`home` | `fund` | `account`), `status`, `title`, `lang`, `textLen`, `blockText`, `error`, `shot` (`ok` | `clipped` | `error: …`).
+  - `results[]`: one record per page and viewport: `site`, `url`, `finalUrl`, `viewport` (`probe-default` | `desktop` | `mobile`), `pageKind` (`home`, `fund`, `product`, `pricing`, `account`, `faq`, `contact`, `news`, `article`, `about`, `careers`, `promotions`; the data service treats it as free text), `status`, `title`, `lang`, `textLen`, `blockText`, `error`, `shot` (`ok` | `clipped` | `error: …`).
 - `<capture folder>/shots/<site>__<pageKind>__<viewport>.jpg` is the full-page shot. The `__noscroll` and `__probe` files are ignored.
 - Device profiles: desktop 1440 CSS px at 1x, mobile 390 at 2x. A desktop shot can be wider than 1440 when the page overflows (finnomena: 1472).
 
