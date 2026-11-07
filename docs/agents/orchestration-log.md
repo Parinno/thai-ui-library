@@ -313,3 +313,50 @@
   - The look is unchanged (owner: redesign can wait); the "T" brand mark replaced "ก".
   - Takedown and membership are not built.
 - No merge/push/deploy/delete/spend.
+
+## 2026-11-07 12:20 — main session takes owner t40u: gallery visual, image and motion redesign (plan before edits)
+
+- Owner t40u (12:15) supersedes the t39u deferral. Scope: home, page-type index, results, Screen detail. Branch `Parinno/gallery-mvp` (worktree `gallery-mvp`). Local commits only; no merge/push/deploy/spend/signup/data changes.
+- Ownership:
+  - The main session owns every edit.
+  - A read-only visual critic has finished (no edits).
+  - A read-only image auditor is running (no edits, published blurred sample only).
+  - No other agent works in `gallery-mvp`; that was checked with `orca terminal list`.
+- Skills loaded: hallmark (redesign verb, multi-page flow, plus typography, color, layout, motion, responsive, anti-patterns and the catalogue/ecosystem macros), interface-craft (design-critique, storyboard-animation), animations (patterns, techniques), orca-cli.
+- Direction: a utilitarian, image-first reference workbench in Hallmark's modern-minimal genre. One locked system across pages, written to `gallery/design.md`.
+  - Colour: cool near-white paper, neutral image wells, ink, and one cobalt accent used only for links, focus and the current state.
+  - Type: IBM Plex Sans Thai, with IBM Plex Mono for counts and data only.
+  - Page shapes: home is an Ecosystem Index (one positioning line, a page-type rail, then a per-product rail; no marketing hero). Index and results are a Catalogue. Detail is a Workbench (image stage first, slim toolbar, facts rail).
+  - Images: one frame per device (desktop 16:10, mobile 9:16, page-type preview 3:4). Results are grouped by device, and one card per captured page shows its section count instead of n scattered "Section" cards.
+- Motion: React 19.3 `<ViewTransition>`, built in, no new dependency.
+  - Card → detail shared-image morph and back.
+  - Cards reflow on filter change.
+  - Zoom fit ↔ full-size morph.
+  - Press feedback.
+  - All under 300ms, transform/opacity only, hover only on real hover devices, focus instant.
+  - `prefers-reduced-motion` disables every animation, fades included.
+- Expected files:
+  - MODIFY:
+    - `gallery/app/{globals.css,layout.tsx,page.tsx}`
+    - `gallery/app/flavors/{page.tsx,[id]/page.tsx}`
+    - `gallery/app/screens/[id]/page.tsx`
+    - `gallery/app/products/[id]/page.tsx`
+    - `gallery/components/{screen-card,screen-grid,screen-image,screen-viewer,flavor-finder,site-header,site-footer,sample-strip,public-limit}.tsx`
+    - `gallery/lib/{tile-frames,home-sample,browse-context,words}.ts`
+    - `gallery/qa/browse-flow.mjs`
+  - CREATE:
+    - `gallery/design.md`
+    - `gallery/.hallmark/log.json`
+    - `gallery/lib/capture-flags.ts` (flags blocked or blank captures, kept out of featured spots)
+    - `gallery/lib/page-groups.ts`
+    - `gallery/qa/visual-redesign/` (capture script plus before/after evidence)
+  - DELETE: none.
+- Image boundary: only the published, face-blurred public files. The baked-in sample watermark stays. No originals or full-resolution files, no new capture unless the audit shows it is needed.
+- Evidence plan:
+  - before/after at 390 and 1440, plus 320/375/414/768
+  - decoded, scrolled below-fold shots
+  - source-vs-render image audit
+  - keyboard and reduced-motion proof
+  - a short real Playwright recording of card → detail
+  - browse-flow, query, face-blur tests and build
+  - Hallmark slop test and a fresh-eye critique before reporting
