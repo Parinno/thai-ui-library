@@ -19,10 +19,11 @@ from publisher.sample_metadata import PAGE_CHROME, flavor_id_for_screen, load_js
 from publisher.screen_cutter import cut_into_tiles
 
 DEFAULT_CAPTURE_DIR = os.path.expanduser("~/thai-ui-library-data/captures/dry-run-20261106")
+FLAVOR_NAMES_TH = os.path.join(os.path.dirname(__file__), "..", "data", "flavor-names-th.json")
 DEFAULT_STORE = os.path.expanduser("~/thai-ui-library-data/published-sample")
 SAMPLE_NOTE = (
     "Sample from the capture-20 prototype (2026-11-06), faces blurred with YuNet. "
-    "Flavors are the flavor-rules prototype's tags (English only, tagged by a model, not a library run). "
+    "Flavors are the flavor-rules prototype's tags (tagged by a model, not a library run); Thai names are hand-reviewed in data/flavor-names-th.json. "
     "Product names are domains, categories and tile text are not recorded, so thaiRatio and tileText are null."
 )
 
@@ -70,12 +71,14 @@ def publish_sample(capture_dir, store, find_faces):
             if error:
                 report_lines.append({"version": version_id, "blurState": fields["blurState"], "error": error})
 
+    with open(FLAVOR_NAMES_TH, encoding="utf-8") as file:
+        names_th = json.load(file)
     library = {
         "sample": True,
         "sampleNote": SAMPLE_NOTE,
         "generatedAt": timestamp(datetime.now(timezone.utc).timestamp()),
         "products": [{"id": site, "name": site, "domain": site, "category": None} for site in sorted({s["productId"] for s in published_screens})],
-        "flavors": [{"id": flavor_id, "name": name, "nameTh": None} for flavor_id, name in sorted(flavor_names.items())],
+        "flavors": [{"id": flavor_id, "name": name, "nameTh": names_th.get(flavor_id)} for flavor_id, name in sorted(flavor_names.items())],
         "screens": published_screens,
     }
     write_library(store, library)
