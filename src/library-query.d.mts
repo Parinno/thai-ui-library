@@ -11,6 +11,7 @@ export type ScreenResult = {
   thaiRatio: number | null;
 };
 
+export type ScreenSource = { pageTitle: string | null; pagePath: string; section: number; sectionCount: number };
 export type FlavorResult = { id: string; name: string; nameTh: string | null; screenCount: number };
 export type ProductResult = { id: string; name: string; domain: string; category: string | null; screenCount: number };
 
@@ -41,6 +42,7 @@ export type LibraryQuery = {
   }): { total: number; results: ScreenResult[] };
   getScreen(options: { access: Access; id: string }): ScreenResult & { versions: ScreenResult[] };
   getScreenSize(options: { access: Access; id: string }): { width: number; height: number };
+  getScreenSource(options: { access: Access; id: string }): ScreenSource;
   resolveImage(options: { access: Access; key: string }): { key: string; filePath: string };
 };
 

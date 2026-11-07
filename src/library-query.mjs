@@ -179,6 +179,24 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     return { width: entry.versions[0].width, height: entry.versions[0].height };
   }
 
+  // Where the Screen was cut from: the page's title and path, and which of that page's sections (tiles) it is.
+  // Sections are counted over the whole captured page, including ones never served, so the numbers stay put.
+  // Not part of the seven-field result.
+  function getScreenSource({ access, id }) {
+    checkAccess(access);
+    const entry = servableScreens().find(({ screen }) => screen.id === id);
+    if (!entry) throw new LibraryError('unknown_screen', `No screen "${id}" in the library`);
+    const { screen } = entry;
+    const samePage = library.screens.filter((other) => other.productId === screen.productId
+      && other.pageUrl === screen.pageUrl && other.viewport === screen.viewport);
+    return {
+      pageTitle: screen.pageTitle ?? null,
+      pagePath: new URL(screen.pageUrl).pathname,
+      section: screen.tileIndex + 1,
+      sectionCount: Math.max(...samePage.map((other) => other.tileIndex)) + 1,
+    };
+  }
+
   // Answers which file an image key points at, or refuses. The only way the gallery turns a URL into a file.
   function resolveImage({ access, key }) {
     checkAccess(access);
@@ -195,5 +213,5 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     throw new LibraryError('unknown_image', 'No servable image has that key');
   }
 
-  return { listFlavors, listProducts, getFlavor, getProduct, searchScreens, getScreen, getScreenSize, resolveImage };
+  return { listFlavors, listProducts, getFlavor, getProduct, searchScreens, getScreen, getScreenSize, getScreenSource, resolveImage };
 }

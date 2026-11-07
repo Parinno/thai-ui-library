@@ -143,3 +143,13 @@ test('a screen reports the pixel size of its latest servable image', () => {
   assert.deepEqual(query.getScreenSize({ access: 'public', id: 'example-bank.test__funds__mobile__t0' }), { width: 120, height: 260 });
   assert.throws(() => query.getScreenSize({ access: 'public', id: 'example-shop.test__pay__desktop__t1' }), (error) => error.code === 'unknown_screen');
 });
+
+test('a screen says which page it was cut from and which section of that page it is', () => {
+  assert.deepEqual(query.getScreenSource({ access: 'public', id: 'example-shop.test__pay__desktop__t0' }), {
+    pageTitle: 'ชำระเงิน', pagePath: '/pay', section: 1, sectionCount: 2,
+  });
+  assert.deepEqual(query.getScreenSource({ access: 'public', id: 'example-bank.test__funds__mobile__t0' }), {
+    pageTitle: 'กองทุนทั้งหมด Example Bank', pagePath: '/funds', section: 1, sectionCount: 1,
+  });
+  assert.throws(() => query.getScreenSource({ access: 'public', id: 'example-shop.test__pay__desktop__t1' }), (error) => error.code === 'unknown_screen');
+});
