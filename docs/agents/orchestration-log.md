@@ -101,3 +101,37 @@
   - #26 seed builder → ticket-26-seed-builder / term_eaae3f99…
 - Claude session quota ~26% (resets ~12:30 AM +07); weekly ~11%. Watching for pressure.
 - No Parin ping.
+
+## 2026-11-06 23:55 +07 — Orca Bro
+- #18 change detector done on term_96da063a (idle, waiting). Local commits only; ACs 3/3, suite 8/8. Notes: dHash ignores flat recolour; hero tile noisy until #14; shared Postgres :54329 + per-pid test DB.
+- Still working: #14 term_c4cf58a3, #15 term_4efc6bdb, #17 term_4ff05c1c, #26 term_eaae3f99 (CrUX dry-run monitoring).
+- Main term_8e0aba64 idle post-/clear. Claude session ~26% (reset ~12:30 AM). Skip /compact (all <<200k).
+- Freed slot → spawn AFK #16 site config (ticket-16-site-config). No Parin ping.
+- #16 launch: ticket-16-site-config / term_f710d3a3… (prompt handed-to-terminal). #18 /clear (draft discarded).
+
+## 2026-11-07 08:58 +07 — Orca Bro
+- Overnight gap closed: Parin corrected cutoff; session-watch stays every 5m around the clock.
+- Workers #14/#15/#16/#17/#18/#26 all idle with local commits (self-reported done; not independently verified as integrated).
+- Main term_8e0aba64 had finished a resume turn mid-flight (~120k/60%, skip /compact): code-reviews for #14–#18/#26 + dry-run inspect done; pairwise trial merges showed run-orchestrator.mjs + test-store.mjs conflicts across #14–#18; #26 log-only; #14 suite 11/12 (lazy-load white vs red — re-run pending).
+- Claude 5h ~3% / weekly ~11%. Nudged main (turn_started) to finish isolated re-test, write proposed integration plan + Orca Bro decision defaults into this log, summarize dry-run/daily-capture readiness. No merge/push. No Parin ping.
+
+## 2026-11-07 09:10 +07 — Orca Bro integration review
+- Full write-up: `docs/agents/integration-review.md`. No merge, push, PR, launchd load or delete.
+- Isolated test runs (git archive + own test database, no db:up or compose): #14 11/12 → 12/12 once `red.png` is present (D1: the fixture is gitignored by `*.png`, never committed). #15 8/8, #16 14/14, #17 10/10, #18 8/8, #26 19/19, main 5/5.
+- Must fix before merge: #14 D1 (commit the fixture PNG + `.gitignore` exception), #14 D4 (`blockText` too broad), #17 D2 (stale open run resumed by the monthly job), #26 D5 (keyword substring match).
+- Merge order: (0) a test-infra commit on main: `TEST_DATABASE_NAME || thai_ui_test_${pid}`, `close()` drops it, no shared `thai_ui_test` fallback; one `tests/support/orchestrator.mjs`; compose `name: thai-ui-library`. Then #26 → #17 → #18 → #14 → #15 → #16.
+- Conflicts: #14–#18 all clash in `run-orchestrator.mjs` and `test-store.mjs`. Take #17's stage shape as the base and re-apply each branch's behavior into `STAGE_STEPS.capture` by hand. #26 clashes on this log only (append both sides; trivial).
+- Compose: each worktree's `npm test` created its own project (`ticket-15-page-picker`, `ticket-26-seed-builder`). Those containers are empty and unbound; the real server is `thai-ui-library-db-1` :54329. The dev database `thai_ui` holds 525 Products from #26's real seed run.
+- Decisions for Parin, defaults by Orca Bro:
+  - #26: no spare slots for Other; keep the override pass that drops junk before the stratified fill.
+  - #14: "consent not cleared" = banner still visible after the click pass; hide-fixed may then cover leftovers.
+  - #15: "at most 3 Pages" is per run; later runs may replace the page set (v1 OK; old rows not pruned).
+  - #16: `hideFixed` = a list of selectors.
+  - #17: keep cutting inside the stage machine; the launchd plist is file-only and not loaded.
+- Daily capture: dry-run-20261106 finished (10 sites, 63 records, 114 JPEGs, 75 MB, about 17.5 min; sec.or.th 403; no summary written). $0, binaries off git, blocklist honoured but empty.
+- Not safe yet for an unattended 09:30 run:
+  - The queue never advances: the same first 20 hosts every day.
+  - No hard cap on `LIMIT`.
+  - No disk guard, lock or quarantine.
+  - Routine on/off state can't be checked from disk.
+- Next unblocked without shared merge files: fix-up commits on the #14, #17 and #26 worker branches (D1, D2, D4, D5), then the test-infra commit. No new spawns this check. No Parin ping.
