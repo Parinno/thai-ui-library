@@ -14,7 +14,8 @@ const SUFFIX_RULES = [
   ['.ac.th', 'Education'],
 ];
 
-// English keywords match whole words in page text and anywhere in the domain; Thai keywords match anywhere
+// English keywords match whole words in page text and whole labels in the domain (split on '.' and '-'), so
+// 'bus' does not match 'business'. Thai keywords match anywhere in the text
 // (Thai has no spaces between words). On a tie the category listed first wins.
 const KEYWORDS = {
   [EXCLUDED]: ['slot', 'casino', 'baccarat', 'ufa', 'betflix', 'porn', 'xxx', 'jav', 'hentai', 'sexy',
@@ -42,11 +43,11 @@ const KEYWORDS = {
 const GAMBLING_DOMAIN = /\.(vip|bet|casino|pub|win|cool)$|^[a-z-]+\d{3,}\.[a-z]+$/;
 
 const THAI = /\p{Script=Thai}/u;
-const escape = (word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const wordsIn = (value) => value.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
-function hits(word, domainLabel, text) {
+function hits(word, domainLabels, textWords, text) {
   if (THAI.test(word)) return text.includes(word);
-  return domainLabel.includes(word) || new RegExp(`\\b${escape(word)}\\b`).test(text);
+  return domainLabels.includes(word) || textWords.includes(word);
 }
 
 // page: { domain, title?, keywords?, description?, siteName? }; overrides: { domain: category }
@@ -54,9 +55,10 @@ export function assignCategory(page, overrides = {}) {
   const domain = page.domain.toLowerCase();
   if (overrides[domain]) return overrides[domain];
 
-  const domainLabel = domain.split('.')[0];
+  const domainLabels = domain.split(/[.-]/);
   const text = [page.title, page.keywords, page.description, page.siteName].filter(Boolean).join(' ').toLowerCase();
-  const excluded = KEYWORDS[EXCLUDED].some((word) => hits(word, domainLabel, text)) || GAMBLING_DOMAIN.test(domain);
+  const textWords = wordsIn(text);
+  const excluded = KEYWORDS[EXCLUDED].some((word) => hits(word, domainLabels, textWords, text)) || GAMBLING_DOMAIN.test(domain);
   if (excluded) return EXCLUDED;
 
   for (const [suffix, category] of SUFFIX_RULES) if (domain.endsWith(suffix)) return category;
@@ -65,7 +67,7 @@ export function assignCategory(page, overrides = {}) {
   let bestScore = 0;
   for (const [category, words] of Object.entries(KEYWORDS)) {
     if (category === EXCLUDED) continue;
-    const score = words.filter((word) => hits(word, domainLabel, text)).length;
+    const score = words.filter((word) => hits(word, domainLabels, textWords, text)).length;
     if (score > bestScore) [best, bestScore] = [category, score];
   }
   return best;

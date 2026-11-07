@@ -90,7 +90,7 @@ test('category rules: suffix, Thai and English keywords, fallback to Other', () 
   assert.equal(assignCategory({ domain: 'x.co.th', title: 'Best Hotel deals', keywords: 'travel, flight' }), 'Travel/Transport');
   assert.equal(assignCategory({ domain: 'x.co.th', title: 'โรงพยาบาลกรุงเทพ' }), 'Health');
   assert.equal(assignCategory({ domain: 'x.co.th', title: 'Hello' }), 'Other');
-  assert.equal(assignCategory({ domain: 'bigslot88.com', title: 'Welcome' }), 'excluded');
+  assert.equal(assignCategory({ domain: 'big-slot-88.com', title: 'Welcome' }), 'excluded');
   assert.equal(assignCategory({ domain: 'x.co.th', title: 'ธนาคาร' }, { 'x.co.th': 'Telecom' }), 'Telecom');
   assert.equal(assignCategory({ domain: 'cinema.com', title: 'โปรแกรมหนัง รอบฉาย' }), 'Other', 'กรม inside โปรแกรม is not a ministry');
 });
@@ -107,6 +107,23 @@ test('category rules exclude piracy and gambling look-alikes seen in CrUX Thaila
     { domain: 'seriedays.com', title: 'ดูซีรี่ย์ออนไลน์ ซีรี่ย์ใหม่' },
   ]) assert.equal(assignCategory(page), 'excluded', page.domain);
   assert.equal(assignCategory({ domain: 'jib.co.th', title: '' }), 'Other', 'a .co.th shop with no signals stays');
+});
+
+test('category rules match English keywords as whole words or whole hostname labels, not as pieces of a longer word', () => {
+  assert.equal(assignCategory({ domain: 'business.co.th', title: 'Business news' }), 'Media/News', 'business is not bus');
+  assert.equal(assignCategory({ domain: 'business.co.th', title: 'Our company' }), 'Other', 'business is not bus');
+  assert.equal(assignCategory({ domain: 'simple.co.th', title: 'Simple living' }), 'Other', 'simple is not sim');
+  assert.equal(assignCategory({ domain: 'x.co.th', title: 'Buy a sim card' }), 'Telecom', 'sim as a word still counts');
+  assert.equal(assignCategory({ domain: 'xx.edu', title: '' }), 'Education', 'edu as a hostname label');
+  assert.equal(assignCategory({ domain: 'edu-site.com', title: '' }), 'Education', 'edu as a part of a hyphenated label');
+  assert.equal(assignCategory({ domain: 'x.co.th', title: 'A well educated crowd' }), 'Other', 'educated is not edu');
+  assert.equal(assignCategory({ domain: 'tv.example.com', title: '' }), 'Media/News', 'tv as a hostname label');
+  assert.equal(assignCategory({ domain: 'tvpool.com', title: '' }), 'Other', 'tvpool is not tv');
+  assert.equal(assignCategory({ domain: 'x.co.th', title: 'Jav Script tips' }), 'excluded', 'jav as a word is still excluded');
+  assert.equal(assignCategory({ domain: 'x.co.th', title: 'Javascript tutor' }), 'Education', 'javascript is not jav');
+  assert.equal(assignCategory({ domain: 'slot-88.com', title: '' }), 'excluded', 'slot as a part of a hyphenated label');
+  assert.equal(assignCategory({ domain: 'slotted.co.th', title: 'Slotted shelves' }), 'Other', 'slotted is not slot');
+  assert.equal(assignCategory({ domain: 'x.co.th', title: 'ขนส่ง โรงพยาบาลกรุงเทพ' }), 'Health', 'Thai keywords still match inside Thai text');
 });
 
 test('about 40 Products per category, spare slots going to the biggest categories by CrUX rank', async () => {
