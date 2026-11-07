@@ -1,6 +1,6 @@
-// Blurs pending Screen Versions that came from capture ingest, through the publisher's Python code.
-// Blurred images land in the published store; a Version only becomes 'done' after both files are written.
-// Detector error -> 'failed' (never public). Store write error -> stays 'pending' and is retried next time.
+// Publishes pending Screen Versions that came from capture ingest, through the publisher's Python code.
+// No face detection (ADR 0004). Images land in the published store; a Version only becomes 'done' after both files are written.
+// Cutting error -> 'failed' (never public). Store write error -> stays 'pending' and is retried next time.
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import readline from 'node:readline';

@@ -1,21 +1,22 @@
-// Data service: collector captures -> Postgres -> face blur -> published store the gallery reads.
-//   node scripts/data-service.mjs ingest <capture folder>… [--name N]  record usable shots (blur 'pending');
+// Data service: collector captures -> Postgres -> tiles and images -> published store the gallery reads.
+// No face detection: faces are published as captured (ADR 0004, 2026-11-07). The `blur` step keeps its name
+// because the Version state and library.json field are still called blur_state / blurState.
+//   node scripts/data-service.mjs ingest <capture folder>… [--name N]  record usable shots (blur_state 'pending');
 //                                                            --name labels a single folder (default: its folder name)
-//   node scripts/data-service.mjs blur [--limit N]           blur pending Versions into the published store
+//   node scripts/data-service.mjs blur [--limit N]           cut tiles and write full + public images for pending Versions
 //   node scripts/data-service.mjs publish                    rewrite library.json from 'done' Versions
 //   node scripts/data-service.mjs run <capture folder>…      all three, in that order
 // Env (names only; defaults in brackets):
 //   DATABASE_URL       Postgres [docker-compose database]
-//   STORAGE_DIR        private storage for unblurred shots [~/thai-ui-library-data/storage]
+//   STORAGE_DIR        private storage for the whole-page shots [~/thai-ui-library-data/storage]
 //   PUBLISHED_STORE    folder the gallery reads (required for blur, publish, run; the gallery's default is
 //                      ~/thai-ui-library-data/published-sample)
 //   PUBLISHER_DIR      folder holding the gallery-mvp `publisher` package [~/thai-ui-library-data/tooling/publisher-e4546fc]
-//   PUBLISHER_PYTHON   Python with opencv, numpy, pillow [python3]
+//   PUBLISHER_PYTHON   Python with pillow [python3]
 //   BLOCKLIST          comma-separated domain list files [data/blocklist.txt]
 //   QUARANTINE         comma-separated domain list files [data/quarantine.txt]
 //   KNOWN_SHOTS        comma-separated shot folders already in the library; byte-identical shots are skipped
 //                      [~/thai-ui-library-data/captures/dry-run-20261106/shots, the sample's source]
-//   YUNET_MODEL_DIR    passed through to the face detector [~/thai-ui-library-data/models]
 // Exit codes: 0 ok, 1 error or problems reported, 2 usage, 4 another data-service command holds the lock.
 import os from 'node:os';
 import path from 'node:path';

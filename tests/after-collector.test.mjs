@@ -157,7 +157,7 @@ test('the collector run\'s own quarantine list is honored: its host is not inges
   assert.equal(await versionCount(), 0);
 });
 
-test('a finished run is ingested, blurred and published once, with no hand-run', { skip: !canBlur && 'set PUBLISHER_PYTHON (opencv, numpy, pillow) and PUBLISHER_DIR to run the real blur' }, async () => {
+test('a finished run is ingested, blurred and published once, with no hand-run', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) and PUBLISHER_DIR to run the real blur' }, async () => {
   writeRun('r3');
   const result = await tick();
   assert.equal(result.code, 0, result.stderr);
