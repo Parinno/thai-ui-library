@@ -25,3 +25,8 @@ export function flavorTitle(flavor: Flavor) {
 export function capturedDate(iso: string) {
   return new Date(iso).toLocaleDateString('th-TH', { dateStyle: 'long', timeZone: 'Asia/Bangkok' });
 }
+
+// Which slice of the captured page a Screen is, when the page was cut into more than one.
+export function sectionLabel({ section, sectionCount }: { section: number; sectionCount: number }) {
+  return sectionCount > 1 ? `ส่วนที่ ${section} จาก ${sectionCount} ของหน้า` : null;
+}

@@ -190,16 +190,33 @@ img { display: block; max-width: 100%; }
 .pager-count { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 1.4; }
 .pager-scope { font-size: 0.8125rem; }
 .viewer { margin: 0; }
-.viewer-tools { display: flex; justify-content: flex-end; margin-bottom: 10px; }
-.stage.is-zoomed { display: block; overflow: auto; max-height: 80dvh; overscroll-behavior: contain; }
+.viewer-tools { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 10px; }
+/* Zoomed: the tools stay in reach while the tall image scrolls with the page; the image pans sideways only. */
+.viewer.is-zoomed .viewer-tools {
+  position: sticky; top: var(--sticky-top, 0px); z-index: 5;
+  justify-content: space-between; padding: 8px 0; background: var(--paper);
+}
+.viewer-pan { display: flex; gap: 8px; }
+.viewer-pan .button { min-width: 44px; padding-inline: 0; font-size: 1.25rem; }
+.viewer-pan .button:disabled { opacity: 0.35; cursor: default; }
+.stage-frame { position: relative; }
+.stage.is-zoomed { display: block; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
 .stage.is-zoomed img { width: auto; max-width: none; }
+.stage-frame::before, .stage-frame::after {
+  content: ''; position: absolute; top: 1px; bottom: 1px; width: 28px; pointer-events: none; opacity: 0;
+  transition: opacity 150ms ease-out; z-index: 1;
+}
+.stage-frame::before { left: 1px; border-radius: var(--radius) 0 0 var(--radius); background: linear-gradient(to right, rgb(29 28 25 / 0.28), transparent); }
+.stage-frame::after { right: 1px; border-radius: 0 var(--radius) var(--radius) 0; background: linear-gradient(to left, rgb(29 28 25 / 0.28), transparent); }
+.stage-frame[data-more-left]::before, .stage-frame[data-more-right]::after { opacity: 1; }
 .more-facts { margin-top: 18px; }
 .more-facts summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--accent); font-weight: 600; }
 .more-facts .facts { margin-top: 8px; }
 
 /* Screen grid: tiles keep their own proportions */
-.screen-grid { list-style: none; margin: 0; padding: 0; column-count: 1; column-gap: 20px; }
-.screen-grid > li { break-inside: avoid; margin-bottom: 24px; }
+/* Two columns even on phones: one column made each tall card fill the screen. */
+.screen-grid { list-style: none; margin: 0; padding: 0; column-count: 2; column-gap: 14px; }
+.screen-grid > li { break-inside: avoid; margin-bottom: 20px; }
 
 .screen-card { display: block; text-decoration: none; }
 .screen-card-frame, .flavor-card-preview {
@@ -216,7 +233,8 @@ img { display: block; max-width: 100%; }
 .screen-card-frame img, .flavor-card-preview img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
 .screen-card:hover .screen-card-frame { border-color: var(--ink-soft); box-shadow: 0 6px 20px rgb(29 28 25 / 0.1); }
 .screen-card-caption { display: flex; flex-direction: column; padding: 10px 2px 0; }
-.screen-card-flavor { font-weight: 600; line-height: 1.4; }
+.screen-card-title { font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.screen-card-page { line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .screen-card-alt { line-height: 1.4; }
 .screen-card-meta { color: var(--ink-soft); font-size: 0.875rem; }
 
@@ -274,6 +292,7 @@ img { display: block; max-width: 100%; }
 
 @media (min-width: 900px) {
   :root { --gutter: 32px; }
+  :root { --sticky-top: 73px; }
   .site-header { position: sticky; top: 0; z-index: 10; }
   .hero { padding: 80px 0 64px; }
   .section { padding: 56px 0; }

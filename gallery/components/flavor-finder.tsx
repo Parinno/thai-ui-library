@@ -9,7 +9,7 @@ export type FinderFlavor = {
   title: string;
   english: string | null;
   screenCount: number;
-  preview: { src: string; width: number; height: number; isCropped: boolean } | null;
+  preview: { src: string; width: number; height: number; isCropped: boolean; position: string } | null;
 };
 
 // Thai names match as typed; English names ignore case.
@@ -96,7 +96,7 @@ export default function FlavorFinder({ flavors, initialText, previewAspectRatio 
               <Link href={`/flavors/${flavor.id}`} className="flavor-card">
                 {flavor.preview ? (
                   <span className={`flavor-card-preview${flavor.preview.isCropped ? ' is-cropped' : ''}`} style={{ aspectRatio: previewAspectRatio }}>
-                    <ScreenImage src={flavor.preview.src} alt="" width={flavor.preview.width} height={flavor.preview.height} loading="lazy" decoding="async" />
+                    <ScreenImage src={flavor.preview.src} alt="" width={flavor.preview.width} height={flavor.preview.height} style={{ objectPosition: flavor.preview.position }} loading="lazy" decoding="async" />
                   </span>
                 ) : null}
                 <span className="flavor-card-body">

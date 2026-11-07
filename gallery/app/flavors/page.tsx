@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import FlavorFinder, { type FinderFlavor } from '@/components/flavor-finder';
 import { ACCESS, query } from '@/lib/library';
+import { cropPosition, flavorPreviews } from '@/lib/representative-crops';
 import { flavorPreviewFrame } from '@/lib/tile-frames';
 import { flavorTitle } from '@/lib/words';
 
@@ -21,14 +22,22 @@ export default async function FlavorsPage({ searchParams }: Props) {
     .map((flavor) => {
       const english = flavor.nameTh ? flavor.name : null;
       if (flavor.screenCount < 2) return { id: flavor.id, title: flavorTitle(flavor), english, screenCount: flavor.screenCount, preview: null };
-      const [first] = query.searchScreens({ access: ACCESS, flavor: flavor.id, limit: 1 }).results;
+      // The hand-picked Screen if it is still in the public sample, otherwise the first one.
+      const { results } = query.searchScreens({ access: ACCESS, flavor: flavor.id, limit: 100 });
+      const first = results.find((result) => result.id === flavorPreviews[flavor.id]?.screen) ?? results[0];
       const size = query.getScreenSize({ access: ACCESS, id: first.id });
       return {
         id: flavor.id,
         title: flavorTitle(flavor),
         english,
         screenCount: flavor.screenCount,
-        preview: { src: first.imageUrl, width: size.width, height: size.height, isCropped: size.height / size.width > flavorPreviewFrame.heightPerWidth },
+        preview: {
+          src: first.imageUrl,
+          width: size.width,
+          height: size.height,
+          isCropped: size.height / size.width > flavorPreviewFrame.heightPerWidth,
+          position: cropPosition(first.id, size, flavorPreviewFrame.heightPerWidth),
+        },
       };
     });
 

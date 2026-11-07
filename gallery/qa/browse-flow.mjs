@@ -25,6 +25,27 @@ async function shot(page, name) {
   await page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: true, timeout: STEP_MS }).catch((error) => check(`screenshot ${name}`, false, error.message));
 }
 
+// A full-page screenshot does not scroll, so lazy images below the fold would still be loading in it.
+// Scroll every Screen image into view, wait until each has decoded, then go back to the top.
+async function settleImages(page, label) {
+  const count = await page.locator('.screen-image').count();
+  for (let index = 0; index < count; index++) {
+    await page.locator('.screen-image').nth(index).scrollIntoViewIfNeeded({ timeout: STEP_MS });
+  }
+  const states = await page.evaluate(() => Promise.all([...document.querySelectorAll('.screen-image img')].map(
+    (image) => image.decode().then(() => image.naturalWidth > 0, () => false),
+  )));
+  const loaded = states.filter(Boolean).length;
+  check(`${label}: every Screen image decodes once scrolled to`, loaded === count, `${loaded}/${count}`);
+  await page.evaluate(() => window.scrollTo(0, 0));
+}
+
+// A phone-sized view partway down the page, to show below-the-fold images as a visitor sees them.
+async function scrolledShot(page, name, locator) {
+  await locator.scrollIntoViewIfNeeded({ timeout: STEP_MS });
+  await page.screenshot({ path: path.join(OUT, `${name}.png`), timeout: STEP_MS }).catch((error) => check(`screenshot ${name}`, false, error.message));
+}
+
 async function pageHealth(page, label) {
   const health = await page.evaluate(() => ({
     overflow: document.documentElement.scrollWidth - window.innerWidth,
@@ -47,13 +68,16 @@ async function run(browser, viewportName, viewport) {
   const page = await context.newPage();
   page.setDefaultTimeout(STEP_MS);
   const errors = [];
+  page.setDefaultNavigationTimeout(STEP_MS);
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   const v = viewportName;
 
   // 1. Home
   await page.goto(`${BASE}/`, { timeout: STEP_MS });
+  await settleImages(page, `${v} home`);
   await shot(page, `${v}-01-home`);
+  if (v === 'mobile390') await scrolledShot(page, `${v}-01b-home-scrolled`, page.locator('.screen-grid > li').last());
   await pageHealth(page, `${v} home`);
   check(`${v} home: no sign-in link`, (await page.locator('a[href="/login"]').count()) === 0);
 
@@ -70,7 +94,23 @@ async function run(browser, viewportName, viewport) {
   check(`${v} finder: English match`, /พบ [1-9]/.test(status), status);
   check(`${v} finder: query kept in address`, new URL(page.url()).searchParams.get('q') === 'fund list', page.url());
   await finder.fill('กองทุน');
+  await settleImages(page, `${v} finder`);
   await shot(page, `${v}-03-finder-results`);
+  if (v === 'mobile390') await scrolledShot(page, `${v}-03b-finder-scrolled`, page.locator('.flavor-grid > li').last());
+  await finder.fill('');
+
+  // The two page types whose old previews showed a banner and a promotion: each now shows its pattern.
+  for (const [flavor, expected] of [['fund-nav-prices', 'bblam.co.th__home__mobile__t1'], ['fund-lineup-grid', 'finnomena.com__account__mobile__t3']]) {
+    const preview = page.locator(`a[href="/flavors/${flavor}"] .flavor-card-preview`);
+    const shown = await preview.locator('img').evaluate((image) => ({ src: image.getAttribute('src'), position: image.style.objectPosition }));
+    const screenPage = await page.context().newPage();
+    await screenPage.goto(`${BASE}/screens/${expected}`, { timeout: STEP_MS });
+    const expectedSrc = await screenPage.locator('.stage img').getAttribute('src');
+    await screenPage.close();
+    check(`${v} preview ${flavor}: hand-picked Screen, cropped to its pattern`, shown.src === expectedSrc && shown.position !== 'center top', JSON.stringify(shown));
+    await preview.scrollIntoViewIfNeeded();
+    await preview.screenshot({ path: path.join(OUT, `${v}-03c-preview-${flavor}.png`), timeout: STEP_MS });
+  }
   await pageHealth(page, `${v} finder`);
   // Keyboard: Tab from the field to the first result and open it with Enter.
   await finder.focus();
@@ -94,7 +134,13 @@ async function run(browser, viewportName, viewport) {
   const after = await page.locator('.screen-grid > li').count();
   check(`${v} filter: device narrows the list`, after > 0 && after < before, `${before} → ${after}`);
   check(`${v} filter: current option marked`, (await mobileOption.getAttribute('aria-current')) === 'true');
+  await settleImages(page, `${v} flavor filtered`);
   await shot(page, `${v}-04-flavor-filtered`);
+  if (v === 'mobile390') await scrolledShot(page, `${v}-04b-flavor-filtered-scrolled`, page.locator('.screen-grid > li').last());
+  // Cards on one page type's list lead with what differs: product, page and section, not the type again.
+  const captions = await page.locator('.screen-card-caption').allTextContents();
+  check(`${v} cards: captions tell the cards apart`, new Set(captions).size === captions.length, captions.join(' | '));
+  check(`${v} cards: captions do not repeat the page type`, captions.every((text) => !text.includes('หน้ารายการกองทุน')), captions[0]);
   await pageHealth(page, `${v} flavor filtered`);
 
   // 4. Open the second card after scrolling to it
@@ -149,12 +195,37 @@ async function run(browser, viewportName, viewport) {
     await zoom.click();
     const zoomed = await page.evaluate(() => { const image = document.querySelector('.stage img'); return { shown: image.clientWidth, natural: image.naturalWidth, src: image.getAttribute('src') }; });
     check(`${v} zoom: same public image at its own width`, zoomed.shown >= zoomed.natural * 0.95 && zoomed.src.startsWith('/img/public/'), JSON.stringify(zoomed));
-    await shot(page, `${v}-06-screen-zoomed`);
+    check(`${v} zoom: focus moves to the image`, await page.locator('.stage').evaluate((element) => element === document.activeElement));
+    await pageHealth(page, `${v} zoomed`);
+    await page.waitForTimeout(300); // let the fit button finish its colour change
+    await page.screenshot({ path: path.join(OUT, `${v}-06-screen-zoomed.png`), timeout: STEP_MS });
     const zoomedUrl = page.url();
-    await page.locator('.stage').focus();
-    await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(400);
-    check(`${v} zoom: arrows scroll the image, not the Screen`, page.url() === zoomedUrl);
+    const scrollLeft = () => page.locator('.stage').evaluate((element) => element.scrollLeft);
+    const hidden = await page.locator('.stage').evaluate((element) => element.scrollWidth - element.clientWidth);
+    if (hidden > 0) {
+      check(`${v} zoom: right edge shaded while more is hidden`, await page.locator('.stage-frame[data-more-right]').count() === 1);
+      await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(400);
+      check(`${v} zoom: arrows pan the image, not the Screen`, page.url() === zoomedUrl && await scrollLeft() > 0);
+      const right = page.getByRole('button', { name: 'เลื่อนภาพไปทางขวา' });
+      for (let press = 0; press < 5 && !(await right.isDisabled()); press++) {
+        await right.click();
+        await page.waitForTimeout(600);
+      }
+      check(`${v} zoom: › button pans to the rest`, await scrollLeft() >= hidden - 1, `${await scrollLeft()} of ${hidden}`);
+      check(`${v} zoom: left edge shaded, right edge clear at the end`, await page.locator('.stage-frame[data-more-left]:not([data-more-right])').count() === 1);
+      await page.evaluate(() => window.scrollBy(0, 900));
+      await page.waitForTimeout(200);
+      await page.screenshot({ path: path.join(OUT, `${v}-06b-screen-zoomed-panned.png`), timeout: STEP_MS });
+    } else {
+      await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(400);
+      check(`${v} zoom: arrows do not change Screen`, page.url() === zoomedUrl);
+      check(`${v} zoom: pan buttons off when nothing is hidden sideways`, await page.getByRole('button', { name: 'เลื่อนภาพไปทางขวา' }).isDisabled());
+    }
+    const fit = page.getByRole('button', { name: 'ย่อให้พอดี' });
+    const fitBox = await fit.boundingBox();
+    check(`${v} zoom: fit button stays on screen while scrolling`, fitBox && fitBox.y >= 0 && fitBox.y < viewport.height, JSON.stringify(fitBox));
     await page.keyboard.press('Escape');
     check(`${v} zoom: Escape fits it again`, await page.getByRole('button', { name: 'ขยายเต็มขนาดภาพ' }).isVisible());
   } else {
