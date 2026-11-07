@@ -147,6 +147,14 @@
 - Decisions for Parin to check: (1) "≤3 Pages per Website" holds per run; if a later run picks different pages, old Page rows stay (with their Screen history), so a Product can pass 3 Page rows over time. Settle with #17/#18. (2) Subdomains count as same site (port./helpcenter.), per "registrable domain". (3) Picking costs one extra home load + up to 6 candidate loads per site, `delayMs` apart.
 - #15 done — waiting for Orca Bro.
 
+## 2026-11-07 — #16 site config (AFK)
+- Done, all 3 ACs, TDD at Seam 1 (orchestrator CLI vs fixture Websites): `tests/site-config.test.mjs` 9/9; full suite 14/14. Every override test watched red first; never-overwrite and bad-selector checks also mutation-checked.
+- `src/site-config.mjs` loads `capture/sites/<domain>.yaml` (`SITE_CONFIG_DIR` overrides), writes a commented stub with `wx` (never overwrites), validates keys and value types. Unknown key → that Website fails with `<file>: unknown key "<key>"`, run continues.
+- Built on main while blockers #14/#15 are still uncommitted in their worktrees. Merge points: #14 consent/hide-fixed/scroll passes should call the config hooks in `page-capturer.mjs`; #15 picker plugs into `pagesToCapture()` in `run-orchestrator.mjs` and is bypassed when `extraUrls` is set. Expect conflicts in page-capturer, run-orchestrator, run.test, seed.jsonl, test-store, package.json.
+- Orca Bro defaults (check with Parin): (1) `hideFixed` = list of CSS selectors to hide, on top of #14's automatic rule, not a boolean. (2) `extraUrls` max 2 (home + 2 = ADR's 3-page cap); more is a config error. (3) Home kept when `extraUrls` set; `startUrl` page stored picked-by `config`. (4) Invalid selector / missing `scrollContainer` fails that page-width loudly, not silently. (5) Skipped Websites: no Product/Page rows, listed in `report.skipped`.
+- `tests/support/test-store.mjs`: `TEST_DB_NAME` env so parallel worktrees sharing one Postgres don't drop each other's test DB (default unchanged).
+- Added dep `yaml`. Local commits only, no push.
+
 ## 2026-11-07 — #26 seed list builder (AFK)
 - Done, all 6 ACs, TDD (`/implement` isn't installed, so I used plain red-green). `npm test` 19/19. Each AC gate was mutation-checked: I broke the blocklist, seed source, `.th` rule, Thai filter, quota, biggest-first spare, rank order, and the re-run upsert one at a time, and the matching test failed every time.
 - Source: monthly CrUX Thailand top list from github.com/zakird/crux-top-lists (public CrUX BigQuery export, CC BY 4.0). Plain download, no signup, no BigQuery. `npm run seed` fetches the latest month into `data/seed/crux/` (gitignored). `--crux <file>`, `--dry-run`, `--out <jsonl>`, `--scan-limit` (default 6000).

@@ -11,6 +11,7 @@ function orchestratorEnv(store, fixtures, extraEnv) {
     ...process.env,
     DATABASE_URL: store.databaseUrl,
     STORAGE_DIR: store.storageDir,
+    SITE_CONFIG_DIR: path.join(store.storageDir, 'site-config'), // inside the storage folder, so close() removes it
     CAPTURE_HOST_RESOLVER_RULES: fixtures.hostResolverRules,
     CAPTURE_DELAY_MS: '0',
     CAPTURE_SETTLE_MS: '0',

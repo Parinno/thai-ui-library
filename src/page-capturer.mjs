@@ -132,10 +132,28 @@ const ACCEPT_RE = /^(ยอมรับ(ทั้งหมด)?|ยอมรั�
 const CLOSE_RE = /^(ปิด|ปิดหน้าต่าง|close|×|✕|✖|x|ข้าม|ข้ามไป|skip|ไม่ใช่ตอนนี้|not now|later|ไว้ทีหลัง|ภายหลัง|ไม่สนใจ|no,? thanks)$/i;
 const BLOCKED_STATUSES = [403, 429];
 
-// CMP selectors → accept-text buttons → close-text buttons → close icons → Escape.
+// Site config consentSelectors (#16): click the first visible match of each selector.
+// A click that fails is added to degraded, so a configured selector that never works is not silent.
+async function clickConsentSelectors(page, selectors, degraded) {
+  for (const selector of selectors) {
+    const button = page.locator(selector).first();
+    if (await button.isVisible().catch(() => false)) {
+      try {
+        await button.click({ timeout: 3000 });
+      } catch (error) {
+        const reason = `site config consentSelectors: click on ${JSON.stringify(selector)} failed: ${error.message.split('\n')[0]}`;
+        if (!degraded.includes(reason)) degraded.push(reason);
+      }
+      await sleep(300);
+    }
+  }
+}
+
+// Configured selectors → CMP selectors → accept-text buttons → close-text buttons → close icons → Escape.
 // Returns how many consent banners are still showing.
-async function consentPass(page, stepWaitMs) {
+async function consentPass(page, stepWaitMs, configuredSelectors, degraded) {
   const step = async (fn) => { await fn().catch(() => {}); await sleep(stepWaitMs); };
+  await clickConsentSelectors(page, configuredSelectors, degraded);
   await step(async () => {
     for (const selector of CMP_SELECTORS) {
       const button = page.locator(selector).first();
@@ -155,19 +173,40 @@ export async function settle(page, settleMs) {
   await sleep(settleMs);
 }
 
-async function scrollThrough(page, settleMs) {
-  await page.evaluate(async () => {
-    const step = Math.floor(innerHeight * 0.8);
+// Scrolls the window, or the site config's scrollContainer (#16) for app shells where only an inner element scrolls.
+async function scrollThrough(page, settleMs, containerSelector) {
+  const found = await page.evaluate(async (selector) => {
+    const scroller = selector ? document.querySelector(selector) : null;
+    if (selector && !scroller) return false;
+    const viewHeight = scroller ? scroller.clientHeight : innerHeight;
+    const scrollHeight = () => scroller ? scroller.scrollHeight : Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+    const scrollTo = (y) => scroller ? scroller.scrollTo(0, y) : window.scrollTo(0, y);
+    const step = Math.floor(viewHeight * 0.8);
     for (let i = 0, y = 0; i < 60; i++) {
-      y += step; window.scrollTo(0, y);
+      y += step; scrollTo(y);
       await new Promise((r) => setTimeout(r, 250));
-      const h = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
-      if (y + innerHeight >= h || y > 40000) break;
+      if (y + viewHeight >= scrollHeight() || y > 40000) break;
     }
-    window.scrollTo(0, 0);
-  });
+    scrollTo(0);
+    return true;
+  }, containerSelector ?? null);
+  if (!found) throw new Error(`site config scrollContainer: no element matches ${JSON.stringify(containerSelector)}`);
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
   await sleep(Math.min(settleMs, 1000));
+}
+
+// A selector typo in the site config fails the capture instead of silently matching nothing.
+async function checkSelectors(page, key, selectors) {
+  const invalid = await page.evaluate((list) => list.filter((selector) => {
+    try { document.querySelector(selector); return false; } catch { return true; }
+  }), selectors);
+  if (invalid.length) throw new Error(`site config ${key}: invalid CSS selector ${invalid.map((s) => JSON.stringify(s)).join(', ')}`);
+}
+
+// Site config hideFixed (#16): hide these elements, on top of the automatic fixed-element rule.
+async function hideElements(page, selectors) {
+  if (!selectors.length) return;
+  await page.addStyleTag({ content: `${selectors.join(',\n')} { display: none !important; }` });
 }
 
 // Visible text nodes with their box in page (CSS px) coordinates.
@@ -190,9 +229,11 @@ function visibleTextBoxes() {
   return boxes;
 }
 
+// overrides: the Website's site config (src/site-config.mjs); only the capture keys are used here.
 // returns { url, finalUrl, status, viewport, outcome, reasons, and when not blocked/error:
 //           scale, cssHeight, image (PNG Buffer), textBoxes }
-export async function capturePage(browser, url, viewport, { settleMs = 2500 } = {}) {
+export async function capturePage(browser, url, viewport, { settleMs = 2500, overrides = {} } = {}) {
+  const { consentSelectors = [], hideFixed = [], scrollContainer } = overrides;
   const context = await browser.newContext({ ...VIEWPORTS[viewport], ...THAI });
   await context.addInitScript(PAGE_HELPERS);
   try {
@@ -207,11 +248,15 @@ export async function capturePage(browser, url, viewport, { settleMs = 2500 } = 
     const blockText = await page.evaluate(() => __capture.blockText());
     if (blockText) return { ...result, outcome: 'blocked', reasons: [`captcha page: "${blockText}"`] };
 
+    await checkSelectors(page, 'consentSelectors', consentSelectors);
+    await checkSelectors(page, 'hideFixed', hideFixed);
     const stepWaitMs = Math.min(settleMs, 700);
-    const consentLeft = await consentPass(page, stepWaitMs);
+    const configProblems = [];
+    const consentLeft = await consentPass(page, stepWaitMs, consentSelectors, configProblems);
+    await hideElements(page, hideFixed);
     await page.evaluate(() => __capture.hideFixed());
-    await scrollThrough(page, settleMs);
-    const consentLeftAfterScroll = await consentPass(page, stepWaitMs);
+    await scrollThrough(page, settleMs, scrollContainer);
+    const consentLeftAfterScroll = await consentPass(page, stepWaitMs, consentSelectors, configProblems);
     const missingImages = await page.evaluate(() => __capture.missingImages());
 
     const fullHeight = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0));
@@ -224,7 +269,7 @@ export async function capturePage(browser, url, viewport, { settleMs = 2500 } = 
     });
     const textBoxes = await page.evaluate(visibleTextBoxes);
 
-    const reasons = [];
+    const reasons = [...configProblems];
     if (consentLeft || consentLeftAfterScroll) reasons.push('consent not cleared');
     if (fullHeight > cssHeight) reasons.push(`height capped at ${cssHeight} px`);
     if (missingImages) reasons.push(`${missingImages} image${missingImages === 1 ? '' : 's'} missing`);

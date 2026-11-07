@@ -6,6 +6,7 @@
 // Env:
 //   DATABASE_URL                 Postgres (default: docker-compose database)
 //   STORAGE_DIR                  local image folder (default: ~/thai-ui-library-data/storage)
+//   SITE_CONFIG_DIR              per-site YAML overrides (default: capture/sites)
 //   CAPTURE_DELAY_MS             pause between pages (default 3000)
 //   CAPTURE_SETTLE_MS            wait after load (default 2500)
 //   CAPTURE_HOST_RESOLVER_RULES  Chromium host mapping (tests point fixture domains at a local server)
@@ -66,6 +67,7 @@ try {
     stage: values.stage ?? null,
     store: createStore(db),
     storage: createLocalFolderStorage(process.env.STORAGE_DIR || path.join(os.homedir(), 'thai-ui-library-data/storage')),
+    siteConfigDir: process.env.SITE_CONFIG_DIR || path.join(REPO_ROOT, 'capture/sites'),
     delayMs: Number(process.env.CAPTURE_DELAY_MS ?? 3000),
     settleMs: Number(process.env.CAPTURE_SETTLE_MS ?? 2500),
     hostResolverRules: process.env.CAPTURE_HOST_RESOLVER_RULES,
