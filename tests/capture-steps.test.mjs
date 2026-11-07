@@ -114,3 +114,16 @@ test('pages on the same host are never fetched concurrently', async () => {
     assert.ok(fetches[i].startedAt >= fetches[i - 1].finishedAt, `fetch ${i} started before fetch ${i - 1} finished`);
   }
 });
+
+test('a page that only mentions reCAPTCHA is stored, a bare challenge page is blocked', async () => {
+  await runOrchestrator('recaptcha-mention.fixture.test', 'captcha-body.fixture.test');
+
+  const report = await lastRunReport(store);
+  assert.deepEqual(problemsOf(report, 'recaptcha-mention.fixture.test'), []);
+  assert.equal((await screensOf('recaptcha-mention.fixture.test')).length, 2);
+  for (const problem of problemsOf(report, 'captcha-body.fixture.test')) {
+    assert.equal(problem.outcome, 'blocked');
+    assert.deepEqual(problem.reasons, ['captcha page: "captcha"']);
+  }
+  assert.equal((await screensOf('captcha-body.fixture.test')).length, 0);
+});

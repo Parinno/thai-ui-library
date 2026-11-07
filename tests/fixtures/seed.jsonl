@@ -13,3 +13,5 @@
 {"url":"http://captcha.fixture.test/","source":"seed"}
 {"url":"http://forbidden.fixture.test/","source":"seed"}
 {"url":"http://slow.fixture.test/","source":"seed"}
+{"url":"http://recaptcha-mention.fixture.test/","source":"seed"}
+{"url":"http://captcha-body.fixture.test/","source":"seed"}

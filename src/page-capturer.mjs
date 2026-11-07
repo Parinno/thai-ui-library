@@ -108,9 +108,13 @@ const PAGE_HELPERS = () => {
       }
       return missing;
     },
+    // A challenge page shows in the title, or is a nearly empty page made of the challenge text.
+    // A normal page that only mentions "captcha" somewhere in its content is not blocked.
     blockText() {
-      const text = document.title + ' ' + (document.body ? document.body.innerText : '').slice(0, 3000);
-      const match = /just a moment|attention required|access denied|request blocked|captcha|verify you are human|incapsula|not available in your (country|region)/i.exec(text);
+      const challenge = /just a moment|attention required|access denied|request blocked|captcha|verify you are human|incapsula|not available in your (country|region)/i;
+      const bodyText = (document.body ? document.body.innerText : '').trim();
+      const text = bodyText.length < 300 ? document.title + ' ' + bodyText : document.title;
+      const match = challenge.exec(text);
       return match ? match[0].toLowerCase() : null;
     },
   };
