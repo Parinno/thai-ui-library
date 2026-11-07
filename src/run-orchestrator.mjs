@@ -52,6 +52,7 @@ export async function runPipeline({ products, only = null, stage = null, store, 
     if (!stage) await store.finishRun(run.id, report);
   } finally {
     await browser?.close();
+    await store.releaseRun(run.id);
   }
   return report;
 }

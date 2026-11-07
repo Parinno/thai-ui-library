@@ -2,9 +2,11 @@
 // runs one stage with --stage, and stays inside --only.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import pg from 'pg';
 import { startFixtureServer } from './support/fixture-server.mjs';
 import { freshTestStore } from './support/test-store.mjs';
 import { runOrchestrator, spawnOrchestrator } from './support/orchestrator-cli.mjs';
+import { RUN_LOCK_NAMESPACE } from '../src/store.mjs';
 
 const ALL_FIXTURES = ['short.fixture.test', 'long.fixture.test', 'mixed.fixture.test'];
 let fixtures, store;
@@ -150,4 +152,39 @@ test('an open run from an earlier month is not resumed; the new month is capture
   assert.notEqual(newRun.finished_at, null);
   assert.equal(newRun.progress[domain].capture, 'done');
   assert.ok((await versionIdsByDomain(newRun.id))[domain]?.length > 0, 'the new month was not captured');
+});
+
+test('a run another process is already working on is refused and leaves its Versions alone; after it lets go the run resumes', async () => {
+  const domain = 'short.fixture.test';
+  const args = ['--only', domain];
+  await runOrchestrator(store, fixtures, [...args, '--stage', 'seed']);
+  await runOrchestrator(store, fixtures, [...args, '--stage', 'capture']);
+  const openRun = (await runs()).at(-1);
+  const captured = await versionIdsByDomain(openRun.id);
+  assert.ok(captured[domain]?.length > 0);
+  // Rewind capture so a resume would delete this Product's Versions and capture it again.
+  await store.db.query(`UPDATE run SET progress = progress #- ARRAY['${domain}', 'capture'] WHERE id = $1`, [openRun.id]);
+
+  // The other process: holds the run's lock on its own connection.
+  const otherProcess = new pg.Client({ connectionString: store.databaseUrl });
+  await otherProcess.connect();
+  try {
+    await otherProcess.query('SELECT pg_advisory_lock($1, $2)', [RUN_LOCK_NAMESPACE, openRun.id]);
+
+    await assert.rejects(
+      runOrchestrator(store, fixtures, args),
+      (error) => error.code === 1 && error.stderr.includes(`run ${openRun.id} is already in progress`),
+    );
+    assert.deepEqual(await versionIdsByDomain(openRun.id), captured, 'the refused run touched the Versions');
+    assert.equal((await runs()).at(-1).id, openRun.id, 'the refused run started a new run');
+
+    await otherProcess.query('SELECT pg_advisory_unlock($1, $2)', [RUN_LOCK_NAMESPACE, openRun.id]);
+    await runOrchestrator(store, fixtures, args);
+    const resumed = (await runs()).at(-1);
+    assert.equal(resumed.id, openRun.id);
+    assert.notEqual(resumed.finished_at, null);
+    assert.ok((await versionIdsByDomain(openRun.id))[domain]?.length > 0);
+  } finally {
+    await otherProcess.end();
+  }
 });
