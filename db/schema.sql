@@ -65,3 +65,16 @@ ALTER TABLE screen_version ADD COLUMN IF NOT EXISTS width integer;
 ALTER TABLE screen_version ADD COLUMN IF NOT EXISTS height integer;
 ALTER TABLE screen_version ADD COLUMN IF NOT EXISTS blur_error text;
 CREATE UNIQUE INDEX IF NOT EXISTS screen_version_capture_id ON screen_version (capture_id) WHERE capture_id IS NOT NULL;
+
+-- Product icons (data service `icons`): one row per Product domain. icon_key is the file in the published store
+-- (images/icons/<sha256>.png); failure says why the last attempt found nothing (it never erases an icon already there).
+CREATE TABLE IF NOT EXISTS product_icon (
+  domain      text PRIMARY KEY,
+  icon_key    text,
+  width       integer,
+  height      integer,
+  source      text,
+  source_url  text,
+  failure     text,
+  checked_at  timestamptz NOT NULL DEFAULT now()
+);

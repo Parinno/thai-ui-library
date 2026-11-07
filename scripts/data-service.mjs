@@ -4,9 +4,12 @@
 //   node scripts/data-service.mjs ingest <capture folder>… [--name N]  record usable shots (blur_state 'pending');
 //                                                            --name labels a single folder (default: its folder name)
 //   node scripts/data-service.mjs blur [--limit N]           cut tiles and write full + public images for pending Versions
+//   node scripts/data-service.mjs icons [--refresh]          fetch each Product's icon from its website into the published store
+//                                                            (images/icons/<sha256>.png); failures are recorded, not fatal;
+//                                                            a Product with an icon is skipped unless --refresh
 //   node scripts/data-service.mjs publish                    rewrite library.json from 'done' Versions
 //   node scripts/data-service.mjs upload                     copy the published store to Backblaze B2 (images first, library.json last)
-//   node scripts/data-service.mjs run <capture folder>…      ingest, blur, publish, then upload when B2 is configured
+//   node scripts/data-service.mjs run <capture folder>…      ingest, blur, icons, publish, then upload when B2 is configured
 // Env (names only; defaults in brackets):
 //   DATABASE_URL       Postgres [docker-compose database]
 //   STORAGE_DIR        private storage for the whole-page shots [~/thai-ui-library-data/storage]
@@ -33,6 +36,8 @@ import { loadEnvFileFromEnv } from '../src/env-file.mjs';
 import { b2ConfigFromEnv, createB2Storage, createLocalFolderStorage } from '../src/storage.mjs';
 import { ingestCapture, knownShotHashes, loadDomainList } from '../src/capture-ingest.mjs';
 import { blurPending } from '../src/blur-pending.mjs';
+import { createIconFetcher } from '../src/icon-fetcher.mjs';
+import { fillProductIcons } from '../src/product-icons.mjs';
 import { publishLibrary } from '../src/library-publish.mjs';
 import { uploadPublishedStore } from '../src/published-store-upload.mjs';
 
@@ -41,10 +46,10 @@ const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
 const LOCK_KEY = 'thai-ui-library data-service';
 
 loadEnvFileFromEnv();
-const { positionals, values } = parseArgs({ allowPositionals: true, options: { limit: { type: 'string', default: '500' }, name: { type: 'string' } } });
+const { positionals, values } = parseArgs({ allowPositionals: true, options: { limit: { type: 'string', default: '500' }, name: { type: 'string' }, refresh: { type: 'boolean', default: false } } });
 const [command, ...captureDirs] = positionals;
-if (!['ingest', 'blur', 'publish', 'upload', 'run'].includes(command) || (['ingest', 'run'].includes(command) && captureDirs.length === 0)) {
-  console.error('usage: node scripts/data-service.mjs ingest|run <capture folder>… | blur [--limit N] | publish | upload');
+if (!['ingest', 'blur', 'icons', 'publish', 'upload', 'run'].includes(command) || (['ingest', 'run'].includes(command) && captureDirs.length === 0)) {
+  console.error('usage: node scripts/data-service.mjs ingest|run <capture folder>… | blur [--limit N] | icons [--refresh] | publish | upload');
   process.exit(2);
 }
 
@@ -104,6 +109,12 @@ try {
     if (command === 'blur' || command === 'run') {
       report.blur = await blurPending({ db, storage: config.storage, storeDir: config.storeDir, python: config.python, publisherDir: config.publisherDir, limit: Number(values.limit) });
       if (report.blur.failed || report.blur.stillPending) exitCode = 1;
+    }
+    if (command === 'icons' || command === 'run') {
+      report.icons = await fillProductIcons({
+        db, iconStorage: createLocalFolderStorage(config.storeDir), storeDir: config.storeDir, blocklist: config.blocklist,
+        fetchIcon: createIconFetcher(), refresh: values.refresh,
+      });
     }
     if (command === 'publish' || command === 'run') {
       report.publish = await publishLibrary({ db, storeDir: config.storeDir, blocklist: config.blocklist });
