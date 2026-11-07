@@ -1,12 +1,17 @@
 // Batch capture for thai-ui-library daily corpus growth.
 // Promoted from prototypes/capture-20/capture.mjs — queue-driven, $0 (no LLM tagging).
+// Safe to run unattended: hard cap 50 sites, refuses to start under MIN_FREE_GB, one run at a
+// time (lock), never re-takes a host it already captured (ledger), quarantines a host after 3 hard fails.
 // Env:
-//   CAPTURE_OUT     output root (default: ~/thai-ui-library-data/captures/YYYY-MM-DD Bangkok)
-//   QUEUE_FILE      seed queue (default: <repo>/data/seed/queue.jsonl)
-//   LIMIT           max sites this run (default 50; dry-run: 10)
-//   ONLY            comma substrings to filter
-//   BLOCKLIST       blocklist domains file (default: <repo>/data/blocklist.txt)
-//   PLAYWRIGHT_DIR  folder with node_modules/playwright (default: ~/thai-ui-library-data/tooling)
+//   CAPTURE_OUT        output root (default: ~/thai-ui-library-data/captures/YYYY-MM-DD Bangkok)
+//   QUEUE_FILE         seed queue (default: <repo>/data/seed/queue.jsonl)
+//   LIMIT              max sites this run (default 50, clamped to 1..50)
+//   ONLY               comma substrings to filter; matching hosts are re-captured even if already done
+//   BLOCKLIST          blocklist domains file (default: <repo>/data/blocklist.txt)
+//   QUARANTINE         quarantine domains file (default: <repo>/data/quarantine.txt)
+//   CAPTURE_STATE_DIR  lock + ledger + fail counts (default: ~/thai-ui-library-data/state)
+//   MIN_FREE_GB        refuse to start / stop between sites below this free disk (default 20)
+//   PLAYWRIGHT_DIR     folder with node_modules/playwright (default: ~/thai-ui-library-data/tooling)
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +22,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_QUEUE = path.join(REPO_ROOT, 'data/seed/queue.jsonl');
 const DEFAULT_BLOCKLIST = path.join(REPO_ROOT, 'data/blocklist.txt');
+const DEFAULT_QUARANTINE = path.join(REPO_ROOT, 'data/quarantine.txt');
 const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
+
+const MAX_SITES_PER_RUN = 50;
+const HARD_FAILS_BEFORE_QUARANTINE = 3;
 
 function todayStamp() {
   const d = new Date();
@@ -26,16 +35,75 @@ function todayStamp() {
   return `${bkk.getUTCFullYear()}-${z(bkk.getUTCMonth() + 1)}-${z(bkk.getUTCDate())}`;
 }
 
-const OUT = process.env.CAPTURE_OUT || path.join(DATA_ROOT, 'captures', todayStamp());
+const TODAY = todayStamp();
+const OUT = process.env.CAPTURE_OUT || path.join(DATA_ROOT, 'captures', TODAY);
+const STATE_DIR = process.env.CAPTURE_STATE_DIR || path.join(DATA_ROOT, 'state');
+const LOCK_FILE = path.join(STATE_DIR, 'capture-batch.lock');
+const LEDGER_FILE = path.join(STATE_DIR, 'captured-hosts.json');
+const FAILS_FILE = path.join(STATE_DIR, 'hard-fails.json');
+const MIN_FREE_GB = Number(process.env.MIN_FREE_GB || 20);
 const PLAYWRIGHT_DIR = process.env.PLAYWRIGHT_DIR || path.join(DATA_ROOT, 'tooling');
-const require = createRequire(path.join(PLAYWRIGHT_DIR, 'package.json'));
-const { chromium } = require('playwright');
 
-const SHOTS = path.join(OUT, 'shots');
-fs.mkdirSync(SHOTS, { recursive: true });
-fs.mkdirSync(OUT, { recursive: true });
+// ---------- guards ----------
+function freeGb(dir) {
+  // the data root may not exist yet; measure the nearest existing ancestor (same volume)
+  let d = dir;
+  while (!fs.existsSync(d)) d = path.dirname(d);
+  const s = fs.statfsSync(d);
+  return (s.bavail * s.bsize) / 1024 ** 3;
+}
 
-function loadBlocklist(file) {
+function hasEnoughDisk() {
+  const gb = freeGb(DATA_ROOT);
+  if (gb >= MIN_FREE_GB) return true;
+  console.error(`[capture-batch] free disk ${gb.toFixed(1)} GB < ${MIN_FREE_GB} GB on ${DATA_ROOT}`);
+  return false;
+}
+
+function isAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+}
+
+// Single-flight: the lock holds the owner's pid. A lock left by a dead process is taken over.
+function acquireLock() {
+  fs.mkdirSync(STATE_DIR, { recursive: true });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const fd = fs.openSync(LOCK_FILE, 'wx');
+      fs.writeSync(fd, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), out: OUT }));
+      fs.closeSync(fd);
+      const release = () => { try { if (JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')).pid === process.pid) fs.unlinkSync(LOCK_FILE); } catch {} };
+      process.on('exit', release);
+      for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(130));
+      return true;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      let holder = null;
+      try { holder = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')); } catch {}
+      if (holder && isAlive(holder.pid)) {
+        console.error(`[capture-batch] another run holds ${LOCK_FILE} (pid ${holder.pid}, since ${holder.startedAt})`);
+        return false;
+      }
+      console.warn(`[capture-batch] removing stale lock ${LOCK_FILE}`, holder || '(unreadable)');
+      fs.rmSync(LOCK_FILE, { force: true });
+    }
+  }
+  return false;
+}
+
+// ---------- persistent state ----------
+function readJson(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return fallback; throw e; }
+}
+
+// write-then-rename so a crash never leaves half a JSON file
+function writeJson(file, value) {
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 1));
+  fs.renameSync(tmp, file);
+}
+
+function loadDomainList(file) {
   if (!fs.existsSync(file)) return new Set();
   return new Set(
     fs.readFileSync(file, 'utf8')
@@ -43,6 +111,25 @@ function loadBlocklist(file) {
       .map((l) => l.replace(/#.*$/, '').trim().toLowerCase())
       .filter(Boolean),
   );
+}
+
+function inDomainList(list, host) {
+  return [...list].some((b) => host === b || host.endsWith('.' + b));
+}
+
+function recordHardFail(host, reason) {
+  const fails = readJson(FAILS_FILE, {});
+  const entry = fails[host] || { count: 0, reasons: [] };
+  entry.count += 1;
+  entry.reasons = [...entry.reasons, `${TODAY}: ${reason}`].slice(-HARD_FAILS_BEFORE_QUARANTINE);
+  fails[host] = entry;
+  writeJson(FAILS_FILE, fails);
+  if (entry.count >= HARD_FAILS_BEFORE_QUARANTINE && !loadDomainList(QUARANTINE_FILE).has(host)) {
+    if (!fs.existsSync(QUARANTINE_FILE)) fs.writeFileSync(QUARANTINE_FILE, '');
+    fs.appendFileSync(QUARANTINE_FILE, `${host} # ${TODAY} after ${entry.count} hard fails: ${reason}\n`);
+    console.log(`  quarantined ${host}`);
+  }
+  return entry.count;
 }
 
 function hostOf(u) {
@@ -53,13 +140,18 @@ function hostOf(u) {
   }
 }
 
-function loadQueue(file, limit, only, block) {
+// Walk the queue in order and take the first `limit` hosts that are not blocked, quarantined,
+// already captured (ledger, any day) or already finished today. The ledger is the cursor:
+// it survives queue rewrites and re-orders because it is keyed by host, not line number.
+function selectSites(file, limit, only, skip) {
   if (!fs.existsSync(file)) {
     console.error('queue missing:', file);
     process.exit(1);
   }
   const onlyParts = (only || '').split(',').map((s) => s.trim()).filter(Boolean);
   const out = [];
+  const seen = new Set();
+  const skipped = { blocked: 0, quarantined: 0, captured: 0, doneToday: 0 };
   for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
     const t = line.trim();
     if (!t || t.startsWith('#')) continue;
@@ -70,24 +162,51 @@ function loadQueue(file, limit, only, block) {
     } catch {}
     if (!/^https?:\/\//i.test(url)) url = 'https://' + url.replace(/^\/\//, '');
     const host = hostOf(url);
-    if (!host) continue;
-    if (block.has(host) || [...block].some((b) => host === b || host.endsWith('.' + b))) continue;
-    if (onlyParts.length && !onlyParts.some((p) => url.includes(p) || host.includes(p))) continue;
+    if (!host || seen.has(host)) continue;
+    seen.add(host);
+    if (inDomainList(skip.blocklist, host)) { skipped.blocked++; continue; }
+    if (inDomainList(skip.quarantine, host)) { skipped.quarantined++; continue; }
+    if (onlyParts.length) {
+      if (!onlyParts.some((p) => url.includes(p) || host.includes(p))) continue;
+    } else {
+      if (skip.ledger[host]) { skipped.captured++; continue; }
+      if (skip.doneToday.has(host)) { skipped.doneToday++; continue; }
+    }
     out.push(url);
     if (out.length >= limit) break;
   }
-  return out;
+  return { sites: out, skipped };
 }
 
-const LIMIT = Math.max(1, parseInt(process.env.LIMIT || '50', 10) || 50);
+const requestedLimit = parseInt(process.env.LIMIT || String(MAX_SITES_PER_RUN), 10) || MAX_SITES_PER_RUN;
+const LIMIT = Math.min(MAX_SITES_PER_RUN, Math.max(1, requestedLimit));
 const QUEUE_FILE = process.env.QUEUE_FILE || DEFAULT_QUEUE;
 const BLOCKLIST_FILE = process.env.BLOCKLIST || DEFAULT_BLOCKLIST;
-const SITES = loadQueue(QUEUE_FILE, LIMIT, process.env.ONLY || '', loadBlocklist(BLOCKLIST_FILE));
-console.log(`[capture-batch] out=${OUT} queue=${QUEUE_FILE} limit=${LIMIT} sites=${SITES.length}`);
+const QUARANTINE_FILE = process.env.QUARANTINE || DEFAULT_QUARANTINE;
+const RESULTS_FILE = path.join(OUT, 'results.json');
+
+if (requestedLimit > MAX_SITES_PER_RUN) console.warn(`[capture-batch] LIMIT=${requestedLimit} clamped to ${MAX_SITES_PER_RUN}`);
+if (!hasEnoughDisk()) process.exit(1);
+if (!acquireLock()) process.exit(1);
+
+const todaysResults = readJson(RESULTS_FILE, { sites: [], results: [] });
+const { sites: SITES, skipped: SKIPPED } = selectSites(QUEUE_FILE, LIMIT, process.env.ONLY || '', {
+  blocklist: loadDomainList(BLOCKLIST_FILE),
+  quarantine: loadDomainList(QUARANTINE_FILE),
+  ledger: readJson(LEDGER_FILE, {}),
+  doneToday: new Set(todaysResults.sites.map((s) => s.site)),
+});
+console.log(`[capture-batch] out=${OUT} queue=${QUEUE_FILE} limit=${LIMIT} sites=${SITES.length} skipped=${JSON.stringify(SKIPPED)}`);
 if (!SITES.length) {
-  console.error('No sites to capture after queue/blocklist/ONLY filters.');
+  console.error('No sites to capture after queue/blocklist/quarantine/ledger/ONLY filters.');
   process.exit(0);
 }
+
+const require = createRequire(path.join(PLAYWRIGHT_DIR, 'package.json'));
+const { chromium } = require('playwright');
+
+const SHOTS = path.join(OUT, 'shots');
+fs.mkdirSync(SHOTS, { recursive: true });
 
 const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
 
@@ -409,13 +528,12 @@ function pickSecondary(home, links, rules) {
 async function main() {
   const browser = await chromium.launch({ headless: true });
   const stealthBrowser = await chromium.launch({ headless: true, args: ['--disable-blink-features=AutomationControlled'] });
-  const resultsFile = path.join(OUT, 'results.json');
-  // with ONLY, replace just those sites in an existing results file
-  const prev = ONLY && fs.existsSync(resultsFile) ? JSON.parse(fs.readFileSync(resultsFile, 'utf8')) : { sites: [], results: [] };
+  // resume today's file; with ONLY, the matching sites are replaced instead of kept
   const rerun = (s) => ONLY && ONLY.some((o) => s.includes(o));
-  const results = prev.results.filter((r) => !rerun(r.site)); const sites = prev.sites.filter((s) => !rerun(s.site));
+  const results = todaysResults.results.filter((r) => !rerun(r.site));
+  const sites = todaysResults.sites.filter((s) => !rerun(s.site));
   for (const home of SITES) {
-    if (ONLY && !ONLY.some((o) => home.includes(o))) continue;
+    if (!hasEnoughDisk()) { console.error('[capture-batch] stopping early: low disk'); break; }
     const origin = new URL(home).origin; const rules = await loadRobots(origin);
     const site = { site: slug(home), home, robotsRules: rules.length };
     console.log('==', site.site);
@@ -447,11 +565,22 @@ async function main() {
         results.push(r);
       }
     }
+    // hard fail = desktop home still blocked after the stealth retry; retried on a later day, not today
+    site.hardFail = isBlocked(h);
+    if (site.hardFail) {
+      const reason = h.error || h.blockText || (h.status >= 400 ? `HTTP ${h.status}` : `textLen ${h.textLen}`);
+      site.hardFailCount = recordHardFail(hostOf(home), reason);
+    }
     sites.push(site);
-    fs.writeFileSync(resultsFile, JSON.stringify({ sites, results }, null, 1));
+    writeJson(RESULTS_FILE, { sites, results });
+    if (!site.hardFail) {
+      const ledger = readJson(LEDGER_FILE, {});
+      ledger[hostOf(home)] = { capturedOn: TODAY, out: OUT };
+      writeJson(LEDGER_FILE, ledger);
+    }
     await sleep(DELAY_MS);
   }
   await browser.close(); await stealthBrowser.close();
   console.log('done', results.length);
 }
-main();
+main().catch((e) => { console.error(e); process.exit(1); });
