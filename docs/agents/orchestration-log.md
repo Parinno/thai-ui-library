@@ -680,3 +680,11 @@
 - Smoke on real dry-run collector output (finnomena + sec.or.th), isolated DB `thai_ui_ds_smoke_1107`, scratch store: 27 Versions ingested, re-ingest adds 0, publish before blur lists 0, blur 27 done / 46 faces, publish 177 kept + 27 new, gallery-mvp `library-query.mjs` returns them at public access (cap 12, 720 px public image, full key refused), sec.or.th 0. Kill -9 mid-ingest: 0 half-recorded shots, resume completes.
 - Tests: data-service 6/6 (gates proven by breaking them: 4 fail), existing run/storage 5/5.
 - Not done, needs Parin: apply schema to `thai_ui` + first real `run` into the live store; Neon/R2 not configured (no account/config on this Mac) → no hosted integration.
+
+## 2026-11-07 17:10 +07 — Data service: local activation live (owner-authorized t55u)
+
+- Input: collector launchd acceptance run (release def3a15170ee, 3 runs, finnomena/set.or.th/settrade, 15:42–15:58), read-only. dry-run-20261106 not reingested.
+- Backups first (pg_dump of thai_ui, library.json, file lists) under ~/thai-ui-library-data/backups/data-service-20261107T*/.
+- Additive schema applied to thai_ui. Ingest 47 Versions (2 shots skipped, byte-identical to sample source); second ingest 0. Publish while pending 0. Blur 47 done / 71 faces. Found 11 tiles identical to sample tiles → new publish rule (778f7ed), republished: library.json 213 = 177 sample (identical) + 36 new; 72 image files added, none removed.
+- Query check via gallery-mvp library-query (separate process): 36 public, cap 12, 720 px, full keys refused, 0 key overlap. Deny check read-only on live rows.
+- Not done: gallery on :3140 still caches the old library (new URLs 404) → Parin restart needed; no post-collector automation; Neon/R2 still blocked on approval.
