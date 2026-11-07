@@ -608,3 +608,13 @@
   5. Critique-driven fixes, prioritised after synthesis (logged before editing).
   6. QA — `qa/browse-flow.mjs` updated for modes (URL persistence, Back, scoped counts/prev-next, empty state, switch keyboard/focus) + existing rapid key/pointer, motion, image audit, 404, tests, build; evidence in `gallery/qa/device-modes-impeccable/` (before/ after/, 320/390/768/1440, both modes, key routes, above/below fold, empty states).
 - Untouched: uncommitted watch notes in this log, `browse-flow/` and `parent-review-1246.zip` (not committed). No merge/push/deploy.
+
+## 2026-11-07 14:25 — Main: Impeccable critique synthesised (A then B), fix list before editing
+
+- Method: dual-agent, isolated (A design review 26/40 "Acceptable", AI-slop pass; B detector CLI `detect.mjs --json app components` exit 0, 0 findings; injected `detect.js` overlay on 5 pages × 390/1440: only `flat-type-hierarchy` at phone widths, 13→25px ratio 1.9 < 2.0). Agreement: no slop tells. B's one rule was not flagged by A, and the product register asks for a tight scale, so it is recorded and not changed.
+- Fix list for gallery-mvp (P = critique severity), files as in the 14:02 plan:
+  1. P1 mixed devices: the device mode (in progress) — Device chips and "All" removed, one device per list/counter/preview, Screen page switches to the same page on the other device.
+  2. P1 phone chrome (no capture in the first 568px at 320; ~57% chrome at 390): compact header (`site-header`, `globals.css`), Product filter as one scrolling row, Device row gone. Target: first capture above y≈300 at 390.
+  3. P1 contradictory counts: page lead says shown vs in-library on the device; card says "N of M sections shown"; the Screen page's sections strip heading matches the facts ("5 of 6"). Files `app/flavors/[id]/page.tsx`, `app/products/[id]/page.tsx`, `components/screen-card.tsx`, `app/screens/[id]/page.tsx`.
+  4. P2 Previous/Next floods history: steps replace the history entry so Back returns to the list (`components/screen-steps.tsx`); rapid key/pointer suite re-run.
+  5. Deferred (reported, not done): grouping /flavors by job (needs a taxonomy decision, not invented here), preview recrops beyond the existing hand-picked set, compare view, Thai-pattern coverage (data), sample-scope wording, full-size counter.
