@@ -218,18 +218,48 @@ async function run(browser, viewportName, viewport) {
     check(`${v} screen: ← moves back`, page.url() === firstScreen);
   }
 
-  // 5b. Two quick presses step one Screen at a time, never from the Screen being left
+  // 5b. Quick steps all count, each from where the visitor is heading, and the page catches up:
+  // → ← ends where it started, → → ← ends one on, and two quick clicks on Next go two on.
+  // Pressed straight after landing, while the arrival's view transition may still be running.
   if (stepped) {
-    // Let the previous step's view transition finish, so this starts from a settled Screen.
-    await page.waitForTimeout(500);
+    const pagerCount = () => page.locator('.pager-count').textContent().then((text) => text.trim());
+    const startCount = await pagerCount();
+    const startIndex = Number(startCount.split(' / ')[0]);
+    const total = Number(startCount.split(' / ')[1]);
+    // The page shown agrees with the address: the pager names the Screen the address names.
+    async function settleOn(expectedUrl, label) {
+      await page.waitForURL(expectedUrl, { timeout: STEP_MS }).catch(() => {});
+      await page.waitForTimeout(800); // anything still in flight would land within this
+      const shown = await pagerCount();
+      const href = await page.locator('a[rel="prev"], a[rel="next"]').first().getAttribute('href');
+      check(`${v} screen: ${label}`, page.url() === expectedUrl && href !== null, `${page.url()} · ${shown}`);
+      return shown;
+    }
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowLeft');
-    await page.waitForTimeout(1500);
-    const landed = page.url();
-    // With the guard, ← arrives while → is still moving and is ignored: we land on the next Screen.
-    // Without it, ← runs on the Screen being left and lands one before the start.
-    check(`${v} screen: quick → ← acts once, from the current Screen`, landed === secondScreen || landed === firstScreen, landed);
-    if (landed !== firstScreen) await page.goto(firstScreen, { timeout: STEP_MS });
+    await settleOn(firstScreen, 'quick → ← ends on the starting Screen');
+    if (total - startIndex >= 2) {
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowLeft');
+      const shown = await settleOn(secondScreen, 'quick → → ← ends one Screen on');
+      check(`${v} screen: pager matches after quick keys`, shown === `${startIndex + 1} / ${total}`, shown);
+      await page.goto(firstScreen, { timeout: STEP_MS });
+      await page.locator('.stage img').waitFor();
+      const next = page.locator('a[rel="next"]');
+      const box = await next.boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await page.waitForFunction((expected) => document.querySelector('.pager-count')?.textContent.trim() === expected, `${startIndex + 2} / ${total}`, { timeout: STEP_MS }).catch(() => {});
+      await page.waitForTimeout(800);
+      const clicked = await pagerCount();
+      check(`${v} screen: two quick clicks on Next go two Screens on`, clicked === `${startIndex + 2} / ${total}` && page.url() !== secondScreen && page.url() !== firstScreen, `${clicked} · ${page.url()}`);
+      // Back in the browser still walks the Screens actually shown.
+      await page.goBack({ timeout: STEP_MS });
+      await page.waitForTimeout(500);
+      check(`${v} screen: browser Back after quick steps returns to a Screen of the list`, /\/screens\//.test(page.url()) && (await pagerCount()).endsWith(`/ ${total}`), page.url());
+    }
+    if (page.url() !== firstScreen) await page.goto(firstScreen, { timeout: STEP_MS });
   }
 
   // 6. Zoom the same image when it is shown smaller than its own size

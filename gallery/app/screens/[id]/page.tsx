@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import PublicLimit from '@/components/public-limit';
 import ScreenKeyNav from '@/components/screen-key-nav';
+import { StepLink } from '@/components/screen-steps';
 import ScreenViewer from '@/components/screen-viewer';
 import { ACCESS, orNotFound, query } from '@/lib/library';
 import ScreenImage from '@/components/screen-image';
@@ -57,6 +58,8 @@ export default async function ScreenPage({ params, searchParams }: Props) {
   const next = position >= 0 && position < results.length - 1 ? results[position + 1] : null;
   const previousHref = previous ? screenHref(previous.id, context) : null;
   const nextHref = next ? screenHref(next.id, context) : null;
+  // The whole list's addresses, so a quick run of steps can count from where the visitor is heading.
+  const stepHrefs = position >= 0 ? results.map((result) => screenHref(result.id, context)) : [];
   const backHref = resultsHref(context, id);
   const scope = contextLabel(context);
 
@@ -64,17 +67,11 @@ export default async function ScreenPage({ params, searchParams }: Props) {
   const capturedOn = capturedDate(screen.capturedAt);
   const stepper = position >= 0 && results.length > 1 ? (
     <nav className="pager" aria-label="Screens in this list">
-      {previousHref ? (
-        <Link href={previousHref} className="button button-quiet" aria-keyshortcuts="ArrowLeft" rel="prev" aria-label="Previous Screen">
-          <span aria-hidden="true">←</span>
-        </Link>
-      ) : <button type="button" className="button button-quiet" disabled aria-label="Previous Screen"><span aria-hidden="true">←</span></button>}
+      {previousHref ? <StepLink hrefs={stepHrefs} position={position} direction={-1} label="Previous Screen" keys="ArrowLeft" />
+        : <button type="button" className="button button-quiet" disabled aria-label="Previous Screen"><span aria-hidden="true">←</span></button>}
       <span className="pager-count data" aria-label={`Screen ${count(position + 1)} of ${count(results.length)} in ${scope}`}>{count(position + 1)} / {count(results.length)}</span>
-      {nextHref ? (
-        <Link href={nextHref} className="button button-quiet" aria-keyshortcuts="ArrowRight" rel="next" aria-label="Next Screen">
-          <span aria-hidden="true">→</span>
-        </Link>
-      ) : <button type="button" className="button button-quiet" disabled aria-label="Next Screen"><span aria-hidden="true">→</span></button>}
+      {nextHref ? <StepLink hrefs={stepHrefs} position={position} direction={1} label="Next Screen" keys="ArrowRight" />
+        : <button type="button" className="button button-quiet" disabled aria-label="Next Screen"><span aria-hidden="true">→</span></button>}
     </nav>
   ) : null;
 
@@ -104,7 +101,7 @@ export default async function ScreenPage({ params, searchParams }: Props) {
 
   return (
     <div className="wrap page">
-      <ScreenKeyNav previousHref={previousHref} nextHref={nextHref} />
+      {stepHrefs.length > 1 ? <ScreenKeyNav hrefs={stepHrefs} position={position} /> : null}
 
       <Link href={backHref} className="back-link">
         <span aria-hidden="true">←</span> Back to {scope}
