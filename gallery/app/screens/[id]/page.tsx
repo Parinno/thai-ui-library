@@ -4,7 +4,11 @@ import PublicLimit from '@/components/public-limit';
 import ScreenKeyNav from '@/components/screen-key-nav';
 import ScreenViewer from '@/components/screen-viewer';
 import { ACCESS, orNotFound, query } from '@/lib/library';
-import { contextLabel, readScreenContext, resultsFor, resultsHref, screenHref, type BrowseContext } from '@/lib/browse-context';
+import ScreenImage from '@/components/screen-image';
+import { isCaptureProblem } from '@/lib/capture-flags';
+import { contextLabel, pageSections, readScreenContext, resultsFor, resultsHref, screenHref, type BrowseContext } from '@/lib/browse-context';
+import { tileFrame } from '@/lib/tile-frames';
+import { screenImageName } from '@/lib/view-names';
 import { capturedDate, categoryName, count, flavorTitle, sectionLabel, viewportLabel } from '@/lib/words';
 
 type Props = {
@@ -56,6 +60,24 @@ export default async function ScreenPage({ params, searchParams }: Props) {
   const backHref = resultsHref(context, id);
   const scope = contextLabel(context);
 
+  const sections = pageSections(context, id);
+  const capturedOn = capturedDate(screen.capturedAt);
+  const stepper = position >= 0 && results.length > 1 ? (
+    <nav className="pager" aria-label="Screens in this list">
+      {previousHref ? (
+        <Link href={previousHref} className="button button-quiet" aria-keyshortcuts="ArrowLeft" rel="prev" aria-label="Previous Screen">
+          <span aria-hidden="true">←</span>
+        </Link>
+      ) : <button type="button" className="button button-quiet" disabled aria-label="Previous Screen"><span aria-hidden="true">←</span></button>}
+      <span className="pager-count data">{count(position + 1)} / {count(results.length)}</span>
+      {nextHref ? (
+        <Link href={nextHref} className="button button-quiet" aria-keyshortcuts="ArrowRight" rel="next" aria-label="Next Screen">
+          <span aria-hidden="true">→</span>
+        </Link>
+      ) : <button type="button" className="button button-quiet" disabled aria-label="Next Screen"><span aria-hidden="true">→</span></button>}
+    </nav>
+  ) : null;
+
   return (
     <div className="wrap page">
       <ScreenKeyNav previousHref={previousHref} nextHref={nextHref} />
@@ -64,31 +86,20 @@ export default async function ScreenPage({ params, searchParams }: Props) {
         <span aria-hidden="true">←</span> Back to {scope}
       </Link>
 
-      <header className="page-head">
+      <header className="screen-head">
         <h1>{flavorTitle(flavor)}</h1>
+        <p className="screen-head-source">
+          <Link href={`/products/${encodeURIComponent(product.id)}`}>{product.name}</Link>
+          <span className="source-text">{source.pageTitle ?? source.pagePath}</span>
+        </p>
       </header>
 
-      <div className="screen-layout">
-        <div className="screen-main">
-          {position >= 0 && results.length > 1 ? (
-            <nav className="pager" aria-label="Screens in this list">
-              {previousHref ? (
-                <Link href={previousHref} className="button button-quiet" aria-keyshortcuts="ArrowLeft" rel="prev">
-                  <span aria-hidden="true">←</span> Previous
-                </Link>
-              ) : <span />}
-              <span className="pager-count">
-                {count(position + 1)} / {count(results.length)}
-                <span className="pager-scope">in {scope}</span>
-              </span>
-              {nextHref ? (
-                <Link href={nextHref} className="button button-quiet" aria-keyshortcuts="ArrowRight" rel="next">
-                  Next <span aria-hidden="true">→</span>
-                </Link>
-              ) : <span />}
-            </nav>
-          ) : null}
+      {isCaptureProblem(screen.flavor) ? (
+        <p className="capture-note">This capture got a block page or an empty page instead of the product’s own design.</p>
+      ) : null}
 
+      <div className={`screen-layout screen-layout-${screen.viewport}`}>
+        <div className="screen-main">
           <ScreenViewer
             key={id}
             src={screen.imageUrl}
@@ -96,10 +107,35 @@ export default async function ScreenPage({ params, searchParams }: Props) {
             width={size.width}
             height={size.height}
             viewport={screen.viewport}
+            viewName={screenImageName(id)}
+            stepper={stepper}
           />
+
+          {sections.length > 1 ? (
+            <section className={`section-strip section-strip-${screen.viewport}`} aria-labelledby="sections-title">
+              <h2 id="sections-title">Sections of this page <span className="data fact-note">{count(sections.length)}</span></h2>
+              <ol>
+                {sections.map((sibling) => {
+                  const siblingSource = query.getScreenSource({ access: ACCESS, id: sibling.id });
+                  const siblingSize = query.getScreenSize({ access: ACCESS, id: sibling.id });
+                  const frame = tileFrame[sibling.viewport];
+                  return (
+                    <li key={sibling.id}>
+                      <Link href={screenHref(sibling.id, context)} aria-current={sibling.id === id ? 'page' : undefined}>
+                        <span className="well" style={{ aspectRatio: frame.aspectRatio }}>
+                          <ScreenImage src={sibling.imageUrl} alt="" width={siblingSize.width} height={siblingSize.height} loading="lazy" decoding="async" />
+                        </span>
+                        <span className="data">Section {siblingSource.section}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          ) : null}
         </div>
 
-        <aside className="screen-side">
+        <aside className="screen-side" aria-label="About this Screen">
           <dl className="facts">
             <div>
               <dt>Product</dt>
@@ -107,19 +143,13 @@ export default async function ScreenPage({ params, searchParams }: Props) {
             </div>
             <div>
               <dt>Page</dt>
-              <dd><span className="source-text">{source.pageTitle ?? source.pagePath}</span>{section ? <span className="fact-note"> · {section}</span> : null}</dd>
+              <dd><span className="source-text">{source.pageTitle ?? source.pagePath}</span></dd>
             </div>
+            {section ? <div><dt>Section</dt><dd className="data">{section.replace('Section ', '')}</dd></div> : null}
             <div><dt>Device</dt><dd>{viewportLabel[screen.viewport]}</dd></div>
-            <div><dt>Captured</dt><dd>{capturedDate(screen.capturedAt)}</dd></div>
+            <div><dt>Captured</dt><dd className="data">{capturedOn}</dd></div>
+            {screen.thaiRatio !== null ? <div><dt>Thai text</dt><dd className="data">{Math.round(screen.thaiRatio * 100)}%</dd></div> : null}
           </dl>
-          {screen.thaiRatio !== null ? (
-            <details className="more-facts">
-              <summary>More details</summary>
-              <dl className="facts">
-                <div><dt>Thai text share</dt><dd>{Math.round(screen.thaiRatio * 100)}%</dd></div>
-              </dl>
-            </details>
-          ) : null}
           <PublicLimit title="Low-resolution public image" detail="Full resolution is for members. Membership is not open yet." />
         </aside>
       </div>

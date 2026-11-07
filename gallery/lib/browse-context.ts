@@ -4,6 +4,7 @@
 import type { ScreenResult } from '../../src/library-query.mjs';
 import { ACCESS, query } from './library';
 import { homeSample } from './home-sample';
+import { groupByPage, inPageOrder } from './page-groups';
 import { flavorTitle, viewportLabel } from './words';
 
 export const PRODUCT_TEASER_SIZE = 6;
@@ -47,10 +48,20 @@ export function productTeaser(productId: string) {
   return query.searchScreens({ access: ACCESS, product: productId, limit: PRODUCT_TEASER_SIZE });
 }
 
+// In reading order (device, page, section), the order the cards show and the Screen page steps through.
 export function resultsFor(context: BrowseContext): ScreenResult[] {
-  if (context.kind === 'flavor') return applyFlavorFilters(flavorSample(context.flavorId).results, context.filters);
-  if (context.kind === 'product') return productTeaser(context.productId).results;
-  return homeSample();
+  if (context.kind === 'flavor') return inPageOrder(applyFlavorFilters(flavorSample(context.flavorId).results, context.filters));
+  if (context.kind === 'product') return inPageOrder(productTeaser(context.productId).results);
+  return inPageOrder(homeSample());
+}
+
+// The other sections of a Screen's page within the same list, in order (the Screen included).
+export function pageSections(context: BrowseContext, screenId: string): ScreenResult[] {
+  for (const group of groupByPage(resultsFor(context))) {
+    const page = group.pages.find((candidate) => candidate.screens.some((screen) => screen.id === screenId));
+    if (page) return page.screens;
+  }
+  return [];
 }
 
 // The Screen page reads its context from ?in=…; the Flavor and Product come from the Screen itself.
@@ -85,8 +96,10 @@ export function cardAnchor(screenId: string) {
 }
 
 // Back to the list the visitor came from, scrolled to the Screen they opened.
+// A list shows one card per page, anchored at the page's first section.
 export function resultsHref(context: BrowseContext, screenId: string) {
-  const anchor = `#${cardAnchor(screenId)}`;
+  const [lead] = pageSections(context, screenId);
+  const anchor = `#${cardAnchor(lead?.id ?? screenId)}`;
   if (context.kind === 'flavor') return flavorHref(context.flavorId, context.filters) + anchor;
   if (context.kind === 'product') return `/products/${encodeURIComponent(context.productId)}${anchor}`;
   return `/${anchor}`;

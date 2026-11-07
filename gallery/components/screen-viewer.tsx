@@ -1,15 +1,29 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useRef, useState, ViewTransition, type ReactNode } from 'react';
 import ScreenImage from './screen-image';
 
 type Edges = { left: boolean; right: boolean };
 
-// The Screen image, fitted to the page, with a toggle to see the same image at its own pixel size
-// when the page shrinks it (mostly on phones). Zoomed, the image pans sideways: by swipe, scrollbar,
-// arrow keys or the ‹ › buttons; shading on an edge shows there is more that way. Escape fits it again.
-export default function ScreenViewer({ src, alt, width, height, viewport }: {
+/* ─────────────────────────────────────────────────────────
+ * ANIMATION STORYBOARD (CSS in globals.css, durations in design.md)
+ *
+ *    0ms   card image (list page) → stage image: same view-transition name
+ *  260ms   image settles in the stage (--dur-morph, --ease-out); Back reverses it
+ *
+ *    0ms   "View full size" pressed: the stage image morphs fitted → natural size
+ *  260ms   settled; focus is already on the stage, so arrow keys pan at once
+ *
+ *  prefers-reduced-motion: every step is instant
+ * ───────────────────────────────────────────────────────── */
+
+// The Screen image in the stage, with a toolbar on top: the list stepper (passed in) and, when the
+// page shrinks the image, a toggle to see it at its own pixel size. Zoomed, the image pans sideways:
+// by swipe, scrollbar, arrow keys or the Pan buttons; shading on an edge shows there is more that way.
+// Escape fits it again.
+export default function ScreenViewer({ src, alt, width, height, viewport, viewName, stepper }: {
   src: string; alt: string; width: number; height: number; viewport: 'desktop' | 'mobile';
+  viewName: string; stepper?: ReactNode;
 }) {
   const stage = useRef<HTMLDivElement>(null);
   const [isZoomed, setIsZoomed] = useState(false);
@@ -26,9 +40,10 @@ export default function ScreenViewer({ src, alt, width, height, viewport }: {
   useEffect(() => {
     const element = stage.current;
     if (!element) return;
+    // Compare with the file's own width: the public file can be smaller than the captured size.
     const measure = () => {
       const image = element.querySelector('img');
-      if (image && !isZoomed) setIsShrunk(image.clientWidth > 0 && image.clientWidth < width * 0.9);
+      if (image && !isZoomed) setIsShrunk(image.naturalWidth > 0 && image.clientWidth < image.naturalWidth * 0.9);
       measureEdges();
     };
     measure();
@@ -38,14 +53,19 @@ export default function ScreenViewer({ src, alt, width, height, viewport }: {
     return () => { observer.disconnect(); element.removeEventListener('load', measure, true); };
   }, [width, isZoomed, measureEdges]);
 
+  const setZoom = useCallback((zoomed: boolean) => {
+    // A transition, so the stage image morphs between the two sizes.
+    startTransition(() => setIsZoomed(zoomed));
+  }, []);
+
   useEffect(() => {
     if (!isZoomed) return;
     // Focus the zoomed image so arrow keys pan it straight away.
     stage.current?.focus({ preventScroll: true });
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setIsZoomed(false); };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setZoom(false); };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isZoomed]);
+  }, [isZoomed, setZoom]);
 
   function pan(direction: -1 | 1) {
     const element = stage.current;
@@ -54,19 +74,26 @@ export default function ScreenViewer({ src, alt, width, height, viewport }: {
 
   return (
     <figure className={`viewer${isZoomed ? ' is-zoomed' : ''}`}>
-      {isShrunk || isZoomed ? (
-        <div className="viewer-tools">
-          <button type="button" className={isZoomed ? 'button' : 'button button-quiet'} aria-pressed={isZoomed} onClick={() => setIsZoomed((zoomed) => !zoomed)}>
-            {isZoomed ? 'Fit to screen' : 'View full size'}
-          </button>
+      <div className="viewer-tools">
+        {stepper}
+        <div className="viewer-tools-end">
           {isZoomed ? (
-            <span className="viewer-pan">
-              <button type="button" className="button button-quiet" aria-label="Pan left" disabled={!more.left} onClick={() => pan(-1)}>‹</button>
-              <button type="button" className="button button-quiet" aria-label="Pan right" disabled={!more.right} onClick={() => pan(1)}>›</button>
-            </span>
+            <>
+              <button type="button" className="button button-quiet" aria-label="Pan left" disabled={!more.left} onClick={() => pan(-1)}>
+                <span aria-hidden="true">⇠</span> Pan
+              </button>
+              <button type="button" className="button button-quiet" aria-label="Pan right" disabled={!more.right} onClick={() => pan(1)}>
+                Pan <span aria-hidden="true">⇢</span>
+              </button>
+            </>
+          ) : null}
+          {isShrunk || isZoomed ? (
+            <button type="button" className="button" aria-pressed={isZoomed} onClick={() => setZoom(!isZoomed)}>
+              {isZoomed ? 'Fit to screen' : 'View full size'}
+            </button>
           ) : null}
         </div>
-      ) : null}
+      </div>
       <div className="stage-frame" data-more-left={isZoomed && more.left ? '' : undefined} data-more-right={isZoomed && more.right ? '' : undefined}>
         <div
           ref={stage}
@@ -78,7 +105,9 @@ export default function ScreenViewer({ src, alt, width, height, viewport }: {
           aria-label={isZoomed ? 'Full-size image' : undefined}
           data-scroll-region={isZoomed ? '' : undefined}
         >
-          <ScreenImage src={src} alt={alt} width={width} height={height} decoding="async" canRetry />
+          <ViewTransition name={viewName} share="screen-morph" update="screen-morph" default="none">
+            <ScreenImage src={src} alt={alt} width={width} height={height} decoding="async" fetchPriority="high" canRetry />
+          </ViewTransition>
         </div>
       </div>
     </figure>

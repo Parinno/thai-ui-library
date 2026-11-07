@@ -1,0 +1,33 @@
+import Link from 'next/link';
+import type { FlavorSummary } from '@/lib/flavor-previews';
+import { flavorPreviewFrame } from '@/lib/tile-frames';
+import { count, screensLabel } from '@/lib/words';
+import ScreenImage from './screen-image';
+
+// A page type: the Screen that stands for it, its name, and how many Screens and products it has.
+export default function FlavorCard({ flavor, priority = false }: { flavor: FlavorSummary; priority?: boolean }) {
+  return (
+    <Link href={`/flavors/${flavor.id}`} className="flavor-card">
+      <span className="well" style={{ aspectRatio: flavorPreviewFrame.aspectRatio }}>
+        {flavor.preview ? (
+          <ScreenImage
+            src={flavor.preview.src}
+            alt=""
+            width={flavor.preview.width}
+            height={flavor.preview.height}
+            style={{ objectPosition: flavor.preview.position }}
+            loading={priority ? 'eager' : 'lazy'}
+            decoding="async"
+          />
+        ) : null}
+      </span>
+      <span className="card-text">
+        <span className="card-title flavor-card-title">{flavor.title}</span>
+        <span className="card-data data flavor-card-count">
+          {screensLabel(flavor.screenCount)}
+          {flavor.productCount !== null ? ` · ${count(flavor.productCount)} ${flavor.productCount === 1 ? 'product' : 'products'}` : null}
+        </span>
+      </span>
+    </Link>
+  );
+}

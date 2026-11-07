@@ -4,6 +4,7 @@ import ScreenGrid from '@/components/screen-grid';
 import PublicLimit from '@/components/public-limit';
 import { ACCESS, orNotFound, query } from '@/lib/library';
 import { applyFlavorFilters, flavorHref, flavorSample, readFlavorFilters, type FlavorFilters } from '@/lib/browse-context';
+import { isCaptureProblem } from '@/lib/capture-flags';
 import { count, flavorTitle, screensLabel, viewportLabel } from '@/lib/words';
 
 type Props = {
@@ -87,7 +88,7 @@ export default async function FlavorPage({ params, searchParams }: Props) {
       </nav>
       <header className="page-head">
         <h1>{flavorTitle(flavor)}</h1>
-        <p className="page-lead">{screensLabel(total)} in the library</p>
+        <p className="page-lead data">{screensLabel(total)} in the library</p>
       </header>
 
       {devices.length > 1 || productIds.length > 1 ? (
@@ -97,11 +98,14 @@ export default async function FlavorPage({ params, searchParams }: Props) {
         </section>
       ) : null}
 
-      <div className="results-bar">
-        <p aria-live="polite">
-          {isFiltered
-            ? `${count(shown.length)} of ${screensLabel(sample.length)}`
-            : screensLabel(sample.length)}
+      {isCaptureProblem(id) ? (
+        <p className="capture-note">These captures got a block page or an empty page instead of the product’s own design.</p>
+      ) : null}
+
+      {/* Says how many match once a filter is on; the heading already gives the total. */}
+      <div className={`results-bar${isFiltered ? '' : ' is-quiet'}`}>
+        <p aria-live="polite" className="data">
+          {isFiltered ? `${count(shown.length)} of ${screensLabel(sample.length)}` : ''}
         </p>
         {isFiltered ? <Link href={flavorHref(id)} className="text-link" scroll={false} replace>Clear filters</Link> : null}
       </div>

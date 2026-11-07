@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { IBM_Plex_Sans_Thai } from 'next/font/google';
+import { IBM_Plex_Mono, IBM_Plex_Sans_Thai } from 'next/font/google';
 import SiteHeader from '@/components/site-header';
 import SiteFooter from '@/components/site-footer';
 import SampleStrip from '@/components/sample-strip';
@@ -14,6 +14,14 @@ const plexThai = IBM_Plex_Sans_Thai({
   display: 'swap',
 });
 
+// Counts and data only (see design.md).
+const plexMono = IBM_Plex_Mono({
+  weight: ['500'],
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-plex-mono',
+});
+
 export const metadata: Metadata = {
   title: { default: 'Thai UI Library — UI reference from Thai digital products', template: '%s · Thai UI Library' },
   description: 'Real Screens from Thai websites, sorted by page type, for designers and AI agents who want to see how Thai products solve UI problems.',
@@ -22,7 +30,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={plexThai.className}>
+    <html lang="en" className={`${plexThai.className} ${plexMono.variable}`}>
       <body>
         <a className="skip-link" href="#main">Skip to content</a>
         <SampleStrip />

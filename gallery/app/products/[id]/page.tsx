@@ -31,7 +31,7 @@ export default async function ProductPage({ params }: Props) {
       <header className="page-head">
         <h1>{product.name}</h1>
         {product.name !== product.domain ? <p className="page-alt">{product.domain}</p> : null}
-        <p className="page-lead">
+        <p className="page-lead data">
           {category ? `${category} · ` : ''}{screensLabel(total)} in the library
         </p>
       </header>

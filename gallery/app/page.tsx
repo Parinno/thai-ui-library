@@ -1,70 +1,69 @@
 import Link from 'next/link';
+import FlavorCard from '@/components/flavor-card';
 import ScreenGrid from '@/components/screen-grid';
 import { ACCESS, query } from '@/lib/library';
+import { flavorSummaries } from '@/lib/flavor-previews';
 import { homeSample } from '@/lib/home-sample';
-import { count, flavorTitle } from '@/lib/words';
+import { count, screensLabel } from '@/lib/words';
 
+const FLAVOR_RAIL_SIZE = 12;
+
+// Discovery surfaces, reference first: page types, one page from each product, then products.
 export default function HomePage() {
-  const flavors = query.listFlavors({ access: ACCESS });
-  const productCount = query.listProducts({ access: ACCESS }).length;
+  const flavors = flavorSummaries();
+  const products = query.listProducts({ access: ACCESS });
   const screenCount = flavors.reduce((sum, flavor) => sum + flavor.screenCount, 0);
   const sample = homeSample();
-  const popularFlavors = [...flavors].sort((a, b) => b.screenCount - a.screenCount).slice(0, 8);
+  const railFlavors = flavors.filter((flavor) => !flavor.isCaptureProblem && flavor.preview).slice(0, FLAVOR_RAIL_SIZE);
 
   return (
     <>
-      <section className="hero">
-        <div className="wrap hero-grid">
-          <div>
-            <p className="eyebrow">UI reference from Thai digital products</p>
-            <h1>See how Thai products design each screen</h1>
-            <p className="hero-lead">
-              Real Screens from Thai websites, sorted by page type,
-              for designers and AI agents to reference before they design.
-            </p>
-            <div className="hero-actions">
-              <Link href="/flavors" className="button">Browse by page type</Link>
-              <Link href="/about" className="button button-quiet">About the library</Link>
-            </div>
-            <dl className="stats">
-              <div><dt>Screens</dt><dd>{count(screenCount)}</dd></div>
-              <div><dt>Products</dt><dd>{count(productCount)}</dd></div>
-              <div><dt>Page types</dt><dd>{count(flavors.length)}</dd></div>
-            </dl>
-          </div>
-          {sample.length >= 3 ? (
-            <div className="hero-collage" aria-hidden="true">
-              {sample.slice(0, 3).map((screen) => (
-                <img key={screen.id} src={screen.imageUrl} alt="" decoding="async" />
-              ))}
-            </div>
-          ) : null}
-        </div>
+      <section className="wrap intro">
+        <h1>Screens from Thai digital products, sorted by page type</h1>
+        <p className="intro-counts data">
+          {screensLabel(screenCount)} · {count(products.length)} products · {count(flavors.length)} page types
+        </p>
       </section>
 
-      <section className="section">
-        <div className="wrap">
-          <div className="section-head">
-            <h2>Sample Screens</h2>
-            <Link href="/flavors" className="text-link">Browse by page type</Link>
-          </div>
-          {sample.length === 0 ? <p className="empty">The library has no Screens yet.</p> : <ScreenGrid screens={sample} context={{ kind: 'home' }} />}
-        </div>
-      </section>
-
-      {popularFlavors.length > 0 ? (
-        <section className="section section-tinted">
+      {railFlavors.length > 0 ? (
+        <section className="rail" aria-labelledby="rail-flavors">
           <div className="wrap">
             <div className="section-head">
-              <h2>Page types</h2>
-              <Link href="/flavors" className="text-link">All page types</Link>
+              <h2 id="rail-flavors">Page types</h2>
+              <Link href="/flavors" className="text-link">All {count(flavors.length)} page types</Link>
             </div>
-            <ul className="chip-list">
-              {popularFlavors.map((flavor) => (
-                <li key={flavor.id}>
-                  <Link href={`/flavors/${flavor.id}`} className="chip">
-                    {flavorTitle(flavor)}
-                    <span className="chip-count">{count(flavor.screenCount)}</span>
+            <ul className="flavor-grid is-rail">
+              {railFlavors.map((flavor, index) => (
+                <li key={flavor.id}><FlavorCard flavor={flavor} priority={index < 6} /></li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      ) : null}
+
+      <section className="rail" aria-labelledby="rail-sample">
+        <div className="wrap">
+          <div className="section-head">
+            <h2 id="rail-sample">A page from each product</h2>
+          </div>
+          {sample.length === 0
+            ? <p className="empty">The library has no Screens yet.</p>
+            : <ScreenGrid screens={sample} context={{ kind: 'home' }} headingLevel={3} priorityCount={0} asRail />}
+        </div>
+      </section>
+
+      {products.length > 0 ? (
+        <section className="rail" aria-labelledby="rail-products">
+          <div className="wrap">
+            <div className="section-head">
+              <h2 id="rail-products">Products</h2>
+            </div>
+            <ul className="product-list">
+              {products.map((product) => (
+                <li key={product.id}>
+                  <Link href={`/products/${encodeURIComponent(product.id)}`}>
+                    <span>{product.name}</span>
+                    <span className="data">{screensLabel(product.screenCount)}</span>
                   </Link>
                 </li>
               ))}

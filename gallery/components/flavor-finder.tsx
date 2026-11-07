@@ -1,17 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import ScreenImage from './screen-image';
-import { count, screensLabel } from '@/lib/words';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { FlavorSummary } from '@/lib/flavor-previews';
+import { count } from '@/lib/words';
 
-export type FinderFlavor = {
-  id: string;
-  title: string;
-  thai: string | null;
-  screenCount: number;
-  preview: { src: string; width: number; height: number; isCropped: boolean; position: string } | null;
-};
+export type FinderFlavor = Pick<FlavorSummary, 'id' | 'title' | 'thai' | 'screenCount' | 'isCaptureProblem'>;
 
 // Matches the English name or the Thai name, ignoring case.
 export function matchesFlavor(flavor: FinderFlavor, text: string) {
@@ -22,8 +16,9 @@ export function matchesFlavor(flavor: FinderFlavor, text: string) {
 
 // Narrows the page-type list as the visitor types. The text stays in the address (?q=),
 // so Back and a shared link return to the same list. Without JavaScript the form submits ?q= instead.
-export default function FlavorFinder({ flavors, initialText, previewAspectRatio }: {
-  flavors: FinderFlavor[]; initialText: string; previewAspectRatio: string;
+// The cards are rendered on the server and passed in by page-type id.
+export default function FlavorFinder({ flavors, cards, initialText }: {
+  flavors: FinderFlavor[]; cards: Record<string, ReactNode>; initialText: string;
 }) {
   const [text, setText] = useState(initialText);
   const input = useRef<HTMLInputElement>(null);
@@ -31,9 +26,9 @@ export default function FlavorFinder({ flavors, initialText, previewAspectRatio 
   const statusId = useId();
 
   const shown = useMemo(() => flavors.filter((flavor) => matchesFlavor(flavor, text)), [flavors, text]);
-  const withSeveralScreens = shown.filter((flavor) => flavor.screenCount >= 2);
-  const withOneScreen = shown.filter((flavor) => flavor.screenCount < 2);
-  const suggestions = flavors.filter((flavor) => flavor.screenCount >= 2).slice(0, 5);
+  const patterns = shown.filter((flavor) => !flavor.isCaptureProblem);
+  const problems = shown.filter((flavor) => flavor.isCaptureProblem);
+  const suggestions = flavors.filter((flavor) => !flavor.isCaptureProblem).slice(0, 5);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -66,7 +61,7 @@ export default function FlavorFinder({ flavors, initialText, previewAspectRatio 
           />
           {text ? <button type="button" className="button button-quiet" onClick={clear}>Clear</button> : null}
         </div>
-        <p id={statusId} className="finder-status" aria-live="polite">
+        <p id={statusId} className="finder-status data" aria-live="polite">
           {text.trim()
             ? `${count(shown.length)} of ${count(flavors.length)} page types`
             : `${count(flavors.length)} page types`}
@@ -76,7 +71,6 @@ export default function FlavorFinder({ flavors, initialText, previewAspectRatio 
       {shown.length === 0 ? (
         <div className="empty finder-empty">
           <p>No page types match “{text.trim()}”</p>
-          <button type="button" className="button button-quiet" onClick={clear}>Clear search</button>
           {suggestions.length > 0 ? (
             <div className="finder-suggestions">
               <p>Page types with the most Screens</p>
@@ -90,34 +84,21 @@ export default function FlavorFinder({ flavors, initialText, previewAspectRatio 
         </div>
       ) : null}
 
-      {withSeveralScreens.length > 0 ? (
+      {patterns.length > 0 ? (
         <ul className="flavor-grid">
-          {withSeveralScreens.map((flavor) => (
-            <li key={flavor.id}>
-              <Link href={`/flavors/${flavor.id}`} className="flavor-card">
-                {flavor.preview ? (
-                  <span className={`flavor-card-preview${flavor.preview.isCropped ? ' is-cropped' : ''}`} style={{ aspectRatio: previewAspectRatio }}>
-                    <ScreenImage src={flavor.preview.src} alt="" width={flavor.preview.width} height={flavor.preview.height} style={{ objectPosition: flavor.preview.position }} loading="lazy" decoding="async" />
-                  </span>
-                ) : null}
-                <span className="flavor-card-body">
-                  <span className="flavor-card-title">{flavor.title}</span>
-                  <span className="flavor-card-count">{screensLabel(flavor.screenCount)}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
+          {patterns.map((flavor) => <li key={flavor.id}>{cards[flavor.id]}</li>)}
         </ul>
       ) : null}
 
-      {withOneScreen.length > 0 ? (
-        <section className="flavor-single" aria-labelledby="single-title">
-          <h2 id="single-title">Page types with 1 Screen</h2>
-          <ul className="flavor-list">
-            {withOneScreen.map((flavor) => (
+      {problems.length > 0 ? (
+        <section className="flavor-problems" aria-labelledby="problems-title">
+          <h2 id="problems-title">Capture problems</h2>
+          <p>Pages where the capture got a block page or an empty page instead of the product’s own design.</p>
+          <ul className="chip-list">
+            {problems.map((flavor) => (
               <li key={flavor.id}>
-                <Link href={`/flavors/${flavor.id}`}>
-                  <span>{flavor.title}</span>
+                <Link href={`/flavors/${flavor.id}`} className="chip">
+                  {flavor.title}<span className="chip-count">{count(flavor.screenCount)}</span>
                 </Link>
               </li>
             ))}

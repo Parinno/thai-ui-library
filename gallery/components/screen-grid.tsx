@@ -1,18 +1,58 @@
 import type { ScreenResult } from '../../src/library-query.mjs';
+import { ACCESS, query } from '@/lib/library';
 import { cardAnchor, screenHref, type BrowseContext } from '@/lib/browse-context';
-import ScreenCard from './screen-card';
+import { groupByPage } from '@/lib/page-groups';
+import { count, flavorTitle, viewportLabel } from '@/lib/words';
+import ScreenCard, { type CardText } from './screen-card';
 
+// What a card says depends on what its list already says:
+// a page type's list → product, then the source page's title;
+// a product's list → page type, then the source page's title;
+// the home sample → product, then page type.
+function cardText(screen: ScreenResult, context: BrowseContext): CardText {
+  const product = query.getProduct({ access: ACCESS, id: screen.product }).name;
+  const flavor = flavorTitle(query.getFlavor({ access: ACCESS, id: screen.flavor }));
+  const pageTitle = query.getScreenSource({ access: ACCESS, id: screen.id }).pageTitle;
+  if (context.kind === 'flavor') return { title: product, subtitle: pageTitle, subtitleIsSource: true };
+  if (context.kind === 'product') return { title: flavor, subtitle: pageTitle, subtitleIsSource: true };
+  return { title: product, subtitle: flavor, subtitleIsSource: false };
+}
+
+// Desktop pages and mobile pages in separate grids, each with its own frame, one card per captured page.
 // Each card carries the list it sits in, so the Screen page can step through it and link back here.
-// A page type's list leads each card with its product; a product's list leads with the page type.
-export default function ScreenGrid({ screens, context }: { screens: ScreenResult[]; context: BrowseContext }) {
-  const lead = context.kind === 'flavor' ? 'product' : 'flavor';
+// `asRail` lays each grid out as one swipeable row on phones (the home page's rails).
+export default function ScreenGrid({ screens, context, headingLevel = 2, priorityCount = 4, asRail = false }: {
+  screens: ScreenResult[]; context: BrowseContext; headingLevel?: 2 | 3; priorityCount?: number; asRail?: boolean;
+}) {
+  const groups = groupByPage(screens);
+  const Heading = headingLevel === 2 ? 'h2' : 'h3';
+  let shown = 0;
   return (
-    <ul className="screen-grid">
-      {screens.map((screen, index) => (
-        <li key={screen.id} id={cardAnchor(screen.id)}>
-          <ScreenCard screen={screen} href={screenHref(screen.id, context)} lead={lead} showProduct={context.kind !== 'product'} priority={index < 4} />
-        </li>
-      ))}
-    </ul>
+    <div className="device-groups">
+      {groups.map((group) => {
+        const screenTotal = group.pages.reduce((sum, page) => sum + page.screens.length, 0);
+        return (
+          <section key={group.device} className="device-group" aria-label={groups.length > 1 ? undefined : viewportLabel[group.device]}>
+            {groups.length > 1 ? (
+              <div className="device-head">
+                <Heading>{viewportLabel[group.device]}</Heading>
+                <span className="data">{count(group.pages.length)} {group.pages.length === 1 ? 'page' : 'pages'} · {count(screenTotal)} {screenTotal === 1 ? 'Screen' : 'Screens'}</span>
+              </div>
+            ) : null}
+            <ul className={`screen-grid screen-grid-${group.device}${asRail ? ' is-rail' : ''}`}>
+              {group.pages.map((page) => {
+                const [first] = page.screens;
+                const priority = shown++ < priorityCount;
+                return (
+                  <li key={page.key} id={cardAnchor(first.id)}>
+                    <ScreenCard screen={first} href={screenHref(first.id, context)} text={cardText(first, context)} sectionCount={page.screens.length} priority={priority} />
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
   );
 }

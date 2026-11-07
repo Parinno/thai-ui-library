@@ -1,0 +1,14 @@
+[
+  {
+    "date": "2026-11-07",
+    "scope": "app",
+    "macrostructure": "Ecosystem Index (home) · Catalogue (index, results, product) · Workbench (Screen)",
+    "theme": "custom",
+    "theme_axes": "light / grotesk-sans (Plex) / cool cobalt",
+    "vibe": "utilitarian image-first reference workbench",
+    "enrichment": "none — captured Screens are the imagery",
+    "nav": "N13 inline search",
+    "footer": "Ft2 inline single line",
+    "brief": "Thai UI Library gallery redesign (owner t40u)"
+  }
+]

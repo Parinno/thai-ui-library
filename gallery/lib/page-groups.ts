@@ -1,0 +1,37 @@
+// A captured page is cut into Screens (sections). Lists show one card per page, with its sections in
+// order, and desktop pages before mobile ones; the Screen page steps through the same order.
+import type { ScreenResult } from '../../src/library-query.mjs';
+import { ACCESS, query } from './library';
+
+export type Device = 'desktop' | 'mobile';
+export type PageGroup = { key: string; screens: ScreenResult[] };
+export type DeviceGroups = { device: Device; pages: PageGroup[] };
+
+const deviceOrder: Device[] = ['desktop', 'mobile'];
+
+function pageKey(screen: ScreenResult) {
+  const { pagePath } = query.getScreenSource({ access: ACCESS, id: screen.id });
+  return `${screen.viewport}|${screen.product}|${pagePath}`;
+}
+
+export function groupByPage(screens: ScreenResult[]): DeviceGroups[] {
+  return deviceOrder
+    .map((device) => {
+      const pages = new Map<string, ScreenResult[]>();
+      for (const screen of screens.filter((candidate) => candidate.viewport === device)) {
+        const key = pageKey(screen);
+        pages.set(key, [...(pages.get(key) ?? []), screen]);
+      }
+      const sectionOf = (screen: ScreenResult) => query.getScreenSource({ access: ACCESS, id: screen.id }).section;
+      return {
+        device,
+        pages: [...pages].map(([key, group]) => ({ key, screens: group.sort((a, b) => sectionOf(a) - sectionOf(b)) })),
+      };
+    })
+    .filter((group) => group.pages.length > 0);
+}
+
+// The same Screens in reading order: device, then page, then section.
+export function inPageOrder(screens: ScreenResult[]) {
+  return groupByPage(screens).flatMap((group) => group.pages.flatMap((page) => page.screens));
+}
