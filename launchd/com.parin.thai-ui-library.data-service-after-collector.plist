@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- One after-collector tick every 10 minutes, from a pinned copy of this repo (see docs/agents/data-service-handoff.md).
+     Reads the collector's state folder; never starts a capture. -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.parin.thai-ui-library.data-service-after-collector</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/opt/homebrew/bin/node</string>
+        <string>/Users/parin/thai-ui-library-data/tooling/data-service-a4b89d9/scripts/after-collector.mjs</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/parin/thai-ui-library-data/tooling/data-service-a4b89d9</string>
+
+    <key>StartInterval</key>
+    <integer>600</integer>
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>HOME</key><string>/Users/parin</string>
+        <key>PATH</key><string>/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <key>TZ</key><string>Asia/Bangkok</string>
+        <key>LANG</key><string>en_US.UTF-8</string>
+        <key>COLLECTOR_STATE_DIR</key><string>/Users/parin/thai-ui-library-data/state</string>
+        <key>DATA_SERVICE_STATE_DIR</key><string>/Users/parin/thai-ui-library-data/data-service</string>
+        <key>PUBLISHED_STORE</key><string>/Users/parin/thai-ui-library-data/published-sample</string>
+        <key>STORAGE_DIR</key><string>/Users/parin/thai-ui-library-data/storage</string>
+        <key>PUBLISHER_DIR</key><string>/Users/parin/thai-ui-library-data/tooling/publisher-e4546fc</string>
+        <key>PUBLISHER_PYTHON</key><string>/Users/parin/orca/workspaces/thai-ui-library/gallery-mvp/.venv/bin/python</string>
+        <key>YUNET_MODEL_DIR</key><string>/Users/parin/thai-ui-library-data/models</string>
+        <key>BLOCKLIST</key><string>/Users/parin/thai-ui-library/data/blocklist.txt,/Users/parin/thai-ui-library-data/tooling/data-service-a4b89d9/data/blocklist.txt</string>
+        <key>QUARANTINE</key><string>/Users/parin/thai-ui-library/data/quarantine.txt,/Users/parin/thai-ui-library-data/state/quarantine.txt,/Users/parin/thai-ui-library-data/tooling/data-service-a4b89d9/data/quarantine.txt</string>
+    </dict>
+
+    <key>StandardOutPath</key>
+    <string>/Users/parin/thai-ui-library-data/data-service/launchd.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/parin/thai-ui-library-data/data-service/launchd.err.log</string>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+    <key>LowPriorityIO</key>
+    <true/>
+</dict>
+</plist>

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pick fixture</title>
+<style>body { margin: 0 } main { height: 1200px; background: #e8eef7 }</style>
+</head>
+<body>
+<!-- Page picker fixture. Expected picks: /charges/ (Thai pricing) and /products/ (English product list).
+     Pricing links that must lose: off-domain, login-walled (302 to /login/), and one outside nav/footer. -->
+<header>
+  <nav>
+    <a href="/">หน้าแรก</a>
+    <a href="/blog/">Blog</a>
+    <a href="/products/">Products</a>
+    <a href="/members-pricing/">Pricing</a>
+    <a href="http://pricing.elsewhere.test/pricing/">ราคา</a>
+    <a href="/charges/">ค่าธรรมเนียม</a>
+  </nav>
+</header>
+<main>
+  <a href="/body-pricing/">Pricing</a>
+</main>
+<footer>
+  <a href="/about/">เกี่ยวกับเรา</a>
+  <a href="/register/">สมัครสมาชิก</a>
+  <a href="/refund-policy/">Refund policy</a>
+</footer>
+</body>
+</html>

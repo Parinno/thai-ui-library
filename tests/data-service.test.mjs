@@ -1,0 +1,178 @@
+// Data service: capture folder -> Postgres -> blur -> published store, at its CLI boundary.
+// Uses its own test database (tests/support/test-store.mjs) and temporary folders; never the dev database.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { freshTestStore } from './support/test-store.mjs';
+import { REPO } from './support/orchestrator.mjs';
+import { planTiles, usableShots } from '../src/capture-ingest.mjs';
+import { buildLibrary, PUBLISHED_BY } from '../src/library-publish.mjs';
+
+const CAPTURE = path.join(REPO, 'tests/fixtures/capture/2026-11-08');
+const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
+const PUBLISHER_DIR = process.env.PUBLISHER_DIR || path.join(DATA_ROOT, 'tooling/publisher-e4546fc');
+const PUBLISHER_PYTHON = process.env.PUBLISHER_PYTHON;
+const canBlur = Boolean(PUBLISHER_PYTHON) && fs.existsSync(path.join(PUBLISHER_DIR, 'publisher'));
+
+let store;
+let scratch;
+let env;
+
+const run = (args) => promisify(execFile)('node', ['scripts/data-service.mjs', ...args], { cwd: REPO, env, timeout: 300_000 })
+  .then(({ stdout }) => ({ code: 0, report: JSON.parse(stdout) }))
+  .catch((error) => ({ code: error.code, report: error.stdout ? JSON.parse(error.stdout) : null, stderr: error.stderr }));
+const readLibrary = () => JSON.parse(fs.readFileSync(path.join(scratch, 'store/library.json'), 'utf8'));
+const ours = (library) => library.screens.filter((screen) => screen.publishedBy === PUBLISHED_BY);
+const versionStates = async () => (await store.db.query('SELECT blur_state, count(*)::int AS n FROM screen_version GROUP BY 1')).rows;
+
+const BASE_LIBRARY = {
+  sample: true,
+  sampleNote: 'existing sample',
+  generatedAt: '2026-11-07T00:00:00Z',
+  products: [{ id: 'old.test', name: 'Old', domain: 'old.test', category: null }, { id: 'takedown.fixture.test', name: 'T', domain: 'takedown.fixture.test', category: null }],
+  flavors: [{ id: 'fund-list', name: 'fund list', nameTh: null }],
+  screens: [
+    { id: 'old.test__home__desktop__t0', productId: 'old.test', flavor: 'fund-list', viewport: 'desktop', pageUrl: 'https://old.test/', pageTitle: null, tileIndex: 0,
+      versions: [{ id: 'v', capturedAt: '2026-11-06T00:00:00Z', blurState: 'done', imageKeyFull: 'images/full/a.jpg', imageKeyPublic: 'images/public/a.jpg', width: 1, height: 1 }] },
+    { id: 'takedown.fixture.test__home__desktop__t0', productId: 'takedown.fixture.test', flavor: 'fund-list', viewport: 'desktop', pageUrl: 'https://takedown.fixture.test/', pageTitle: null, tileIndex: 0,
+      versions: [{ id: 'w', capturedAt: '2026-11-06T00:00:00Z', blurState: 'done', imageKeyFull: 'images/full/b.jpg', imageKeyPublic: 'images/public/b.jpg', width: 1, height: 1 }] },
+  ],
+};
+
+before(async () => {
+  store = await freshTestStore();
+  scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'thai-ui-data-service-'));
+  fs.writeFileSync(path.join(scratch, 'blocklist.txt'), 'takedown.fixture.test\n');
+  fs.writeFileSync(path.join(scratch, 'quarantine.txt'), 'quarantined.fixture.test\n');
+  fs.mkdirSync(path.join(scratch, 'store'));
+  fs.mkdirSync(path.join(scratch, 'known-shots'));
+  fs.writeFileSync(path.join(scratch, 'store/library.json'), JSON.stringify(BASE_LIBRARY));
+  env = {
+    ...process.env,
+    DATABASE_URL: store.databaseUrl,
+    STORAGE_DIR: store.storageDir,
+    PUBLISHED_STORE: path.join(scratch, 'store'),
+    BLOCKLIST: path.join(scratch, 'blocklist.txt'),
+    QUARANTINE: path.join(scratch, 'quarantine.txt'),
+    KNOWN_SHOTS: path.join(scratch, 'known-shots'),
+    PUBLISHER_DIR,
+    ...(PUBLISHER_PYTHON ? { PUBLISHER_PYTHON } : {}),
+  };
+});
+
+after(async () => {
+  await store?.close();
+  if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
+});
+
+test('tiles follow the published sample rule: 2,576 px, tail under 400 dropped, 4 desktop / 6 mobile', () => {
+  assert.deepEqual(planTiles(3000, 'desktop').map((t) => t.height), [2576, 424]);
+  assert.deepEqual(planTiles(2700, 'mobile').map((t) => t.height), [2576]);
+  assert.equal(planTiles(2576 * 9, 'desktop').length, 4);
+  assert.equal(planTiles(2576 * 9, 'mobile').length, 6);
+});
+
+test('only usable shots are picked; failures, blocklist and quarantine are skipped', () => {
+  const { shots, skipped } = usableShots(CAPTURE, { blocklist: new Set(['takedown.fixture.test']), quarantine: new Set(['quarantined.fixture.test']) });
+  assert.deepEqual(shots.map((s) => s.file).sort(), [
+    'broken.fixture.test__home__desktop.jpg',
+    'good.fixture.test__fund__desktop.jpg',
+    'good.fixture.test__home__desktop.jpg',
+    'good.fixture.test__home__mobile.jpg',
+  ]);
+  const reasonOf = Object.fromEntries(skipped.map((s) => [s.file, s.reason]));
+  assert.equal(reasonOf['good.fixture.test__account__mobile.jpg'], 'page blocked');
+  assert.equal(reasonOf['blocked.fixture.test__home__mobile.jpg'], 'site failed');
+  assert.equal(reasonOf['takedown.fixture.test__home__desktop.jpg'], 'blocklisted');
+  assert.equal(reasonOf['quarantined.fixture.test__home__desktop.jpg'], 'quarantined');
+});
+
+test('ingest records whole shots only, and a second ingest adds nothing', async () => {
+  const first = await run(['ingest', CAPTURE]);
+  assert.equal(first.code, 1, 'the broken shot is reported');
+  const [report] = first.report.ingest;
+  assert.equal(report.newVersions, 4);
+  assert.deepEqual(report.errors.map((e) => e.file), ['broken.fixture.test__home__desktop.jpg']);
+  const { rows: broken } = await store.db.query(`SELECT 1 FROM product WHERE domain = 'broken.fixture.test'`);
+  assert.equal(broken.length, 0, 'a shot that cannot be read leaves no rows');
+
+  const second = await run(['ingest', CAPTURE]);
+  assert.equal(second.report.ingest[0].newVersions, 0);
+  assert.equal(second.report.ingest[0].alreadyIngested, 4);
+  assert.deepEqual(await versionStates(), [{ blur_state: 'pending', n: 4 }]);
+
+  const { rows: [facts] } = await store.db.query(`SELECT capture FROM screen_version WHERE capture->>'file' = 'good.fixture.test__home__mobile.jpg'`);
+  assert.equal(facts.capture.url, 'https://good.fixture.test/');
+  assert.equal(facts.capture.title, 'หน้าแรก Good');
+  assert.deepEqual(facts.capture.device, { cssWidth: 390, deviceScaleFactor: 2, imageWidth: 780, imageHeight: 2700 });
+});
+
+test('pending Versions are not published, and the existing entries stay as they were', async () => {
+  const { code } = await run(['publish']);
+  assert.equal(code, 0);
+  const library = readLibrary();
+  assert.equal(ours(library).length, 0);
+  assert.deepEqual(library.screens, [BASE_LIBRARY.screens[0]], 'old entry kept as is; the blocklisted one removed');
+  assert.equal(library.sample, true);
+});
+
+test('blur then publish lists done Versions with public images, never failed ones', { skip: !canBlur && 'set PUBLISHER_PYTHON (opencv, numpy, pillow) and PUBLISHER_DIR to run the real blur' }, async () => {
+  await store.db.query(`UPDATE screen_version SET blur_state = 'failed', blur_error = 'test' WHERE capture->>'file' = 'good.fixture.test__fund__desktop.jpg'`);
+  const blur = await run(['blur']);
+  assert.equal(blur.code, 0, blur.stderr);
+  assert.equal(blur.report.blur.done, 3);
+
+  const { code } = await run(['publish']);
+  assert.equal(code, 0);
+  const library = readLibrary();
+  const screens = ours(library);
+  assert.deepEqual(screens.map((s) => `${s.viewport} t${s.tileIndex}`).sort(), ['desktop t0', 'desktop t1', 'mobile t0']);
+  for (const screen of screens) {
+    const [version] = screen.versions;
+    assert.equal(version.blurState, 'done');
+    assert.ok(fs.existsSync(path.join(scratch, 'store', version.imageKeyPublic)));
+    assert.ok(fs.existsSync(path.join(scratch, 'store', version.imageKeyFull)));
+    assert.match(version.imageKeyPublic, /^images\/public\/[0-9a-f]{64}\.jpg$/);
+  }
+  assert.ok(library.flavors.some((f) => f.id === 'untagged'));
+  assert.equal(library.screens[0].id, 'old.test__home__desktop__t0');
+
+  const again = await run(['publish']);
+  assert.equal(again.report.publish.versionsFromDataService, 3, 'publishing twice lists each Version once');
+});
+
+test('buildLibrary skips Versions whose files are not in the store yet', () => {
+  const row = { domain: 'x.test', product_name: 'x.test', category: null, url: 'https://x.test/', viewport: 'desktop', tile_index: 0, version_id: 1,
+    captured_at: new Date('2026-11-08T00:00:00Z'), capture: { pageKind: 'home', folder: 'f', file: 'x' }, image_key_blurred: 'images/full/x.jpg', image_key_public: 'images/public/x.jpg', faces_blurred: 0, width: 1, height: 1 };
+  assert.equal(buildLibrary(null, [row], { storeHas: () => false }).screens.length, 0);
+  assert.equal(buildLibrary(null, [row], { storeHas: () => true }).screens.length, 1);
+  assert.equal(buildLibrary(null, [row], { blocklist: new Set(['x.test']) }).screens.length, 0);
+});
+
+test('shots already published or already ingested from another capture are skipped before any write', async () => {
+  const copy = path.join(scratch, 'capture-copy');
+  fs.cpSync(CAPTURE, copy, { recursive: true });
+  fs.copyFileSync(path.join(CAPTURE, 'shots/good.fixture.test__home__mobile.jpg'), path.join(scratch, 'known-shots/sample-source.jpg'));
+  const before = (await store.db.query('SELECT count(*)::int AS n FROM screen_version')).rows[0].n;
+
+  const { report } = await run(['ingest', copy, '--name', 'acceptance-copy']);
+  const [ingest] = report.ingest;
+  assert.equal(ingest.capture, 'acceptance-copy');
+  assert.equal(ingest.newVersions, 0);
+  const reasonOf = Object.fromEntries(ingest.skipped.map((s) => [s.file, s.reason]));
+  assert.equal(reasonOf['good.fixture.test__home__mobile.jpg'], 'same bytes as an already published shot');
+  assert.equal(reasonOf['good.fixture.test__home__desktop.jpg'], 'same bytes already ingested from 2026-11-08');
+  assert.equal((await store.db.query('SELECT count(*)::int AS n FROM screen_version')).rows[0].n, before);
+});
+
+test('a Version whose image the existing library already shows is not listed twice', () => {
+  const row = { domain: 'old.test', product_name: 'old.test', category: null, url: 'https://old.test/', viewport: 'desktop', tile_index: 1, version_id: 2,
+    captured_at: new Date('2026-11-08T00:00:00Z'), capture: { pageKind: 'home', folder: 'f', file: 'x' }, image_key_blurred: 'images/full/a.jpg', image_key_public: 'images/public/a.jpg', faces_blurred: 0, width: 1, height: 1 };
+  const library = buildLibrary(BASE_LIBRARY, [row, { ...row, version_id: 3, tile_index: 2, image_key_blurred: 'images/full/new.jpg', image_key_public: 'images/public/new.jpg' }]);
+  assert.equal(library.sameImageAsExisting, 1);
+  assert.deepEqual(library.screens.filter((s) => s.publishedBy).map((s) => s.tileIndex), [2]);
+});

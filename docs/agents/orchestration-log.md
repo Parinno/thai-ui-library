@@ -109,6 +109,69 @@
 - Freed slot → spawn AFK #16 site config (ticket-16-site-config). No Parin ping.
 - #16 launch: ticket-16-site-config / term_f710d3a3… (prompt handed-to-terminal). #18 /clear (draft discarded).
 
+## 2026-11-06 — #17 resumable run (AFK)
+- Done, all 4 ACs, TDD (`tests/resumable-run.test.mjs`, `tests/launchd.test.mjs`) → `node --test` 10/10 pass. Every new gate mutation-checked: each fails when its piece is removed (skip settled, clean half-done Page, resume, --stage leaves run open, --stage honoured, --only honoured, unknown stage refused).
+- Stages `seed` → `capture` in `src/run-orchestrator.mjs` (`runPipeline`, `STAGES`), stage-major loop. `run.progress` = domain → stage → `done`|`failed`; failed counts as settled (not retried in the same run).
+- Resume rule: latest unfinished run with the same `options` (`{only}`, sorted, or null = whole seed). `--stage` never closes a run; a full run closes it. A Product killed mid-capture has its partial Versions from that run deleted, then it is recaptured. Report saved after each Product, so it carries across a resume.
+- `--only` now optional (no flag = every seed Product).
+- launchd: `launchd/com.thai-ui-library.monthly-run.plist` (02:00 on the 1st) → `scripts/monthly-run.sh` (colima start if needed, `db:up`, full run). Not loaded; test asserts `launchctl print` finds nothing. Load command in `docs/agents/monthly-run.md`.
+- Test DB is now `thai_ui_test_<pid>`, dropped after the file. The fixed `thai_ui_test` clashed across parallel worktrees. Leftover DBs from other worktrees left alone.
+- Decisions for Parin to check: (1) cut stays inside `capture` until raw page captures are stored between stages; (2) a crash waits for the next launchd start (monthly) unless resumed by hand; (3) plist hardcodes `/Users/parin/thai-ui-library` and the zsh login shell for PATH.
+- Merge note: #14/#18 also edit `src/run-orchestrator.mjs`; their code goes in as stage steps in `STAGE_STEPS`.
+- Local commits only, no push. Waiting for Orca Bro.
+
+## 2026-11-06 — #18 change detector (AFK)
+- Done, all 3 ACs: `src/change-detector.mjs` (difference hash on a 32×64 grid = 2,048 bits, stored in `screen_version.perceptual_hash`; `CHANGE_THRESHOLD = 12` bits is the one tuning value). Orchestrator: tile within threshold of the Screen's latest Version → that Version's `last_seen_at` moves, no image written; otherwise new Version. Report gains `newVersions` / `unchanged`.
+- Tests: `tests/change-detector.test.mjs` runs a copied `changing.fixture.test` twice (unchanged / heading rewritten → only tile 1 per viewport gets a Version / date banner only → none). `npm test`-equivalent 8/8 pass. Mutation-checked: threshold 0 fails the banner test, 1000 fails the edit test.
+- Measured on fixtures: date banner 2–6 bits, rewritten heading ≥30 desktop / ~113 mobile. A 16×32 grid was too coarse (heading = 5 bits desktop), so 32×64.
+- For Parin to check: (1) dHash follows edges, not colour — a flat block recoloured alone moves ~3 bits and would not make a Version. (2) Real finnomena.com back-to-back: tiles 1–2 = 0 bits, hero tile = 116 desktop / 17 mobile (carousel/consent/chat bubble), so hero tiles will make a Version every run until #14 consent/hide-fixed lands; tune the threshold after that.
+- Test harness: worktrees share the main checkout's Postgres on :54329 (`npm run db:up` in a worktree fails with "port is already allocated" — compose project name is the folder). Test DB is now `thai_ui_test_<pid>`, dropped on close, so parallel worktrees stop dropping each other's DB. Ran tests with `node db/apply-schema.mjs && node --test …` instead of `npm test`.
+- Local commits only, no push. Waiting for Orca Bro.
+
+## 2026-11-06 — #14 capture steps (AFK)
+- Done, all 6 ACs, on top of the #13 skeleton (`src/page-capturer.mjs`, `src/run-orchestrator.mjs`). `scripts/capture-batch.mjs` untouched.
+- Capture order: load → consent pass (CMP selectors → accept-text buttons → close-text buttons → close icons → Escape) → hide floating fixed (never the header or one holding >50% of page text) → scroll-through → consent pass again → screenshot capped 30,000/15,000 CSS px.
+- Outcome per page-width: `ok` / `degraded` (consent not cleared, `height capped at N px`, `N image(s) missing`) / `blocked` (HTTP 403/429, captcha text) / `error`. Blocked and error get one retry after the delay. Run report (`run.report` + CLI stdout) has `outcomes` counts and `problems` [{domain, url, viewport, outcome, reasons}]; it replaces #13's `failures`.
+- Tests: `tests/capture-steps.test.mjs`, 7 new tests with 12 fixture sites; the suite is 12/12. Each new gate was mutation-checked and failed when its step was removed: consent clicks, hide-fixed, the 50% rule, scroll-through, the retry, the height-cap reason, and sequential viewports for politeness.
+- Real smoke: finnomena.com → `ok` on both widths, 6 Screens; consent banner and chat bubble gone (checked by eye).
+- Decisions for Parin to check: (1) "consent not cleared" = a consent banner was still showing after a click pass. Hide-fixed then hides it, so the image is clean but the page-width is `degraded`. (2) Close icons now also apply to consent banners (Capture 20 skipped them). (3) Politeness is per-run sequential: one page at a time overall, which covers per-host.
+- Infra found: worktrees share one Postgres container, so parallel `npm test` runs dropped each other's `thai_ui_test`. Fixed: the test DB name now carries a hash of the checkout path. Still open: `npm run db:up` fails in a worktree because compose names the project after the folder and port 54329 is taken. I ran `node --test` directly against the running `thai-ui-library-db-1`. Fix (not done): set `name: thai-ui-library` in the compose file.
+- Local commits only, no push. Waiting for Orca Bro.
+
+## 2026-11-06 — #15 page picker (AFK, worktree ticket-15-page-picker)
+- Done, all 4 ACs, local commits only (no push). `src/page-picker.mjs` + orchestrator now captures home + up to 2 picked Pages, all `picked_by = auto`. `npm test` 8/8 (3 new Seam 1 tests: pick fixture, second run keeps 3 Pages, classed-div nav).
+- Gates mutation-checked (each broken in turn → the pick test fails with the wrong pick): off-domain, login wall, nav/footer-only, Thai keywords, English keywords, max 2 extra, classed-block depth.
+- Rules: links from nav/header/footer landmarks (incl. open shadow roots) + blocks classed/id'd nav/menu/header/footer ≤3 levels below `<body>`; same registrable domain via `tldts` (new dep, free); score pricing/fees/ราคา/ค่าธรรมเนียม 4 > products/funds/ผลิตภัณฑ์/กองทุน/สินค้า 3 > about/เกี่ยวกับเรา 2 > signup/register/สมัคร 1, tie → document order; keyword-less links never picked; best 6 candidates opened, one landing on a login-like URL (login/signin/sso/auth path or login./auth./accounts. host), another domain or HTTP ≥400 is skipped. Stored URL = where the candidate landed.
+- Real smoke (pick only, nothing stored): finnomena → /fund/ + port.finnomena.com/tax-saving-fund; ktc → interest-rates-and-fees + product disclosures; lazada → helpcenter FAQ + /popular-product/; kasikornbank → "Access Denied" to headless (a #14 `blocked` case); scb → festive "Enter Site" splash, no links (site config `startUrl`, #16).
+- Test infra: `TEST_DATABASE_NAME` env overrides `thai_ui_test`, because parallel worktrees share one Postgres and each run drops the DB. I ran with `thai_ui_test_t15`. Other worktrees should set their own.
+- Decisions for Parin to check: (1) "≤3 Pages per Website" holds per run; if a later run picks different pages, old Page rows stay (with their Screen history), so a Product can pass 3 Page rows over time. Settle with #17/#18. (2) Subdomains count as same site (port./helpcenter.), per "registrable domain". (3) Picking costs one extra home load + up to 6 candidate loads per site, `delayMs` apart.
+- #15 done — waiting for Orca Bro.
+
+## 2026-11-07 — #16 site config (AFK)
+- Done, all 3 ACs, TDD at Seam 1 (orchestrator CLI vs fixture Websites): `tests/site-config.test.mjs` 9/9; full suite 14/14. Every override test watched red first; never-overwrite and bad-selector checks also mutation-checked.
+- `src/site-config.mjs` loads `capture/sites/<domain>.yaml` (`SITE_CONFIG_DIR` overrides), writes a commented stub with `wx` (never overwrites), validates keys and value types. Unknown key → that Website fails with `<file>: unknown key "<key>"`, run continues.
+- Built on main while blockers #14/#15 are still uncommitted in their worktrees. Merge points: #14 consent/hide-fixed/scroll passes should call the config hooks in `page-capturer.mjs`; #15 picker plugs into `pagesToCapture()` in `run-orchestrator.mjs` and is bypassed when `extraUrls` is set. Expect conflicts in page-capturer, run-orchestrator, run.test, seed.jsonl, test-store, package.json.
+- Orca Bro defaults (check with Parin): (1) `hideFixed` = list of CSS selectors to hide, on top of #14's automatic rule, not a boolean. (2) `extraUrls` max 2 (home + 2 = ADR's 3-page cap); more is a config error. (3) Home kept when `extraUrls` set; `startUrl` page stored picked-by `config`. (4) Invalid selector / missing `scrollContainer` fails that page-width loudly, not silently. (5) Skipped Websites: no Product/Page rows, listed in `report.skipped`.
+- `tests/support/test-store.mjs`: `TEST_DB_NAME` env so parallel worktrees sharing one Postgres don't drop each other's test DB (default unchanged).
+- Added dep `yaml`. Local commits only, no push.
+
+## 2026-11-07 — #26 seed list builder (AFK)
+- Done, all 6 ACs, TDD (`/implement` isn't installed, so I used plain red-green). `npm test` 19/19. Each AC gate was mutation-checked: I broke the blocklist, seed source, `.th` rule, Thai filter, quota, biggest-first spare, rank order, and the re-run upsert one at a time, and the matching test failed every time.
+- Source: monthly CrUX Thailand top list from github.com/zakird/crux-top-lists (public CrUX BigQuery export, CC BY 4.0). Plain download, no signup, no BigQuery. `npm run seed` fetches the latest month into `data/seed/crux/` (gitignored). `--crux <file>`, `--dry-run`, `--out <jsonl>`, `--scan-limit` (default 6000).
+- Code: `src/seed-list-builder.mjs` (selection), `src/category-rules.mjs` (12 categories + `excluded`), `src/origin-probe.mjs` (one GET per origin: lang/title/meta/og:site_name), `src/domain-name.mjs` (registrable domain, so e-service.rd.go.th → rd.go.th), `store.saveSeedProduct` (upsert by domain, unions kinds), `scripts/build-seed.mjs`.
+- Data: `data/seed/clusters.jsonl` holds the 20 capture-20 hosts as cluster `finnomena-like` (sec.or.th → Government/State, the rest Fintech/Investment). `data/seed/category-overrides.txt` is the hand-edited file: `<domain> <Category|excluded>`. `data/blocklist.txt` is honoured: blocked domains are never probed or saved.
+- Real run (scan 4,000 origins, ~10 min, $0): 520 Products written to the dev DB (500 crux + 20 seed). A second run left 525 rows, all distinct domains (no duplicates). The extra 5 are origins that answered differently between runs. The builder never deletes Products.
+- Decisions for Parin to check:
+  1. Spare slots are shared one at a time between categories that still have origins, biggest first, each giving its next best-ranked origin. Plain rank order would hand all the spare to one category.
+  2. **Should `Other` get spare slots?** It's the biggest bucket in real data (158 of 500): manga/anime piracy, gambling (`*888`, punycode lucky-number domains), global sites. Recommend: no spare for `Other`, and a junk review via the override file before the first big capture. Not changed, because it's your call.
+  3. Probe Thai test: `.th`, or `<html lang="th…">`, or ≥30% Thai letters in title+description. Origins that don't answer are dropped, `.th` included (they can't be captured).
+  4. Global sites (YouTube, Google, Facebook…) geolocate by IP and serve `lang="th"` to this Mac whatever the headers say. I listed them as `excluded` in the override file. The probe no longer sends `Accept-Language: th`.
+  5. I added an `excluded` rule for gambling/adult/piracy (keywords, `.vip/.bet/.pub/.win/.cool/.casino`, names ending in 3+ digits). Not an AC, but without it the list fills with them. It's still leaky; see 2.
+  6. Seed entries win over CrUX (source `seed`, CrUX rank kept) and don't use quota slots ("on top").
+  7. Thin categories in the top 4,000: Banking 7, Food 7, Utilities 7, Telecom 10, Health 10. Fill them via clusters/overrides or a larger `--scan-limit`.
+- Dev DB now holds those 525 Products, including a few later marked `excluded` (youtube.com etc.). I left them in place because re-runs don't delete.
+- 3 local commits (9b2f40b, f43a8ce, 4a78126), no push, no signup, no spend. Waiting for Orca Bro.
+
 ## 2026-11-07 08:58 +07 — Orca Bro
 - Overnight gap closed: Parin corrected cutoff; session-watch stays every 5m around the clock.
 - Workers #14/#15/#16/#17/#18/#26 all idle with local commits (self-reported done; not independently verified as integrated).
@@ -666,6 +729,50 @@
 - Context **251k actual** dump-zone. Leftover automation draft `continue, don't wait idle` replaced (Parin prior auth to clear non-owner drafts). First submit became `/compact/compact` (ordinary msg); second submit `/compact` alone → **Compacted** (footer may stay stale at 251k). Agent idle at ❯, draft empty, state done.
 - Secondary #14–#18/#26 idle left alone. No merge/push/deploy. No new UI steering this cycle (evidence frozen for parent independent review before polish).
 - WakeParent: discovery-IA delivery + evidence path for independent review → Parin in this Grok Bot chat.
+
+## 2026-11-07 16:20 +07 — Data service: ownership and file plan (data-service worktree)
+
+- Owner: this backend agent, worktree `data-service`, branch `Parinno/data-service` (from main 19d8ea4). Not touched: gallery-mvp worktree and gallery/ files (Parin), collector-launchd worker files/launchd/routines, ticket-14..26 checkouts, shared `thai_ui` DB (read-only checks only).
+- Found: the gallery reads a file store (`PUBLISHED_STORE`: `library.json` + `images/{full,public}/<sha256>.jpg`) through gallery-mvp `src/library-query.mjs`, not Postgres. Collector output is `captures/<date>/results.json {sites, results}` + `shots/<site>__<kind>__<viewport>.jpg`. Local Postgres `thai-ui-library-db-1` (:54329) healthy, `thai_ui` has 525 Products. No Neon/R2 config, CLI or env on this Mac → hosted path is a blocker (no signup/provisioning).
+- Plan: capture dir → `ingest` (Postgres rows, raw shot copied to private storage, blur `pending`) → `blur` (gallery-mvp `publisher` YuNet + 720px watermark code, pinned by `git archive`, unmodified) → `publish` (merge servable Versions into the store's `library.json`, atomically, existing entries untouched, blocklist applied).
+- Files: `db/schema.sql` (additive columns + partial unique index), `src/capture-ingest.mjs`, `src/library-publish.mjs`, `scripts/data-service.mjs`, `scripts/blur_worker.py`, tests under `tests/`, `docs/agents/data-service-handoff.md`. Tests and smoke use own DB names (`thai_ui_test_ds_*`, `thai_ui_ds_smoke_*`) and scratch folders.
+
+## 2026-11-07 17:00 +07 — Data service: local path working, hosted blocked
+
+- Commits (local): `4c08ac5` ingest/blur/publish, `9c4c888` tests, plus handoff doc. Report: `docs/agents/data-service-handoff.md`.
+- Smoke on real dry-run collector output (finnomena + sec.or.th), isolated DB `thai_ui_ds_smoke_1107`, scratch store: 27 Versions ingested, re-ingest adds 0, publish before blur lists 0, blur 27 done / 46 faces, publish 177 kept + 27 new, gallery-mvp `library-query.mjs` returns them at public access (cap 12, 720 px public image, full key refused), sec.or.th 0. Kill -9 mid-ingest: 0 half-recorded shots, resume completes.
+- Tests: data-service 6/6 (gates proven by breaking them: 4 fail), existing run/storage 5/5.
+- Not done, needs Parin: apply schema to `thai_ui` + first real `run` into the live store; Neon/R2 not configured (no account/config on this Mac) → no hosted integration.
+
+## 2026-11-07 17:10 +07 — Data service: local activation live (owner-authorized t55u)
+
+- Input: collector launchd acceptance run (release def3a15170ee, 3 runs, finnomena/set.or.th/settrade, 15:42–15:58), read-only. dry-run-20261106 not reingested.
+- Backups first (pg_dump of thai_ui, library.json, file lists) under ~/thai-ui-library-data/backups/data-service-20261107T*/.
+- Additive schema applied to thai_ui. Ingest 47 Versions (2 shots skipped, byte-identical to sample source); second ingest 0. Publish while pending 0. Blur 47 done / 71 faces. Found 11 tiles identical to sample tiles → new publish rule (778f7ed), republished: library.json 213 = 177 sample (identical) + 36 new; 72 image files added, none removed.
+- Query check via gallery-mvp library-query (separate process): 36 public, cap 12, 720 px, full keys refused, 0 key overlap. Deny check read-only on live rows.
+- Not done: gallery on :3140 still caches the old library (new URLs 404) → Parin restart needed; no post-collector automation; Neon/R2 still blocked on approval.
+
+## 2026-11-07 17:10 +07 — Data service: after-collector automation live (owner t55u)
+
+- `scripts/after-collector.mjs` + `src/after-collector.mjs` (34f4be1, a4b89d9): reads collector run records/lock read-only, waits while the collector holds its lock, runs `data-service run` per finished capture folder with the run's own blocklist/quarantine added, status file + backoff retry (10→60 min, gave_up after 8), own O_EXCL lock.
+- Tests 8/8 (gates proven by breaking them), existing 13/13. Real-data tick on live DB vs acceptance runs: 0 new Versions, library.json unchanged except generatedAt.
+- LaunchAgent `com.parin.thai-ui-library.data-service-after-collector` loaded (every 10 min, pinned copy `tooling/data-service-a4b89d9`); first tick no-op (production collector state appears after its 09:30 run). Collector launchd/pin/state untouched.
+- Still needs Parin: gallery restart after each publish (library cached per process) or an mtime reload in `gallery/lib/library.ts`.
+
+## 2026-11-07 17:35 +07 — Backend + MCP readiness (owner t59u), plan
+
+- Verified: no MCP server, MCP config or MCP SDK on any local branch/worktree (git grep over main 19d8ea4, gallery-mvp e4546fc, data-service 72427e9, collector-launchd d352ef3, tickets). #24 (open) asks for it; query module `src/library-query.mjs` exists only on gallery-mvp e4546fc.
+- Owner: this data-service agent, files only in this worktree: `src/mcp-server.mjs`, `scripts/mcp-server.mjs`, `scripts/mcp-smoke.mjs`, `tests/mcp-server.test.mjs`, `package.json`/lock (+ `@modelcontextprotocol/sdk@1.32.2`, `zod`), `docs/agents/backend-mcp-readiness.md`, an ADR draft for MCP access.
+- Query module reused unmodified via a pinned `git archive e4546fc src/library-query.mjs` (same pattern as the publisher pin); gallery-mvp worktree not edited.
+- Transport stdio only, spawned per client, no port, no registration in any client config. Access fixed server-side to `public`.
+- Not touched: gallery :3140, frontend, collector + after-collector jobs, live DB/store (read-only use).
+
+## 2026-11-07 17:45 +07 — Backend + MCP readiness: local MCP works (owner t59u)
+
+- Verified first: no MCP server/config/SDK on any local branch; #24 open. Built `src/mcp-server.mjs` + `scripts/mcp-server.mjs` (SDK v2 2.4.0, stdio, public access fixed) over gallery-mvp `library-query.mjs` pinned at e4546fc (blob 165f103, unmodified). Commits 3ae6295, 885fc9e.
+- Real-client smoke on the live store (read only, store sha unchanged): initialize → notifications/initialized, protocol 2025-11-25, 5 tools; 200 servable of 213 (13 page-chrome), 12 returned at limit 1000, untagged 36; images 720 px, bytes = address; full-res/raw/traversal/file:/access:"member" refused; temp blocklist hides settrade/set.or.th. Tests 9/9 (gates proven by breaking them), other suites 21/21.
+- Untouched: gallery :3140, collector + after-collector jobs, DB 59 Versions, store 213. Nothing registered in any client config.
+- Needs Parin: client registration (user config), member access (ADR 0005 proposed), hosted (#31), gallery restart. Report: `docs/agents/backend-mcp-readiness.md`.
 
 ## 2026-11-07 19:10 +07 — Main: integration of #14–#18, #26, collector-launchd, data-service (Parin: "ลุย")
 

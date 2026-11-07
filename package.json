@@ -5,11 +5,17 @@
   "scripts": {
     "db:up": "docker compose up -d --wait && node db/apply-schema.mjs",
     "run": "node scripts/run.mjs",
+    "seed": "node scripts/build-seed.mjs",
     "test": "npm run db:up && node --test --test-concurrency=1 tests/*.test.mjs"
   },
   "dependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/server": "2.4.0",
     "pg": "^8.16.0",
     "playwright": "^1.65.0",
-    "sharp": "^0.34.0"
+    "sharp": "^0.34.0",
+    "tldts": "^7.4.19",
+    "yaml": "^2.9.1",
+    "zod": "4.6.7"
   }
 }
