@@ -1,0 +1,7 @@
+# Vercel builds only the gallery and the query service it imports from src/.
+/*
+!/gallery
+!/src
+/gallery/node_modules
+/gallery/.next
+/gallery/qa
