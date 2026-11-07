@@ -36,8 +36,8 @@ from the data. Independent of the products it shows.
    content or imagery.
 4. Earned familiarity. Standard, keyboard-first controls a designer trusts at once; motion only to
    show where something went.
-5. Protect what is published. Low-resolution public files with their watermark and face blur are
-   the boundary; the interface never works around them.
+5. Protect what is published. Low-resolution, face-blurred public files are the boundary; the
+   interface never works around them.
 
 ## Accessibility & Inclusion
 WCAG 2.2 AA: full keyboard use with an immediately visible focus ring, 44 px controls, text contrast

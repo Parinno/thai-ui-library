@@ -10,7 +10,7 @@ A folder, default `~/thai-ui-library-data/published-sample/`, overridable with `
 published-sample/
   library.json
   images/full/<sha256>.jpg     blurred, full resolution
-  images/public/<sha256>.jpg   blurred, low-res (max 720 px wide) with a visible watermark
+  images/public/<sha256>.jpg   blurred, low-res (max 720 px wide), nothing drawn on it (ADR 0006)
 ```
 
 Image keys are content-addressed: `<sha256>` is the hash of the file's own bytes.

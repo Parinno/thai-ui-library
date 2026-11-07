@@ -58,8 +58,7 @@ nothing on the device says so and offers the other device with its count.
 - Images sit in a `--color-well` frame with a hairline; no shadows, no drawn browser or phone chrome.
 - One card per captured page; its sections are counted on the card and shown in order on the Screen page.
 - Captures that show a block or blank page are never featured and say what they are.
-- The public files carry a baked-in sample watermark and face blur. The gallery never works around
-  either.
+- The public files are face-blurred and at most 720 px wide. The gallery never works around either.
 
 ## Space
 4 pt scale: `--space-2xs` 4 · `--space-xs` 8 · `--space-sm` 12 · `--space-md` 16 · `--space-lg` 24 ·
