@@ -1,0 +1,52 @@
+import os from 'node:os';
+import path from 'node:path';
+import { notFound } from 'next/navigation';
+import { createLibraryQuery, loadPublishedLibrary, LibraryError, type LibraryQuery } from '../../src/library-query.mjs';
+
+const storeDir = process.env.PUBLISHED_STORE ?? path.join(os.homedir(), 'thai-ui-library-data', 'published-sample');
+
+// Every page asks as a signed-out visitor. Member access arrives with login (#28).
+export const ACCESS = 'public' as const;
+
+// Image keys look like images/public/<sha256>.jpg; the gallery serves them from /img/public/<sha256>.jpg.
+export function imageUrlFor(key: string) {
+  return `/${key.replace(/^images\//, 'img/')}`;
+}
+
+// Read on first use, not at import, so a missing store shows the error page instead of breaking the build.
+let loaded: ReturnType<typeof open> | undefined;
+
+function open() {
+  const library = loadPublishedLibrary(storeDir);
+  return { library, query: createLibraryQuery(library, { imageUrlFor }) };
+}
+
+function current() {
+  loaded ??= open();
+  return loaded;
+}
+
+export function libraryInfo() {
+  const { sample, sampleNote, generatedAt } = current().library;
+  return { sample, sampleNote, generatedAt };
+}
+
+export const query: LibraryQuery = {
+  listFlavors: (options) => current().query.listFlavors(options),
+  listProducts: (options) => current().query.listProducts(options),
+  getFlavor: (options) => current().query.getFlavor(options),
+  getProduct: (options) => current().query.getProduct(options),
+  searchScreens: (options) => current().query.searchScreens(options),
+  getScreen: (options) => current().query.getScreen(options),
+  resolveImage: (options) => current().query.resolveImage(options),
+};
+
+// An id in the address that the library does not have is a missing page, not a crash.
+export function orNotFound<T>(ask: () => T): T {
+  try {
+    return ask();
+  } catch (error) {
+    if (error instanceof LibraryError && error.code.startsWith('unknown_')) notFound();
+    throw error;
+  }
+}
