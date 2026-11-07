@@ -133,3 +133,21 @@ test('an unknown --stage is refused before anything runs', async () => {
   await assert.rejects(runOrchestrator(store, fixtures, ['--stage', 'tag']), (error) => error.code === 2);
   assert.equal((await runs()).length, runCount);
 });
+
+test('an open run from an earlier month is not resumed; the new month is captured by a new run', async () => {
+  const domain = 'short.fixture.test';
+  const staleProgress = JSON.stringify({ [domain]: { seed: 'done', capture: 'done' } });
+  const { rows: [stale] } = await store.db.query(
+    `INSERT INTO run (options, progress, started_at)
+     VALUES ($1, $2, now() - interval '40 days') RETURNING id`,
+    [JSON.stringify({ only: [domain] }), staleProgress],
+  );
+
+  await runOrchestrator(store, fixtures, ['--only', domain]);
+
+  const newRun = (await runs()).at(-1);
+  assert.notEqual(newRun.id, stale.id, 'last month\'s open run was resumed');
+  assert.notEqual(newRun.finished_at, null);
+  assert.equal(newRun.progress[domain].capture, 'done');
+  assert.ok((await versionIdsByDomain(newRun.id))[domain]?.length > 0, 'the new month was not captured');
+});

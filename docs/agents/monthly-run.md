@@ -8,7 +8,7 @@ node scripts/run.mjs --only a.co.th,b.com         # just these domains
 node scripts/run.mjs --stage capture              # one stage for every pending Product
 ```
 
-- Starting again resumes the latest unfinished run with the same `--only`. Products with a stage already `done` or `failed` are skipped. A Product cut off mid-capture has its partial Screen Versions from that run deleted, then it is captured again.
+- Starting again resumes the latest unfinished run from the current month (Bangkok time) with the same `--only`. An unfinished run from an earlier month is never resumed; a new run starts. Products with a stage already `done` or `failed` are skipped. A Product cut off mid-capture has its partial Screen Versions from that run deleted, then it is captured again.
 - `--stage` leaves the run open. A run without `--stage` closes it (`finished_at`), and the next start begins a new run.
 - To retry a failed Product after a run has closed, run it again with `--only`.
 

@@ -1,13 +1,16 @@
 // Writes Products, Pages, Screens, Screen Versions and Runs to Postgres.
 export function createStore(db) {
   return {
-    // Resumes the latest unfinished run started with the same `only`, or starts a new one.
+    // Resumes the latest unfinished run started this month (Bangkok time) with the same `only`,
+    // or starts a new one. An unfinished run from an earlier month is left alone, never resumed.
     // returns { id, progress, report, resumed }
     async resumeOrStartRun({ only }) {
       const options = JSON.stringify({ only });
       const { rows: open } = await db.query(
         `SELECT id, progress, report FROM run
           WHERE finished_at IS NULL AND options = $1::jsonb
+            AND date_trunc('month', started_at AT TIME ZONE 'Asia/Bangkok')
+              = date_trunc('month', now() AT TIME ZONE 'Asia/Bangkok')
           ORDER BY id DESC LIMIT 1`,
         [options],
       );
