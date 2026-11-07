@@ -673,3 +673,10 @@
 - Order from `docs/agents/integration-review.md`: 0 one test-infra commit (single test-store scheme, one orchestrator helper, Compose `name:`, fixtures gitignore exception) → #26 → #17 → #18 → #14 → #15 → #16 → collector-launchd → data-service. #17's orchestrator is the base; later loop behaviour re-applied by hand, not three-way merged. Full suite after every step; stop and report on a step that can't be made green.
 - gallery-mvp stays out until the parent review lands. The 525 Products in dev `thai_ui` are kept; no data deleted. Leftover test databases and the stray Compose containers are left alone (no-delete).
 - One editing worker (sub-agent) owns the integration worktree; no other worktree is edited.
+
+## 2026-11-07 20:10 +07 — Main: integration branch done, waiting on Parin
+
+- `Parinno/integration` HEAD `b596741` (local, not pushed, main untouched): --no-ff merges #26 → #17 → #18 → #14 → #15 → #16 → collector-launchd → data-service, plus `de8bbad` (D8: page picker compares the query string). Step 0 was already on main as `008972a`.
+- Tests after each step: 5 → 22 → 29 → 32 → 40 → 43 → 53 → 53 → 75/78 (3 skipped: need `PUBLISHER_PYTHON` for real blur). Re-run by main on the final HEAD: 75 pass, 0 fail, 3 skipped.
+- D1–D7 were already fixed in the branches; D8 fixed in integration; D9 accepted for v1. #17's orchestrator is the base; report shape `newVersions/unchanged/outcomes/problems/skipped`; config load and `skip` moved into the seed stage; #16's `degraded` progress state became an outcome with reasons.
+- Open for Parin: (1) data-service adds nullable columns to `screen_version`; the first `npm test`/`db:up` on this branch applies them to dev `thai_ui` (not yet applied). (2) Merge to main / push. (3) Edge: a resumed run with a different picked-page set keeps old Versions of a dropped page.
