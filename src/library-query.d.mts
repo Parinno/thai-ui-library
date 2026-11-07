@@ -14,7 +14,7 @@ export type ScreenResult = {
 
 export type ScreenSource = { kind: Kind; pageTitle: string | null; pagePath: string; section: number; sectionCount: number };
 export type FlavorResult = { id: string; name: string; nameTh: string | null; screenCount: number };
-export type ProductResult = { id: string; name: string; domain: string; category: string | null; kinds: Kind[]; screenCount: number };
+export type ProductResult = { id: string; name: string; domain: string; category: string | null; kinds: Kind[]; screenCount: number; iconUrl: string | null; iconWidth: number | null; iconHeight: number | null };
 export type FlowResult = { id: string; productId: string; kind: Kind; name: string; capturedAt: string; month: string; screenCount: number };
 export type FlowNameResult = { name: string; flowCount: number; productCount: number; screenCount: number };
 
@@ -58,7 +58,6 @@ export type LibraryQuery = {
 
 export const PAGE_CHROME: string;
 export const BLOCK_PAGE: string;
-export const PUBLIC_RESULT_CAP: number;
 export const KINDS: Kind[];
 export function monthOf(capturedAt: string): string;
 
@@ -73,6 +72,5 @@ export function createLibraryQuery(
   options?: {
     imageUrlFor?: (key: string) => string;
     isBlocked?: (entry: { screen: unknown; version: unknown }) => boolean;
-    publicResultCap?: number;
   },
 ): LibraryQuery;

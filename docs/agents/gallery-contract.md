@@ -10,7 +10,7 @@ A folder, default `~/thai-ui-library-data/published-sample/`, overridable with `
 published-sample/
   library.json
   images/full/<sha256>.jpg     blurred, full resolution
-  images/public/<sha256>.jpg   blurred, low-res (max 720 px wide), nothing drawn on it (ADR 0006)
+  images/public/<sha256>.jpg   blurred, low-res (max 720 px wide), nothing drawn on it (ADR 0006); no longer served (ADR 0008)
 ```
 
 Image keys are content-addressed: `<sha256>` is the hash of the file's own bytes.
@@ -73,10 +73,10 @@ A Product's kinds are not stored; the query service derives them from its Screen
 
 A Version is servable when `blurState = "done"` AND it is not blocked (hook only; blocking is #29) AND its Screen's Flavor is not `page-chrome` AND it is not a block or error page: the Flavor is not `error-page` (the classifier's name for a block or challenge page), no other slice of the same page has that Flavor, and `httpStatus`, when recorded, is below 400. Neither Flavor needs to be listed in `flavors`. A Screen is shown only if it has at least one servable Version. Pending/failed Versions never reach a page or an image URL.
 
-A Flow lists only its servable Screens, in its own order, each as it looked in the Flow's capture month; a Flow with none does not exist. Public access returns at most the first 12 of a Flow's Screens and still reports the real `screenCount`.
+A Flow lists only its servable Screens, in its own order, each as it looked in the Flow's capture month; a Flow with none does not exist.
 
 ## Query service results
 
-Every Screen result: `{ id, flavor, product, viewport, capturedAt, imageUrl, thaiRatio }` (latest servable Version). Access level `public` returns the public-variant URL and caps counts; `member` returns the full-res URL.
+Every Screen result: `{ id, flavor, product, viewport, capturedAt, imageUrl, thaiRatio }` (latest servable Version). `imageUrl` is the full-resolution image for everyone, and nothing is capped: every match is returned, up to the `limit` asked for. There is no membership (ADR 0008), so `public` and `member` answer the same; the `access` argument is only checked.
 
 Product results also carry `kinds`. Screen results stay these seven fields; a Screen's `kind` comes from `getScreenSource`. `searchScreens` also filters by `kind` and by `month` (`"YYYY-MM"`), `listProducts` and `getProduct` by `kind`, and `listProductMonths` gives a Product's capture months, newest first. Flows: `listFlows` (by `kind`, `product`, `month`, `name`), `listFlowNames` (per `kind`) and `getFlow`.

@@ -7,7 +7,10 @@
       "id": "example-bank.test",
       "name": "Example Bank",
       "domain": "example-bank.test",
-      "category": "finance-investment"
+      "category": "finance-investment",
+      "iconKey": "images/icons/8cf8513dd0fb04730604640ba5a61a5277b0bb0f3f446b5047b7ad17438e0732.png",
+      "iconWidth": 1,
+      "iconHeight": 1
     },
     {
       "id": "example-shop.test",
@@ -25,7 +28,8 @@
       "id": "example-hidden.test",
       "name": "Example Hidden",
       "domain": "example-hidden.test",
-      "category": "shopping"
+      "category": "shopping",
+      "iconKey": "images/icons/8cf8513dd0fb04730604640ba5a61a5277b0bb0f3f446b5047b7ad17438e0732.png"
     }
   ],
   "flavors": [

@@ -8,7 +8,6 @@ export const PAGE_CHROME = 'page-chrome';
 export const BLOCK_PAGE = 'error-page';
 // Flavors whose Screens are never served, and that the library need not list.
 const NEVER_SERVED_FLAVORS = [PAGE_CHROME, BLOCK_PAGE];
-export const PUBLIC_RESULT_CAP = 12;
 export const KINDS = ['website', 'web-app', 'mobile-app'];
 const ACCESS_LEVELS = ['public', 'member'];
 const DEFAULT_LIMIT = 20;
@@ -56,7 +55,7 @@ function kindOf(screen) {
   return screen.kind ?? 'website';
 }
 
-export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBlocked = () => false, publicResultCap = PUBLIC_RESULT_CAP } = {}) {
+export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBlocked = () => false } = {}) {
   const productsById = new Map(library.products.map((product) => [product.id, product]));
   const flavorsById = new Map(library.flavors.map((flavor) => [flavor.id, flavor]));
 
@@ -115,7 +114,8 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
   }
 
   function versionView(screen, version, id, access) {
-    const key = access === 'member' ? version.imageKeyFull : version.imageKeyPublic;
+    // Everyone is served the full-resolution image; there is no membership (ADR 0005).
+    const key = version.imageKeyFull;
     return {
       id,
       flavor: screen.flavor,
@@ -145,8 +145,14 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     return { id: flavor.id, name: flavor.name, nameTh: flavor.nameTh ?? null, screenCount };
   }
 
+  // The Product's logo, when the store has one: where to fetch it and its size. Null when it has none.
   function productView(product, screenCount, kinds) {
-    return { id: product.id, name: product.name, domain: product.domain, category: product.category ?? null, kinds, screenCount };
+    return {
+      id: product.id, name: product.name, domain: product.domain, category: product.category ?? null, kinds, screenCount,
+      iconUrl: product.iconKey ? imageUrlFor(product.iconKey) : null,
+      iconWidth: product.iconKey ? product.iconWidth ?? null : null,
+      iconHeight: product.iconKey ? product.iconHeight ?? null : null,
+    };
   }
 
   function checkKind(kind) {
@@ -221,10 +227,9 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
       return words.every((word) => haystack.includes(word));
     });
 
-    const windowEnd = access === 'public' ? Math.min(offset + limit, publicResultCap) : offset + limit;
     return {
       total: matches.length,
-      results: matches.slice(offset, windowEnd).map((entry) => screenView(entry, access)),
+      results: matches.slice(offset, offset + limit).map((entry) => screenView(entry, access)),
     };
   }
 
@@ -309,25 +314,26 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     });
   }
 
-  // Public access gets at most the first publicResultCap Screens of the Flow; screenCount is still the real count.
   function getFlow({ access, id }) {
     checkAccess(access);
     const found = servableFlows().find(({ flow }) => flow.id === id);
     if (!found) throw new LibraryError('unknown_flow', `No flow "${id}" in the library`);
-    const shown = access === 'public' ? found.entries.slice(0, publicResultCap) : found.entries;
-    return { ...flowView(found.flow, found.entries.length), screens: shown.map((entry) => screenView(entry, access)) };
+    return { ...flowView(found.flow, found.entries.length), screens: found.entries.map((entry) => screenView(entry, access)) };
   }
 
   // Answers which file an image key points at, or refuses. The only way the gallery turns a URL into a file.
+  // A key is a Screen image of a servable Version, or the logo of a Product that has a servable Screen.
   function resolveImage({ access, key }) {
     checkAccess(access);
+    for (const product of listProducts({ access })) {
+      if (productsById.get(product.id).iconKey === key) return { key, filePath: path.join(library.dir, key) };
+    }
     for (const screen of library.screens) {
       for (const version of screen.versions) {
         const isPublicVariant = version.imageKeyPublic === key;
         const isFullVariant = version.imageKeyFull === key;
         if (!isPublicVariant && !isFullVariant) continue;
         if (!isServable(screen, version)) continue;
-        if (isFullVariant && !isPublicVariant && access !== 'member') continue;
         return { key, filePath: path.join(library.dir, key) };
       }
     }

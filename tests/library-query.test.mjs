@@ -51,21 +51,19 @@ test('every screen result carries exactly the seven fields, and get_screen versi
   assert.equal(detail.versions[1].thaiRatio, null);
 });
 
-test('public access returns public-variant urls and member access returns full-res urls', () => {
-  const publicScreen = query.getScreen({ access: 'public', id: 'example-shop.test__pay__desktop__t0' });
-  const memberScreen = query.getScreen({ access: 'member', id: 'example-shop.test__pay__desktop__t0' });
-  assert.match(publicScreen.imageUrl, /^\/img\/images\/public\/[0-9a-f]{64}\.jpg$/);
-  assert.match(memberScreen.imageUrl, /^\/img\/images\/full\/[0-9a-f]{64}\.jpg$/);
-  assert.match(publicScreen.versions[0].imageUrl, /images\/public\//);
+test('every access level gets the full-resolution url', () => {
+  for (const access of ['public', 'member']) {
+    const screen = query.getScreen({ access, id: 'example-shop.test__pay__desktop__t0' });
+    assert.match(screen.imageUrl, /^\/img\/images\/full\/[0-9a-f]{64}\.jpg$/);
+    assert.match(screen.versions[0].imageUrl, /images\/full\//);
+  }
 });
 
-test('public access caps the results but still reports the real total', () => {
-  const capped = createLibraryQuery(library, { publicResultCap: 2 });
-  const publicAnswer = capped.searchScreens({ access: 'public', limit: 50 });
-  assert.equal(publicAnswer.results.length, 2);
-  assert.equal(publicAnswer.total, 4);
-  assert.equal(capped.searchScreens({ access: 'public', limit: 50, offset: 2 }).results.length, 0);
-  assert.equal(capped.searchScreens({ access: 'member', limit: 50 }).results.length, 4);
+test('nothing is capped: public access returns every match, up to the limit asked for', () => {
+  const answer = query.searchScreens({ access: 'public', limit: 50 });
+  assert.equal(answer.total, 4);
+  assert.equal(answer.results.length, 4);
+  assert.equal(query.searchScreens({ access: 'public', limit: 50, offset: 2 }).results.length, 2);
 });
 
 test('paging respects limit and offset', () => {
@@ -124,19 +122,38 @@ test('a blocked version is treated like one that was never published', () => {
   assert.equal(blocking.searchScreens({ access: 'member' }).total, 3);
 });
 
-test('image keys resolve only for servable variants the access level may see', () => {
+test('image keys resolve only for servable variants, to everyone', () => {
   const { imageKeyFull: fullKey, imageKeyPublic: publicVariantKey } = library.screens.find((s) => s.id === 'example-shop.test__pay__desktop__t0').versions[0];
   const failsWith = (error) => error instanceof LibraryError && error.code === 'unknown_image';
 
   assert.equal(query.resolveImage({ access: 'public', key: publicVariantKey }).filePath, path.join(fixtureDir, publicVariantKey));
   assert.equal(query.resolveImage({ access: 'member', key: fullKey }).filePath, path.join(fixtureDir, fullKey));
-  assert.throws(() => query.resolveImage({ access: 'public', key: fullKey }), failsWith);
+  assert.equal(query.resolveImage({ access: 'public', key: fullKey }).filePath, path.join(fixtureDir, fullKey));
   assert.throws(() => query.resolveImage({ access: 'public', key: 'images/public/made-up.jpg' }), failsWith);
   assert.throws(() => query.resolveImage({ access: 'public', key: '../library.json' }), failsWith);
   assert.throws(() => query.resolveImage({ access: 'public', key: `${publicVariantKey}/../../library.json` }), failsWith);
 
   const chromeVersion = library.screens.find((s) => s.flavor === 'page-chrome').versions[0];
   assert.throws(() => query.resolveImage({ access: 'member', key: chromeVersion.imageKeyPublic }), failsWith);
+});
+
+test('a product with an icon gives its url and size, and one without gives null', () => {
+  const bank = query.getProduct({ access: 'public', id: 'example-bank.test' });
+  assert.match(bank.iconUrl, /^\/img\/images\/icons\/[0-9a-f]{64}\.png$/);
+  assert.deepEqual([bank.iconWidth, bank.iconHeight], [1, 1]);
+  const shop = query.getProduct({ access: 'public', id: 'example-shop.test' });
+  assert.deepEqual([shop.iconUrl, shop.iconWidth, shop.iconHeight], [null, null, null]);
+});
+
+test('an icon resolves only for a product that has a servable screen, and never by path', () => {
+  const failsWith = (error) => error instanceof LibraryError && error.code === 'unknown_image';
+  const bankIcon = library.products.find((p) => p.id === 'example-bank.test').iconKey;
+  assert.equal(query.resolveImage({ access: 'public', key: bankIcon }).filePath, path.join(fixtureDir, bankIcon));
+  // example-hidden.test has the same icon file but no servable screen; its own key is the same file here, so use a made-up one.
+  assert.throws(() => query.resolveImage({ access: 'public', key: 'images/icons/made-up.png' }), failsWith);
+  assert.throws(() => query.resolveImage({ access: 'public', key: 'images/icons/../../library.json' }), failsWith);
+  const hiddenOnly = createLibraryQuery({ ...library, products: library.products.map((p) => (p.id === 'example-hidden.test' ? { ...p, iconKey: 'images/icons/hidden-only.png' } : p)) });
+  assert.throws(() => hiddenOnly.resolveImage({ access: 'public', key: 'images/icons/hidden-only.png' }), failsWith);
 });
 
 test('a screen reports the pixel size of its latest servable image', () => {
@@ -230,15 +247,11 @@ test('flows list by product, kind, month and name; a flow with nothing servable 
   assert.deepEqual(query.listFlows({ access: 'public' }), []);
 });
 
-test('a flow returns its screens in its own order, as they looked in its month, and public access caps them', () => {
+test('a flow returns its screens in its own order, as they looked in its month', () => {
   const flow = kindQuery.getFlow({ access: 'public', id: 'bank-onboarding' });
   assert.deepEqual(everyScreenId(flow.screens), ['example-bank.test__app3__mobile__t0', 'example-bank.test__app1__mobile__t0', 'example-bank.test__app2__mobile__t0']);
   assert.equal(flow.month, '2026-11');
-  const capped = createLibraryQuery(withKinds, { publicResultCap: 2 });
-  const cappedFlow = capped.getFlow({ access: 'public', id: 'bank-onboarding' });
-  assert.equal(cappedFlow.screens.length, 2);
-  assert.equal(cappedFlow.screenCount, 3);
-  assert.equal(capped.getFlow({ access: 'member', id: 'bank-onboarding' }).screens.length, 3);
+  assert.equal(flow.screens.length, flow.screenCount);
 });
 
 test('a flow never shows a screen that is blocked or still pending', () => {
