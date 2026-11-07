@@ -18,14 +18,14 @@ HERE=${0:A:h}
 collect() { # <dir> [VAR=value ...]  runs one collector in the foreground
   local dir=$1; shift
   mkdir -p $dir
-  env CAPTURE_OUT=$dir/out CAPTURE_STATE_DIR=$dir/state QUEUE_FILE=$REAL_QUEUE BLOCKLIST=$REAL_LISTS \
+  env MODE=new CAPTURE_OUT=$dir/out CAPTURE_STATE_DIR=$dir/state QUEUE_FILE=$REAL_QUEUE BLOCKLIST=$REAL_LISTS \
     COLLECTOR_VERSION=${COLLECTOR_VERSION:-proof} "$@" $NODE $COLLECT >> $dir/stdout.log 2>> $dir/stderr.log
   echo $?
 }
 collect_bg() { # same, in the background; the caller reads the pid from $!
   local dir=$1; shift
   mkdir -p $dir
-  env CAPTURE_OUT=$dir/out CAPTURE_STATE_DIR=$dir/state QUEUE_FILE=$REAL_QUEUE BLOCKLIST=$REAL_LISTS \
+  env MODE=new CAPTURE_OUT=$dir/out CAPTURE_STATE_DIR=$dir/state QUEUE_FILE=$REAL_QUEUE BLOCKLIST=$REAL_LISTS \
     COLLECTOR_VERSION=${COLLECTOR_VERSION:-proof} "$@" $NODE $COLLECT >> $dir/stdout.log 2>> $dir/stderr.log &
 }
 summary() { # <dir>  one line per run record, oldest first
@@ -48,7 +48,7 @@ for proof in $PROOFS; do
       report "progression: two runs, LIMIT=1 each" "exits: $e1 $e2; ledger: $(cat $D/state/captured-hosts.json | tr -d '\n ')" $D ;;
     empty) # every queued host already in the ledger
       mkdir -p $D/state; head -1 $REAL_QUEUE > $D/queue.jsonl
-      $NODE -e 'const h=new URL(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).url).hostname.replace(/^www\./,"");require("fs").writeFileSync(process.argv[2],JSON.stringify({[h]:{capturedOn:"2026-01-01"}}))' $D/queue.jsonl $D/state/captured-hosts.json
+      $NODE -e 'const h=new URL(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).url).hostname.replace(/^www\./,"");require("fs").writeFileSync(process.argv[2],JSON.stringify({[h]:{capturedOn:"2026-01-01",kinds:{home:"x"},complete:true}}))' $D/queue.jsonl $D/state/captured-hosts.json
       e=$(collect $D QUEUE_FILE=$D/queue.jsonl)
       report "empty: queue fully captured" "exit: $e" $D ;;
     lock) # a second run while the first holds the lock

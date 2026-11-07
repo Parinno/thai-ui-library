@@ -2,6 +2,9 @@
 // Grown from scripts/capture-batch.mjs on main (a328eb6 safety + queue520). Same caps and state:
 // hard cap 50 sites, refuses to start under MIN_FREE_GB, checks disk again before every site,
 // one run at a time (lock shared with capture-batch), host ledger, same-day skip, 3-strike quarantine.
+// Two modes, run as two separate jobs: MODE=new takes hosts from the queue that are not in the ledger yet;
+// MODE=backfill revisits ledger hosts that are missing page kinds and captures only the missing kinds.
+// Either way a site gets its home page plus up to 11 more pages, one per page kind, on desktop and mobile.
 // Adds: a run record per run (runs/<runId>.json) with heartbeat, status, exit code and counts,
 // last-run.json / last-success.json, a whole-run watchdog, bounded retries for transient errors only,
 // and immediate quarantine for sites that deny us. Never retries around a denial.
@@ -14,9 +17,12 @@
 //   QUEUE_FILE         seed queue, read as one stable snapshot (default: <repo>/data/seed/queue.jsonl)
 //   BLOCKLIST          read-only skip lists, colon-separated (default: <repo>/data/blocklist.txt)
 //   QUARANTINE         quarantine list this collector appends to (default: <state>/quarantine.txt)
-//   LIMIT              max sites this run (default 50, clamped to 1..50)
+//   MODE               new | backfill (required)
+//   LIMIT              max sites this run (default 15, clamped to 1..50)
+//   LOCK_WAIT_MIN      how long to wait for another run to finish before giving up (default: backfill 240, new 0)
+//   LOCK_POLL_SEC      seconds between lock checks while waiting (default 60)
 //   MIN_FREE_GB        free disk floor at start and before each site (default 20)
-//   WATCHDOG_MIN       whole-run time limit in minutes (default 300)
+//   WATCHDOG_MIN       whole-run time limit in minutes, counted from when the lock is taken (default 270)
 //   PLAYWRIGHT_DIR     folder with node_modules/playwright (default: ~/thai-ui-library-data/tooling)
 //   COLLECTOR_VERSION  deployed commit, copied into each run record
 import { createRequire } from 'node:module';
@@ -25,7 +31,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DELAY_MS, sleep, slug, loadRobots, robotsAllows, capture, isBlocked, classifyBlock, blockReason, pickSecondary } from './page-capture.mjs';
+import { DELAY_MS, sleep, slug, loadRobots, robotsAllows, capture, isBlocked, classifyBlock, blockReason, pickPages } from './page-capture.mjs';
+import { entryAfterCapture, migrateLedger, readResultsFile } from './ledger.mjs';
+import { hostOf, selectSites } from './select-sites.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
@@ -34,7 +42,8 @@ const MAX_SITES_PER_RUN = 50;
 const HARD_FAILS_BEFORE_QUARANTINE = 3;
 const TRANSIENT_RETRIES = 2; // so at most 3 attempts at a desktop home
 const RETRY_BACKOFF_MS = [10_000, 30_000];
-const SITE_BUDGET_MS = 15 * 60_000;
+const DEFAULT_LIMIT = 15;
+const SITE_BUDGET_MS = 25 * 60_000; // a site is about 24 page captures; see collector/README.md for the timings behind this
 const HEARTBEAT_MS = 30_000;
 const EXIT_CODE = { success: 0, failure: 1, partial: 2, empty: 3, lock_contention: 4 };
 
@@ -62,10 +71,13 @@ const LAST_SUCCESS_FILE = path.join(STATE_DIR, 'last-success.json');
 const QUEUE_FILE = process.env.QUEUE_FILE || path.join(REPO_ROOT, 'data/seed/queue.jsonl');
 const BLOCKLIST_FILES = (process.env.BLOCKLIST || path.join(REPO_ROOT, 'data/blocklist.txt')).split(':').filter(Boolean);
 const QUARANTINE_FILE = process.env.QUARANTINE || path.join(STATE_DIR, 'quarantine.txt');
-const REQUESTED_LIMIT = parseInt(process.env.LIMIT || String(MAX_SITES_PER_RUN), 10) || MAX_SITES_PER_RUN;
+const MODE = process.env.MODE;
+const REQUESTED_LIMIT = parseInt(process.env.LIMIT || String(DEFAULT_LIMIT), 10) || DEFAULT_LIMIT;
 const LIMIT = Math.min(MAX_SITES_PER_RUN, Math.max(1, REQUESTED_LIMIT));
 const MIN_FREE_GB = Number(process.env.MIN_FREE_GB || 20);
-const WATCHDOG_MS = Number(process.env.WATCHDOG_MIN || 300) * 60_000;
+const WATCHDOG_MS = Number(process.env.WATCHDOG_MIN || 270) * 60_000;
+const LOCK_WAIT_MS = Number(process.env.LOCK_WAIT_MIN ?? (MODE === 'backfill' ? 240 : 0)) * 60_000;
+const LOCK_POLL_MS = Number(process.env.LOCK_POLL_SEC || 60) * 1000;
 const PLAYWRIGHT_DIR = process.env.PLAYWRIGHT_DIR || path.join(DATA_ROOT, 'tooling');
 
 // ---------- files ----------
@@ -100,10 +112,11 @@ const run = {
   status: 'running',
   exitCode: null,
   stopReason: null,
-  config: { limit: LIMIT, out: OUT, stateDir: STATE_DIR, queue: QUEUE_FILE, blocklists: BLOCKLIST_FILES, quarantine: QUARANTINE_FILE, minFreeGb: MIN_FREE_GB, watchdogMin: WATCHDOG_MS / 60_000 },
+  mode: MODE,
+  config: { mode: MODE, limit: LIMIT, lockWaitMin: LOCK_WAIT_MS / 60_000, out: OUT, stateDir: STATE_DIR, queue: QUEUE_FILE, blocklists: BLOCKLIST_FILES, quarantine: QUARANTINE_FILE, minFreeGb: MIN_FREE_GB, watchdogMin: WATCHDOG_MS / 60_000 },
   queue: null,
   disk: { startGb: null, endGb: null },
-  counts: { selected: 0, captured: 0, failed: 0, denied: 0, quarantined: 0, retries: 0, skipped: null },
+  counts: { selected: 0, captured: 0, failed: 0, denied: 0, quarantined: 0, retries: 0, unchanged: 0, skipped: null },
   sites: [],
   log: RUN_LOG,
 };
@@ -124,7 +137,7 @@ function finish(stopReason, forcedStatus) {
   if (!status) {
     if (c.selected === 0 && !run.stopReason) status = 'empty';
     else if (run.stopReason) status = c.captured > 0 ? 'partial' : 'failure';
-    else if (c.failed + c.denied === 0 && c.captured === c.selected) status = 'success';
+    else if (c.failed + c.denied === 0 && c.captured + c.unchanged === c.selected) status = 'success';
     else status = c.captured > 0 ? 'partial' : 'failure';
   }
   run.status = status;
@@ -152,6 +165,7 @@ function isAlive(pid) {
 }
 
 let holdsLock = false;
+
 function acquireLock() {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -170,6 +184,18 @@ function acquireLock() {
     }
   }
   return { ok: false, holder: null };
+}
+
+// Takes the lock, waiting for a run that holds it for up to LOCK_WAIT_MS. The run record stays 'running' while it waits.
+async function acquireLockWaiting() {
+  const giveUpAt = Date.now() + LOCK_WAIT_MS;
+  for (let polls = 0; ; polls++) {
+    const lock = acquireLock();
+    if (lock.ok || Date.now() >= giveUpAt) return { ...lock, waitedMin: +((Date.now() - (giveUpAt - LOCK_WAIT_MS)) / 60_000).toFixed(1) };
+    if (polls === 0) log(`[collector] mode=${MODE} waiting for the lock held by pid ${lock.holder?.pid ?? '?'} (run ${lock.holder?.runId || '(capture-batch)'}); will wait up to ${LOCK_WAIT_MS / 60_000} min, checking every ${LOCK_POLL_MS / 1000}s`);
+    saveRun();
+    await sleep(Math.min(LOCK_POLL_MS, Math.max(0, giveUpAt - Date.now())));
+  }
 }
 
 function releaseLock() {
@@ -219,12 +245,6 @@ function loadDomainList(file) {
   return new Set(fs.readFileSync(file, 'utf8').split(/\r?\n/).map((l) => l.replace(/#.*$/, '').trim().toLowerCase()).filter(Boolean));
 }
 
-const inDomainList = (list, host) => [...list].some((b) => host === b || host.endsWith('.' + b));
-
-function hostOf(u) {
-  try { return new URL(u).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; }
-}
-
 function quarantine(host, why) {
   if (loadDomainList(QUARANTINE_FILE).has(host)) return;
   fs.appendFileSync(QUARANTINE_FILE, `${host} # ${TODAY} ${why}\n`);
@@ -245,39 +265,44 @@ function recordHardFail(host, kind, reason) {
   return entry.count;
 }
 
-function selectSites(lines, skip) {
-  const out = [];
-  const seen = new Set();
-  const skipped = { blocked: 0, quarantined: 0, captured: 0, doneToday: 0 };
-  for (const t of lines) {
-    let url = t;
-    try { const j = JSON.parse(t); url = j.url || j.home || j.origin || t; } catch {}
-    if (!/^https?:\/\//i.test(url)) url = 'https://' + url.replace(/^\/\//, '');
-    const host = hostOf(url);
-    if (!host || seen.has(host)) continue;
-    seen.add(host);
-    if (inDomainList(skip.blocklist, host)) { skipped.blocked++; continue; }
-    if (inDomainList(skip.quarantine, host)) { skipped.quarantined++; continue; }
-    if (skip.ledger[host]) { skipped.captured++; continue; }
-    if (skip.doneToday.has(host)) { skipped.doneToday++; continue; }
-    out.push(url);
-    if (out.length >= LIMIT) break;
+// ---------- one site ----------
+const pageWasCaptured = (r) => !isBlocked(r) && ['ok', 'clipped'].includes(r.shot);
+
+// Loads the home page and returns its links. A new site takes the home page's desktop capture here, so its
+// shots are real. A backfill only reads the links: the home page was captured before and is not captured again.
+async function loadHome(browser, home, results, backfill, outcome, deadline) {
+  const options = backfill ? { linksOnly: true } : { collectLinks: true };
+  let h;
+  for (let attempt = 0; ; attempt++) {
+    h = await capture(browser, home, 'desktop', 'home', { ...options, shotsDir: SHOTS });
+    outcome.attempts = attempt + 1;
+    const kind = classifyBlock(h);
+    if (kind !== 'transient' || attempt >= TRANSIENT_RETRIES || Date.now() > deadline) break;
+    run.counts.retries++;
+    log(`  transient (${blockReason(h)}); retry ${attempt + 1}/${TRANSIENT_RETRIES} in ${RETRY_BACKOFF_MS[attempt] / 1000}s`);
+    if (!backfill) { h.retriedAfter = true; delete h.links; results.push(h); }
+    await sleep(RETRY_BACKOFF_MS[attempt]);
   }
-  return { sites: out, skipped };
+  return h;
 }
 
-// ---------- one site ----------
-async function captureSite(browser, home, results) {
+// entry is the ledger entry of a backfill host; undefined for a new site.
+async function captureSite(browser, home, results, entry) {
+  const backfill = !!entry;
+  const have = entry?.kinds ?? {};
   const host = hostOf(home);
-  const deadline = Date.now() + SITE_BUDGET_MS;
+  const startedAt = Date.now();
+  const deadline = startedAt + SITE_BUDGET_MS;
   const origin = new URL(home).origin;
   const rules = await loadRobots(origin);
-  const site = { site: slug(home), home, robotsRules: rules.length };
-  const outcome = { host, outcome: null, attempts: 0, reason: null };
-  log('==', site.site);
+  const site = { site: slug(home), home, mode: MODE, robotsRules: rules.length };
+  const outcome = { host, outcome: null, attempts: 0, reason: null, captured: {}, complete: false };
+  // A new site that fails is dropped from today's ingest (hardFail). A backfill host already has good pages, so its failure must not hide them.
+  const markFailed = () => { if (backfill) site.backfillBlocked = true; else site.hardFail = true; };
+  log('==', site.site, backfill ? `(backfill, has ${Object.keys(have).join(',') || 'nothing'})` : '(new)');
 
   if (!robotsAllows(rules, home)) {
-    site.hardFail = true;
+    markFailed();
     site.deniedBy = 'robots.txt';
     outcome.outcome = 'denied';
     outcome.reason = 'robots.txt disallows the home page';
@@ -285,54 +310,62 @@ async function captureSite(browser, home, results) {
     return { site, outcome };
   }
 
-  const probe = await capture(browser, home, 'desktop', 'home', { defaults: true, shotsDir: SHOTS });
-  results.push(probe);
-  site.probeBlocked = isBlocked(probe);
-  await sleep(DELAY_MS);
-
-  let h;
-  for (let attempt = 0; ; attempt++) {
-    h = await capture(browser, home, 'desktop', 'home', { collectLinks: true, shotsDir: SHOTS });
-    outcome.attempts = attempt + 1;
-    const kind = classifyBlock(h);
-    if (kind !== 'transient' || attempt >= TRANSIENT_RETRIES || Date.now() > deadline) break;
-    run.counts.retries++;
-    log(`  transient (${blockReason(h)}); retry ${attempt + 1}/${TRANSIENT_RETRIES} in ${RETRY_BACKOFF_MS[attempt] / 1000}s`);
-    h.retriedAfter = true;
-    delete h.links;
-    results.push(h);
-    await sleep(RETRY_BACKOFF_MS[attempt]);
+  if (!backfill) {
+    const probe = await capture(browser, home, 'desktop', 'home', { defaults: true, shotsDir: SHOTS });
+    results.push(probe);
+    site.probeBlocked = isBlocked(probe);
+    await sleep(DELAY_MS);
   }
+
+  const h = await loadHome(browser, home, results, backfill, outcome, deadline);
   const links = h.links || [];
   delete h.links;
-  results.push(h);
+  if (!backfill) results.push(h);
 
   const kind = classifyBlock(h);
-  site.mainBlocked = !!kind;
+  site.mainBlocked = !backfill && !!kind;
   if (kind) {
     // blocked: stop here, take no more pages from this site today
-    site.hardFail = true;
+    markFailed();
     site.blockKind = kind;
     outcome.outcome = kind === 'denied' ? 'denied' : 'failed';
     outcome.reason = `${kind}: ${blockReason(h)}`;
-    site.hardFailCount = recordHardFail(host, kind, blockReason(h));
+    // A backfill host gets a strike only when the site says no; a hiccup just costs it one of its backfill tries.
+    if (!backfill || kind === 'denied') site.hardFailCount = recordHardFail(host, kind, blockReason(h));
     return { site, outcome };
   }
 
-  const secondary = pickSecondary(home, links, rules);
-  site.secondary = secondary;
-  for (const p of [{ kind: 'home', url: home }, ...secondary]) {
-    for (const vp of ['desktop', 'mobile']) {
-      if (p.kind === 'home' && vp === 'desktop') continue;
+  const picks = pickPages(home, links, rules, have);
+  site.secondary = picks;
+  const pages = [];
+  if (!backfill) pages.push({ kind: 'home', url: home, viewports: ['mobile'], desktop: h });
+  else if (!have.home) pages.push({ kind: 'home', url: home, viewports: ['desktop', 'mobile'] });
+  for (const p of picks) pages.push({ ...p, viewports: ['desktop', 'mobile'] });
+
+  const failedPages = [];
+  for (const p of pages) {
+    const shots = p.desktop ? [p.desktop] : [];
+    for (const vp of p.viewports) {
       if (Date.now() > deadline) { site.truncated = 'site time budget spent'; break; }
       await sleep(DELAY_MS);
       const r = await capture(browser, p.url, vp, p.kind, { shotsDir: SHOTS });
       log(`  ${p.kind} ${vp} status=${r.status} h=${r.height} ${r.error || ''}`);
       results.push(r);
+      shots.push(r);
     }
+    if (shots.length === 2 && shots.every(pageWasCaptured)) outcome.captured[p.kind] = p.url;
+    else failedPages.push(p.kind);
+    if (site.truncated) break;
   }
+  site.pagesCaptured = Object.keys(outcome.captured);
+  site.pagesFailed = failedPages;
+  site.ms = Date.now() - startedAt;
+  // Nothing more can be taken when every page we found was captured and the budget did not run out.
+  outcome.complete = !site.truncated && failedPages.length === 0;
   site.hardFail = false;
-  outcome.outcome = 'captured';
+  if (backfill && !pages.length) outcome.outcome = 'unchanged';
+  else if (backfill && !site.pagesCaptured.length) { outcome.outcome = 'failed'; outcome.reason = 'no page captured'; }
+  else outcome.outcome = 'captured';
   return { site, outcome };
 }
 
@@ -351,15 +384,20 @@ async function main() {
   fs.mkdirSync(RUNS_DIR, { recursive: true });
   run.disk.startGb = +freeGb(OUT).toFixed(1);
   saveRun();
-  log(`[collector] start run=${RUN_ID} version=${run.version} limit=${LIMIT} out=${OUT} state=${STATE_DIR}`);
+  log(`[collector] start run=${RUN_ID} version=${run.version} mode=${MODE} limit=${LIMIT} out=${OUT} state=${STATE_DIR}`);
   if (REQUESTED_LIMIT > MAX_SITES_PER_RUN) log(`[collector] LIMIT=${REQUESTED_LIMIT} clamped to ${MAX_SITES_PER_RUN}`);
 
+  if (!['new', 'backfill'].includes(MODE)) return finish(`MODE must be new or backfill, got ${JSON.stringify(MODE)}`, 'failure');
   if (run.disk.startGb < MIN_FREE_GB) return finish(`low_disk_at_start: ${run.disk.startGb} GB < ${MIN_FREE_GB} GB`, 'failure');
 
-  const lock = acquireLock();
-  if (!lock.ok) return finish(`lock held by ${lock.holder ? `pid ${lock.holder.pid} run ${lock.holder.runId || '(capture-batch)'} since ${lock.holder.startedAt}` : 'another process'}`, 'lock_contention');
-
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => stopAndExit(`signal ${sig}`));
+  const lock = await acquireLockWaiting();
+  if (!lock.ok) {
+    const reason = `lock held by ${lock.holder ? `pid ${lock.holder.pid} run ${lock.holder.runId || '(capture-batch)'} since ${lock.holder.startedAt}` : 'another process'}; gave up after waiting ${lock.waitedMin} min`;
+    log(`[collector] mode=${MODE} exiting without a run: ${reason}`);
+    return finish(reason, 'lock_contention');
+  }
+  if (lock.waitedMin > 0) log(`[collector] got the lock after waiting ${lock.waitedMin} min`);
   const watchdog = setTimeout(() => stopAndExit(`watchdog: run exceeded ${WATCHDOG_MS / 60_000} min`), WATCHDOG_MS);
   const heartbeat = setInterval(() => { try { saveRun(); } catch {} }, HEARTBEAT_MS);
   heartbeat.unref();
@@ -371,16 +409,21 @@ async function main() {
   run.queue = queue.info;
   const blocklist = new Set(BLOCKLIST_FILES.flatMap((f) => [...loadDomainList(f)]));
   const todaysResults = readJson(RESULTS_FILE, { sites: [], results: [] });
+  const migration = migrateLedger(readJson(LEDGER_FILE, {}), readResultsFile);
+  if (migration.migrated) {
+    writeJson(LEDGER_FILE, migration.ledger);
+    log(`[collector] ledger: added page kinds to ${migration.migrated} older entries`);
+  }
   const { sites: SITES, skipped } = selectSites(queue.lines, {
     blocklist,
     quarantine: loadDomainList(QUARANTINE_FILE),
-    ledger: readJson(LEDGER_FILE, {}),
+    ledger: migration.ledger,
     doneToday: new Set(todaysResults.sites.map((s) => s.site)),
-  });
+  }, { mode: MODE, limit: LIMIT });
   run.counts.selected = SITES.length;
   run.counts.skipped = skipped;
   saveRun();
-  log(`[collector] selected=${SITES.length} skipped=${JSON.stringify(skipped)}`);
+  log(`[collector] mode=${MODE} selected=${SITES.length} skipped=${JSON.stringify(skipped)}`);
   if (!SITES.length) { clearTimeout(watchdog); return finish(null); }
 
   const require = createRequire(path.join(PLAYWRIGHT_DIR, 'package.json'));
@@ -391,18 +434,23 @@ async function main() {
 
   const results = todaysResults.results;
   const sites = todaysResults.sites;
-  for (const home of SITES) {
+  for (const { host, url: home } of SITES) {
     const gb = freeGb(OUT);
     if (gb < MIN_FREE_GB) { run.stopReason = `low_disk_mid_run: ${gb.toFixed(1)} GB < ${MIN_FREE_GB} GB`; log(`[collector] ${run.stopReason}`); break; }
-    const { site, outcome } = await captureSite(browser, home, results);
+    const backfill = MODE === 'backfill';
+    const { site, outcome } = await captureSite(browser, home, results, backfill ? readJson(LEDGER_FILE, {})[host] : undefined);
     sites.push(site);
     writeJson(RESULTS_FILE, { sites, results });
-    if (outcome.outcome === 'captured') {
+    const ledgerChange = { today: TODAY, out: OUT, runId: RUN_ID, captured: outcome.captured, complete: outcome.complete, backfill };
+    if (['captured', 'unchanged'].includes(outcome.outcome) || (backfill && outcome.outcome === 'failed')) {
+      // a failed backfill still counts as one of the host's tries
       const ledger = readJson(LEDGER_FILE, {});
-      ledger[outcome.host] = { capturedOn: TODAY, out: OUT, runId: RUN_ID };
+      ledger[host] = entryAfterCapture(ledger[host], ledgerChange);
       writeJson(LEDGER_FILE, ledger);
-      run.counts.captured++;
-    } else if (outcome.outcome === 'denied') run.counts.denied++;
+    }
+    if (outcome.outcome === 'captured') run.counts.captured++;
+    else if (outcome.outcome === 'unchanged') run.counts.unchanged++;
+    else if (outcome.outcome === 'denied') run.counts.denied++;
     else run.counts.failed++;
     run.sites.push(outcome);
     saveRun();
