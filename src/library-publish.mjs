@@ -1,6 +1,8 @@
 // Writes the published store's library.json (gallery-mvp docs/agents/gallery-contract.md) from Postgres.
 // Only Versions whose blur is done and whose blurred files are already in the store are listed.
 // Entries this service did not write (the existing sample) are kept as they are; only blocklisted domains are removed.
+// A Version whose blurred image is byte-identical to one those entries already show (an unchanged tile of a page the
+// sample has) is not listed again; image keys are sha256 of the bytes, so equal keys mean equal images.
 // library.json is replaced atomically, so the gallery sees the old file or the new one, never half.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -43,10 +45,16 @@ export function buildLibrary(existing, rows, { blocklist = new Set(), storeHas =
   const flavors = base.flavors.filter((flavor) => flavor.id !== UNTAGGED_FLAVOR.id);
 
   const productIds = new Set(products.map((product) => product.id));
+  const existingImages = new Set(screens.flatMap((screen) => screen.versions.flatMap((version) => [version.imageKeyFull, version.imageKeyPublic])));
+  let sameImageAsExisting = 0;
   const ours = new Map();
   for (const row of rows) {
     if (!allowed(row.domain)) continue;
     if (!storeHas(row.image_key_blurred) || !storeHas(row.image_key_public)) continue;
+    if (existingImages.has(row.image_key_blurred) || existingImages.has(row.image_key_public)) {
+      sameImageAsExisting++;
+      continue;
+    }
     const capture = row.capture;
     const id = screenIdOf({ domain: row.domain, pageKind: capture.pageKind, url: row.url, viewport: row.viewport, tileIndex: row.tile_index });
     if (!ours.has(id)) {
@@ -84,6 +92,7 @@ export function buildLibrary(existing, rows, { blocklist = new Set(), storeHas =
   if (ours.size > 0) flavors.push(UNTAGGED_FLAVOR);
 
   return {
+    sameImageAsExisting,
     sample: base.sample === true,
     sampleNote: base.sampleNote ?? null,
     generatedAt: now.toISOString().replace(/\.\d{3}Z$/, 'Z'),
@@ -110,7 +119,7 @@ export async function publishLibrary({ db, storeDir, blocklist }) {
   const existing = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
   const rows = await servableRows(db);
   const storeHas = (key) => fs.existsSync(path.join(storeDir, key));
-  const library = buildLibrary(existing, rows, { blocklist, storeHas });
+  const { sameImageAsExisting, ...library } = buildLibrary(existing, rows, { blocklist, storeHas });
   fs.mkdirSync(storeDir, { recursive: true });
   writeAtomically(file, `${JSON.stringify(library, null, 2)}\n`);
   const ours = library.screens.filter((screen) => screen.publishedBy === PUBLISHED_BY);
@@ -120,5 +129,6 @@ export async function publishLibrary({ db, storeDir, blocklist }) {
     fromDataService: ours.length,
     versionsFromDataService: ours.reduce((sum, screen) => sum + screen.versions.length, 0),
     keptFromBefore: library.screens.length - ours.length,
+    sameImageAsExisting,
   };
 }

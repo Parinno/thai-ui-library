@@ -168,3 +168,11 @@ test('shots already published or already ingested from another capture are skipp
   assert.equal(reasonOf['good.fixture.test__home__desktop.jpg'], 'same bytes already ingested from 2026-11-08');
   assert.equal((await store.db.query('SELECT count(*)::int AS n FROM screen_version')).rows[0].n, before);
 });
+
+test('a Version whose image the existing library already shows is not listed twice', () => {
+  const row = { domain: 'old.test', product_name: 'old.test', category: null, url: 'https://old.test/', viewport: 'desktop', tile_index: 1, version_id: 2,
+    captured_at: new Date('2026-11-08T00:00:00Z'), capture: { pageKind: 'home', folder: 'f', file: 'x' }, image_key_blurred: 'images/full/a.jpg', image_key_public: 'images/public/a.jpg', faces_blurred: 0, width: 1, height: 1 };
+  const library = buildLibrary(BASE_LIBRARY, [row, { ...row, version_id: 3, tile_index: 2, image_key_blurred: 'images/full/new.jpg', image_key_public: 'images/public/new.jpg' }]);
+  assert.equal(library.sameImageAsExisting, 1);
+  assert.deepEqual(library.screens.filter((s) => s.publishedBy).map((s) => s.tileIndex), [2]);
+});
