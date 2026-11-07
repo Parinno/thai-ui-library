@@ -360,3 +360,49 @@
   - a short real Playwright recording of card → detail
   - browse-flow, query, face-blur tests and build
   - Hallmark slop test and a fresh-eye critique before reporting
+
+## 2026-11-07 12:26 — Orca Bro watch (quiet)
+
+- Main `term_8e0aba64` still owns t40u visual/image/motion redesign on `Parinno/gallery-mvp`; mid-turn (QA shell + prior critic/image audits done).
+- Uncommitted WIP matches the 12:20 plan (design.md, globals/layout/pages/components, capture-flags/page-groups/view-names, qa/visual-redesign before+wip). Baseline commit still `951cb2f`.
+- Gallery http://localhost:3140 up (node listening); home/flavors serving redesigned chrome. No intervention, compact deferred until idle (context ~267k), no merge/push/deploy.
+
+## 2026-11-07 12:32 — Orca Bro watch (quiet)
+
+- Main `term_8e0aba64` still owns t40u visual/image/motion redesign on `Parinno/gallery-mvp`; mid-turn motion proof (Playwright `motion-check.mjs` + recording; browse-flow already 162/162). Critic + image-auditor subagents previously done.
+- Uncommitted WIP on gallery-mvp (baseline still `951cb2f`): design.md, globals/layout/pages/components, capture-flags/page-groups/view-names/flavor-*, qa/visual-redesign (before@12:19, wip, motion-card-to-screen.webm@12:31).
+- Gallery http://localhost:3140 up (node:49961); home/flavors 200, /flavors/nope 404. Context footer ~288k/144% but mid-turn — compact deferred until idle (>200k rule). Secondary #14–#18/#26 idle local-done left alone. No intervention, no merge/push/deploy.
+
+## 2026-11-07 12:35 — Orca Bro watch (quiet)
+
+- Main `term_8e0aba64` still owns t40u visual/image/motion redesign on `Parinno/gallery-mvp`; **progressing** (status running; agentWait none; lastOutput now).
+- Stage advanced since 12:32:
+  - Local commits `ea85f6e` (image-first workbench redesign) + `359a73e` (browse-flow/motion/reduced-motion check). Dirty WIP: `globals.css`, `screens/[id]/page.tsx`, `design.md` (slop-test fixes).
+  - browse-flow **162/162**; motion-check **11/11** (card↔detail/zoom/filter morphs ≤260ms; reduced-motion off). Recording `motion-card-to-screen.webm` present.
+  - After evidence landing in `gallery/qa/visual-redesign/after/` (~36 PNGs across 320–1440); before@12:19 still there.
+  - Hallmark slop-test flagged 6 issues (inline colour, spacing, prose measure, unpressed chips, sticky z, mono in dates) — main fixing + rebuild; independent critic + Playwright UI-check subagent running in parallel.
+- Gallery http://localhost:3140 up (node:59838); home/flavors 200. Context mid-turn — no /compact.
+- Secondary #14–#18/#26 idle local-done left alone. No intervention, no merge/push/deploy/send.
+
+## 2026-11-07 12:45 — checkpoint: gallery redesign first pass is ready for independent visual review
+
+- Owner t40u. Branch `Parinno/gallery-mvp`. Commits:
+  - `ea85f6e` redesign
+  - `359a73e` QA and motion checks
+  - `04ce5f2` token and scale fixes
+  - `2e29f9f` image audit
+- Running at http://localhost:3140 on `2e29f9f`. Not merged, pushed or deployed.
+- Review these, all under `gallery-mvp/gallery/qa/visual-redesign/`:
+  - Before: `before/` (desktop1440-*, mobile390-*).
+  - After: `after/<320|375|390|414|768|1440>-<route>.png`, full page, every image scrolled into view and decoded first.
+  - Recording: `motion-card-to-screen.webm`, a real Playwright run of card → Screen → zoom → back → filter.
+  - Results: `motion-results.json`, `image-audit.json`.
+- Checks so far:
+  - browse-flow 162/162 at 390 + 1440, plus new checks: nothing broken is featured, and a page's sections show in order.
+  - motion 11/11: morph ≤ 300 ms; reduced motion runs none.
+  - query 16/16, face-blur 6/6, `next build` green.
+  - No horizontal overflow at 320/375/390/414/768/1440.
+- Image audit:
+  - 134 image requests, all `/img/public/`, all byte-identical to the published files.
+  - Desktop public files are 720 px, half the 1440 capture. On a 2× screen the detail image is upscaled 2×, and the gallery cannot fix that. A wider public variant is a policy call, not made.
+- A fresh read-only critic is reviewing the after shots. Fixes from it follow before the final report.
