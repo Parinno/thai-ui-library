@@ -460,3 +460,5 @@
   - Rail screenshots at phone width show the rails scrolled, because the screenshot script scrolled each image into view.
   - A key press during the ≤ 260 ms morph after landing on a Screen is ignored by the one-step guard.
   - The count of 164 is 177 captures minus 13 `page-chrome` tiles; 40 page types includes the 2 capture-problem types.
+
+- Correction: the entry above headed 13:05 was written at 12:43, and the checkpoint headed 12:45 was written at about 12:33.
