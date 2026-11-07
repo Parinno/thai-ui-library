@@ -666,3 +666,10 @@
 - Context **251k actual** dump-zone. Leftover automation draft `continue, don't wait idle` replaced (Parin prior auth to clear non-owner drafts). First submit became `/compact/compact` (ordinary msg); second submit `/compact` alone → **Compacted** (footer may stay stale at 251k). Agent idle at ❯, draft empty, state done.
 - Secondary #14–#18/#26 idle left alone. No merge/push/deploy. No new UI steering this cycle (evidence frozen for parent independent review before polish).
 - WakeParent: discovery-IA delivery + evidence path for independent review → Parin in this Grok Bot chat.
+
+## 2026-11-07 19:10 +07 — Main: integration of #14–#18, #26, collector-launchd, data-service (Parin: "ลุย")
+
+- Parin approved integrating on a separate branch. New worktree `~/orca/workspaces/thai-ui-library/integration`, branch `Parinno/integration` from main 19d8ea4. Main is not touched; merge to main and push stay Parin's call after the suite passes.
+- Order from `docs/agents/integration-review.md`: 0 one test-infra commit (single test-store scheme, one orchestrator helper, Compose `name:`, fixtures gitignore exception) → #26 → #17 → #18 → #14 → #15 → #16 → collector-launchd → data-service. #17's orchestrator is the base; later loop behaviour re-applied by hand, not three-way merged. Full suite after every step; stop and report on a step that can't be made green.
+- gallery-mvp stays out until the parent review lands. The 525 Products in dev `thai_ui` are kept; no data deleted. Leftover test databases and the stray Compose containers are left alone (no-delete).
+- One editing worker (sub-agent) owns the integration worktree; no other worktree is edited.
