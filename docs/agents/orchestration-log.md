@@ -254,3 +254,20 @@
 - Scope (t36u/t37u via ORCH): findability on /flavors, truthful login/member affordances, return/prev-next context on Screen detail, home CTA scent, detail metadata disclosure, mobile zoom of the same blurred public image, image load failure/retry.
 - Worktree `gallery-mvp` only (`Parinno/gallery-mvp` from `f6facff`). No new workers, no merge/push/deploy/delete. Keep face-blur-only image route and real 404s (no loading.tsx).
 - New QA evidence will go to `gallery-mvp/qa/ux-review/` (bounded Playwright runs).
+
+## 2026-11-07 Asia/Bangkok — UX review fixes landed (main session, `gallery-mvp`, local only)
+- Commits: `4a8cebf` UX changes, `c2d7ca9` browse-flow check (`gallery/qa/browse-flow.mjs`, bounded: 15s per step, 240s watchdog).
+- Fixed:
+  - P1 findability: labelled finder on /flavors (Thai/English, count, clear + Escape, no-results recovery with top types, `?q=` kept; works without JS via GET). Device/product filters on Flavor pages *inside* the public sample (cap unchanged), counts, clear, empty state.
+  - P1 truthful affordances: header sign-in and every login CTA removed. A `PublicLimit` note says what is held back and that membership is not open. `/login` stays reachable only by direct URL and says it is not open. No fake takedown submission (placeholder unchanged). Home lead no longer claims banks/shops/government sites.
+  - P1 return/comparison: Screen page reads `?in=` / `device` / `product`, all validated against the library (edited links fall back to the Flavor sample; no outside URLs built). Prev/next and ←/→ follow that list, the position names its scope ("2 / 7 ในหน้ารายการกองทุน · มือถือ"), and the back link returns to the list anchored at the card. Found and fixed a race: a quick → then ← stepped from the Screen being left. The new check failed on the old handler (desktop landed on `t0`) and passes with the guard.
+  - P2 scent: home CTAs say "ดูตามประเภทหน้า" / "ดูประเภทหน้าทั้งหมด".
+  - P2 disclosure: Thai-text ratio moves into a "รายละเอียดเพิ่มเติม" disclosure (sample has null ratios, so it is not shown).
+  - P2 screenshot task: "ขยายเต็มขนาดภาพ" shows the same blurred public image at its own width when it is shrunk. Escape fits it; arrows scroll the zoomed image rather than change Screen.
+  - Image loading shimmer, and a failed state with retry (cards: message only).
+- Verified:
+  - `node gallery/qa/browse-flow.mjs`: 86/86 at mobile390 + desktop1440. Covers finder → type → filter → screen (real image loaded, `/img/public/` only) → ←/→ → zoom → back link with filter + anchor → browser Back keeps filter/scroll → direct entry → edited context → blocked image + retry → 404s → full-res route 404. Also no overflow, no broken images, targets ≥44px on the Screen page, 3px focus ring, no console errors.
+  - `test:query` 15/15, pytest 6/6, `next build` green.
+- Evidence: `~/orca/workspaces/thai-ui-library/gallery-mvp/gallery/qa/ux-review/` (14 PNGs + `results.json`, gitignored). Main session viewed: mobile390 screen, finder results, desktop1440 filtered Flavor page. Fixed from that look: pager labels wrapping at 390px, duplicate clear control (native ×), blank lazy previews.
+- Deferred: cards in a Flavor still repeat the Flavor name (redundant on that page); no route-level loading skeleton (kept off for real 404s); takedown form and membership not built; product names are domains.
+- Server: http://localhost:3140 running on `c2d7ca9`. No merge/push/deploy.
