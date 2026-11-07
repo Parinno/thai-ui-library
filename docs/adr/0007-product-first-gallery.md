@@ -1,0 +1,9 @@
+# The gallery is organised by Product Kind, then Product
+
+Status: accepted 2026-11-07 (follows ui-pocket.com's information architecture; look and feel stay our own)
+
+1. **Product Kind first.** The top level of the gallery is Website, Web App and Mobile App, at `/website`, `/web-app` and `/mobile-app`. `/` redirects to `/website`, the only Kind with data today. The Mobile/Desktop switch is a Website viewport, not a Kind: it shows only inside Website and is labelled as a width, so it is never read as Mobile App. Web App Screens are shown at desktop width and Mobile App Screens at mobile width, with no switch.
+2. **A Kind's home is a grid of Products**: a representative Screen, name, domain, category and Screen count, filterable by category. A Kind with no Products shows a plain empty state.
+3. **A Product page is one capture month**: `/{kind}/{productId}/{YYYY-MM}`, the month coming from Screen Version `capturedAt` in Bangkok time. Without a month it redirects to the latest. A month shows each Screen as it looked at the end of that month, because a Screen only gets a new Version when it changes. Tabs: Page types (the Product's Screens grouped by Flavor) and Flows (each Flow with its Screen count, opening its Screens in order).
+4. **Cross-Product browsing stays per Kind**: `/{kind}/page-types`, `/{kind}/page-types/{flavorId}`, `/{kind}/flows` and `/{kind}/flows/{flowName}`. The old `/flavors`, `/flavors/[id]` and `/products/[id]` redirect permanently to the Website versions.
+5. **Flow is a new domain term** (see the glossary). Screens carry a `kind` (absent means `website`), and `library.json` may carry a top-level `flows` list (absent means none), so the current published store stays valid. The publisher is unchanged; Flows and non-Website Screens arrive when it learns to capture them.

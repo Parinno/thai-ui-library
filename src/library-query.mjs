@@ -5,10 +5,11 @@ import path from 'node:path';
 
 export const PAGE_CHROME = 'page-chrome';
 export const PUBLIC_RESULT_CAP = 12;
+export const KINDS = ['website', 'web-app', 'mobile-app'];
 const ACCESS_LEVELS = ['public', 'member'];
 const DEFAULT_LIMIT = 20;
 
-// code is one of: unknown_screen, unknown_flavor, unknown_product, unknown_image, invalid_access, invalid_argument
+// code is one of: unknown_screen, unknown_flavor, unknown_product, unknown_flow, unknown_image, invalid_access, invalid_argument
 export class LibraryError extends Error {
   constructor(code, message) {
     super(message);
@@ -28,6 +29,7 @@ export function loadPublishedLibrary(dir) {
   for (const list of ['products', 'flavors', 'screens']) {
     if (!Array.isArray(library[list])) throw new Error(`${file} has no "${list}" list`);
   }
+  if (library.flows !== undefined && !Array.isArray(library.flows)) throw new Error(`${file} has a "flows" that is not a list`);
   return {
     dir,
     sample: library.sample === true,
@@ -36,7 +38,18 @@ export function loadPublishedLibrary(dir) {
     products: library.products,
     flavors: library.flavors,
     screens: library.screens,
+    flows: library.flows ?? [],
   };
+}
+
+// The capture month of a timestamp in Bangkok time (UTC+7, no daylight saving), e.g. "2026-11".
+export function monthOf(capturedAt) {
+  return new Date(new Date(capturedAt).getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 7);
+}
+
+// A Screen with no kind is a Website Screen.
+function kindOf(screen) {
+  return screen.kind ?? 'website';
 }
 
 export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBlocked = () => false, publicResultCap = PUBLIC_RESULT_CAP } = {}) {
@@ -46,6 +59,16 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
   for (const screen of library.screens) {
     if (!productsById.has(screen.productId)) throw new Error(`Screen ${screen.id} names unknown product ${screen.productId}`);
     if (screen.flavor !== PAGE_CHROME && !flavorsById.has(screen.flavor)) throw new Error(`Screen ${screen.id} names unknown flavor ${screen.flavor}`);
+    if (!KINDS.includes(kindOf(screen))) throw new Error(`Screen ${screen.id} has unknown kind ${screen.kind}`);
+  }
+
+  const screensById = new Map(library.screens.map((screen) => [screen.id, screen]));
+  for (const flow of library.flows) {
+    if (!productsById.has(flow.productId)) throw new Error(`Flow ${flow.id} names unknown product ${flow.productId}`);
+    if (!KINDS.includes(flow.kind)) throw new Error(`Flow ${flow.id} has unknown kind ${flow.kind}`);
+    for (const screenId of flow.screenIds) {
+      if (!screensById.has(screenId)) throw new Error(`Flow ${flow.id} names unknown screen ${screenId}`);
+    }
   }
 
   // The one servable rule: blur done, not blocked, and the Screen is not page chrome.
@@ -64,9 +87,14 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
   }
 
   // Every Screen that has at least one servable Version, newest first.
-  function servableScreens() {
+  // With a month ("2026-11"), each Screen is taken as it looked at the end of that month: Versions
+  // captured later are left out, and a Screen first captured later is left out.
+  function servableScreens({ month } = {}) {
     return library.screens
-      .map((screen) => ({ screen, versions: servableVersions(screen) }))
+      .map((screen) => ({
+        screen,
+        versions: servableVersions(screen).filter((version) => month === undefined || monthOf(version.capturedAt) <= month),
+      }))
       .filter(({ versions }) => versions.length > 0)
       .sort((a, b) => b.versions[0].capturedAt.localeCompare(a.versions[0].capturedAt) || a.screen.id.localeCompare(b.screen.id));
   }
@@ -102,8 +130,12 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     return { id: flavor.id, name: flavor.name, nameTh: flavor.nameTh ?? null, screenCount };
   }
 
-  function productView(product, screenCount) {
-    return { id: product.id, name: product.name, domain: product.domain, category: product.category ?? null, screenCount };
+  function productView(product, screenCount, kinds) {
+    return { id: product.id, name: product.name, domain: product.domain, category: product.category ?? null, kinds, screenCount };
+  }
+
+  function checkKind(kind) {
+    if (kind !== undefined && !KINDS.includes(kind)) throw new LibraryError('invalid_argument', `kind must be one of ${KINDS.join(', ')}, got ${JSON.stringify(kind)}`);
   }
 
   function listFlavors({ access }) {
@@ -114,12 +146,18 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
       .map((flavor) => flavorView(flavor, counts.get(flavor.id)));
   }
 
-  function listProducts({ access, category }) {
+  // With a kind, only the Products that have Screens of that kind, counted on those Screens.
+  function listProducts({ access, kind, category }) {
     checkAccess(access);
-    const counts = countBy(servableScreens(), ({ screen }) => screen.productId);
+    checkKind(kind);
+    const entries = servableScreens();
+    const counts = countBy(entries.filter(({ screen }) => kind === undefined || kindOf(screen) === kind), ({ screen }) => screen.productId);
     return library.products
       .filter((product) => counts.has(product.id) && (category === undefined || product.category === category))
-      .map((product) => productView(product, counts.get(product.id)));
+      .map((product) => {
+        const kinds = KINDS.filter((candidate) => entries.some(({ screen }) => screen.productId === product.id && kindOf(screen) === candidate));
+        return productView(product, counts.get(product.id), kinds);
+      });
   }
 
   function getFlavor({ access, id }) {
@@ -128,22 +166,35 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     return flavor;
   }
 
-  function getProduct({ access, id }) {
-    const product = listProducts({ access }).find((candidate) => candidate.id === id);
+  function getProduct({ access, id, kind }) {
+    const product = listProducts({ access, kind }).find((candidate) => candidate.id === id);
     if (!product) throw new LibraryError('unknown_product', `No product "${id}" in the library`);
     return product;
   }
 
-  function searchScreens({ access, text, flavor, product, category, viewport, limit = DEFAULT_LIMIT, offset = 0 }) {
+  // The capture months a Product has servable Versions in (optionally for one kind), newest first.
+  function listProductMonths({ access, id, kind }) {
+    getProduct({ access, id, kind });
+    const months = new Set();
+    for (const screen of library.screens) {
+      if (screen.productId !== id || (kind !== undefined && kindOf(screen) !== kind)) continue;
+      for (const version of servableVersions(screen)) months.add(monthOf(version.capturedAt));
+    }
+    return [...months].sort().reverse();
+  }
+
+  function searchScreens({ access, text, flavor, product, category, kind, month, viewport, limit = DEFAULT_LIMIT, offset = 0 }) {
     checkAccess(access);
+    checkKind(kind);
     if (!Number.isInteger(limit) || limit < 1) throw new LibraryError('invalid_argument', `limit must be a whole number of at least 1, got ${JSON.stringify(limit)}`);
     if (!Number.isInteger(offset) || offset < 0) throw new LibraryError('invalid_argument', `offset must be a whole number of at least 0, got ${JSON.stringify(offset)}`);
     if (flavor !== undefined) getFlavor({ access, id: flavor });
     if (product !== undefined) getProduct({ access, id: product });
 
     const words = (text ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-    const matches = servableScreens().filter((entry) => {
+    const matches = servableScreens({ month }).filter((entry) => {
       const { screen, versions } = entry;
+      if (kind !== undefined && kindOf(screen) !== kind) return false;
       if (flavor !== undefined && screen.flavor !== flavor) return false;
       if (product !== undefined && screen.productId !== product) return false;
       if (category !== undefined && productsById.get(screen.productId).category !== category) return false;
@@ -190,11 +241,65 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     const samePage = library.screens.filter((other) => other.productId === screen.productId
       && other.pageUrl === screen.pageUrl && other.viewport === screen.viewport);
     return {
+      kind: kindOf(screen),
       pageTitle: screen.pageTitle ?? null,
       pagePath: new URL(screen.pageUrl).pathname,
       section: screen.tileIndex + 1,
       sectionCount: Math.max(...samePage.map((other) => other.tileIndex)) + 1,
     };
+  }
+
+  function flowView(flow, screenCount) {
+    return { id: flow.id, productId: flow.productId, kind: flow.kind, name: flow.name, capturedAt: flow.capturedAt, month: monthOf(flow.capturedAt), screenCount };
+  }
+
+  // A Flow's Screens in its own order, each as it looked in the Flow's capture month. Screens that
+  // cannot be served are left out; a Flow with none left does not exist.
+  function flowScreens(flow) {
+    const byId = new Map(servableScreens({ month: monthOf(flow.capturedAt) }).map((entry) => [entry.screen.id, entry]));
+    return flow.screenIds.filter((id) => byId.has(id)).map((id) => byId.get(id));
+  }
+
+  function servableFlows() {
+    return library.flows
+      .map((flow) => ({ flow, entries: flowScreens(flow) }))
+      .filter(({ entries }) => entries.length > 0);
+  }
+
+  function listFlows({ access, kind, product, month, name }) {
+    checkAccess(access);
+    checkKind(kind);
+    if (product !== undefined) getProduct({ access, id: product });
+    return servableFlows()
+      .filter(({ flow }) => (kind === undefined || flow.kind === kind)
+        && (product === undefined || flow.productId === product)
+        && (month === undefined || monthOf(flow.capturedAt) === month)
+        && (name === undefined || flow.name === name))
+      .map(({ flow, entries }) => flowView(flow, entries.length));
+  }
+
+  // The names Flows go by within a kind, with how many Flows, Products and Screens each covers.
+  function listFlowNames({ access, kind }) {
+    const flows = listFlows({ access, kind });
+    const names = [...new Set(flows.map((flow) => flow.name))].sort();
+    return names.map((name) => {
+      const named = flows.filter((flow) => flow.name === name);
+      return {
+        name,
+        flowCount: named.length,
+        productCount: new Set(named.map((flow) => flow.productId)).size,
+        screenCount: named.reduce((sum, flow) => sum + flow.screenCount, 0),
+      };
+    });
+  }
+
+  // Public access gets at most the first publicResultCap Screens of the Flow; screenCount is still the real count.
+  function getFlow({ access, id }) {
+    checkAccess(access);
+    const found = servableFlows().find(({ flow }) => flow.id === id);
+    if (!found) throw new LibraryError('unknown_flow', `No flow "${id}" in the library`);
+    const shown = access === 'public' ? found.entries.slice(0, publicResultCap) : found.entries;
+    return { ...flowView(found.flow, found.entries.length), screens: shown.map((entry) => screenView(entry, access)) };
   }
 
   // Answers which file an image key points at, or refuses. The only way the gallery turns a URL into a file.
@@ -213,5 +318,5 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     throw new LibraryError('unknown_image', 'No servable image has that key');
   }
 
-  return { listFlavors, listProducts, getFlavor, getProduct, searchScreens, getScreen, getScreenSize, getScreenSource, resolveImage };
+  return { listFlavors, listProducts, listProductMonths, getFlavor, getProduct, listFlows, listFlowNames, getFlow, searchScreens, getScreen, getScreenSize, getScreenSource, resolveImage };
 }

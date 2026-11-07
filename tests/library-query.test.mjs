@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createLibraryQuery, loadPublishedLibrary, LibraryError } from '../src/library-query.mjs';
+import { createLibraryQuery, loadPublishedLibrary, monthOf, LibraryError } from '../src/library-query.mjs';
 
 const fixtureDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'library');
 const library = loadPublishedLibrary(fixtureDir);
@@ -146,10 +146,98 @@ test('a screen reports the pixel size of its latest servable image', () => {
 
 test('a screen says which page it was cut from and which section of that page it is', () => {
   assert.deepEqual(query.getScreenSource({ access: 'public', id: 'example-shop.test__pay__desktop__t0' }), {
-    pageTitle: 'ชำระเงิน', pagePath: '/pay', section: 1, sectionCount: 2,
+    kind: 'website', pageTitle: 'ชำระเงิน', pagePath: '/pay', section: 1, sectionCount: 2,
   });
   assert.deepEqual(query.getScreenSource({ access: 'public', id: 'example-bank.test__funds__mobile__t0' }), {
-    pageTitle: 'กองทุนทั้งหมด Example Bank', pagePath: '/funds', section: 1, sectionCount: 1,
+    kind: 'website', pageTitle: 'กองทุนทั้งหมด Example Bank', pagePath: '/funds', section: 1, sectionCount: 1,
   });
   assert.throws(() => query.getScreenSource({ access: 'public', id: 'example-shop.test__pay__desktop__t1' }), (error) => error.code === 'unknown_screen');
+});
+
+// Kinds, capture months and Flows. The fixture library has only Website Screens and no Flows, so these
+// tests add a Mobile App Screen and two Flows to a copy of it.
+const version = (id, capturedAt) => ({ id, capturedAt, thaiRatio: null, blurState: 'done', facesBlurred: 0, imageKeyFull: `images/full/${'a'.repeat(64)}.jpg`, imageKeyPublic: `images/public/${'a'.repeat(64)}.jpg`, width: 390, height: 844 });
+const appScreen = (n, flavor, capturedAt) => ({
+  id: `example-bank.test__app${n}__mobile__t0`, productId: 'example-bank.test', kind: 'mobile-app', flavor,
+  viewport: 'mobile', pageUrl: `https://example-bank.test/app/${n}`, pageTitle: `App ${n}`, tileIndex: 0,
+  versions: [version(`example-bank.test__app${n}__mobile__t0@${capturedAt.slice(0, 10)}`, capturedAt)],
+});
+const withKinds = {
+  ...library,
+  screens: [...library.screens, appScreen(1, 'otp-step', '2026-09-20T09:00:00Z'), appScreen(2, 'otp-step', '2026-11-02T09:00:00Z'), appScreen(3, 'checkout', '2026-11-02T09:00:00Z')],
+  flows: [
+    { id: 'bank-onboarding', productId: 'example-bank.test', kind: 'mobile-app', name: 'Onboarding', capturedAt: '2026-11-02T09:00:00Z',
+      screenIds: ['example-bank.test__app3__mobile__t0', 'example-bank.test__app1__mobile__t0', 'example-bank.test__app2__mobile__t0'] },
+    { id: 'gov-onboarding', productId: 'example-gov.test', kind: 'website', name: 'Onboarding', capturedAt: '2026-11-03T09:00:00Z',
+      screenIds: ['example-gov.test__login__mobile__t0'] },
+    { id: 'empty-flow', productId: 'example-gov.test', kind: 'website', name: 'Nothing servable', capturedAt: '2026-11-03T09:00:00Z',
+      screenIds: ['example-hidden.test__a__desktop__t0'] },
+  ],
+};
+const kindQuery = createLibraryQuery(withKinds);
+
+test('a screen with no kind is a website screen, and products list the kinds they have', () => {
+  assert.equal(query.getScreenSource({ access: 'public', id: 'example-bank.test__funds__mobile__t0' }).kind, 'website');
+  assert.deepEqual(query.getProduct({ access: 'public', id: 'example-bank.test' }).kinds, ['website']);
+  assert.deepEqual(kindQuery.getProduct({ access: 'public', id: 'example-bank.test' }).kinds, ['website', 'mobile-app']);
+});
+
+test('products and screens narrow to a kind, with counts for that kind only', () => {
+  assert.deepEqual(kindQuery.listProducts({ access: 'public', kind: 'mobile-app' }).map((product) => [product.id, product.screenCount]), [['example-bank.test', 3]]);
+  assert.deepEqual(kindQuery.listProducts({ access: 'public', kind: 'website' }).map((product) => [product.id, product.screenCount]), [['example-bank.test', 2], ['example-shop.test', 1], ['example-gov.test', 1]]);
+  assert.deepEqual(kindQuery.listProducts({ access: 'public', kind: 'web-app' }), []);
+  assert.deepEqual(kindQuery.listProducts({ access: 'public', kind: 'mobile-app', category: 'shopping' }), []);
+  assert.equal(kindQuery.searchScreens({ access: 'public', kind: 'mobile-app' }).total, 3);
+  assert.throws(() => kindQuery.getProduct({ access: 'public', id: 'example-shop.test', kind: 'mobile-app' }), (error) => error.code === 'unknown_product');
+  assert.throws(() => kindQuery.listProducts({ access: 'public', kind: 'tablet' }), (error) => error.code === 'invalid_argument');
+});
+
+test('an unknown kind in the library is refused when it loads', () => {
+  const broken = { ...withKinds, screens: [{ ...appScreen(9, 'otp-step', '2026-11-02T09:00:00Z'), kind: 'tablet' }] };
+  assert.throws(() => createLibraryQuery(broken), /unknown kind tablet/);
+});
+
+test('a product lists its capture months newest first, and a month shows screens as they were then', () => {
+  assert.deepEqual(kindQuery.listProductMonths({ access: 'public', id: 'example-bank.test' }), ['2026-11', '2026-10', '2026-09']);
+  assert.deepEqual(kindQuery.listProductMonths({ access: 'public', id: 'example-bank.test', kind: 'mobile-app' }), ['2026-11', '2026-09']);
+  assert.deepEqual(kindQuery.listProductMonths({ access: 'public', id: 'example-bank.test', kind: 'website' }), ['2026-11', '2026-10']);
+  const october = kindQuery.searchScreens({ access: 'member', product: 'example-bank.test', kind: 'website', month: '2026-10' });
+  assert.deepEqual(everyScreenId(october.results), ['example-bank.test__funds__desktop__t0']);
+  const september = kindQuery.searchScreens({ access: 'member', product: 'example-bank.test', kind: 'mobile-app', month: '2026-09' });
+  assert.deepEqual(everyScreenId(september.results), ['example-bank.test__app1__mobile__t0']);
+  // A Screen with no newer Version in the month is still there; the month never hides it.
+  assert.equal(kindQuery.searchScreens({ access: 'member', product: 'example-bank.test', kind: 'mobile-app', month: '2026-11' }).total, 3);
+});
+
+test('a capture late on the last day of a month in UTC belongs to the next month in Bangkok', () => {
+  assert.equal(monthOf('2026-10-31T20:00:00Z'), '2026-11');
+  assert.equal(monthOf('2026-10-31T16:59:00Z'), '2026-10');
+});
+
+test('flows list by product, kind, month and name; a flow with nothing servable does not exist', () => {
+  assert.deepEqual(kindQuery.listFlows({ access: 'public' }).map((flow) => [flow.id, flow.screenCount]), [['bank-onboarding', 3], ['gov-onboarding', 1]]);
+  assert.deepEqual(kindQuery.listFlows({ access: 'public', product: 'example-bank.test' }).map((flow) => flow.id), ['bank-onboarding']);
+  assert.deepEqual(kindQuery.listFlows({ access: 'public', kind: 'website' }).map((flow) => flow.id), ['gov-onboarding']);
+  assert.deepEqual(kindQuery.listFlows({ access: 'public', month: '2026-10' }), []);
+  assert.deepEqual(kindQuery.listFlows({ access: 'public', name: 'Onboarding' }).map((flow) => flow.id), ['bank-onboarding', 'gov-onboarding']);
+  assert.deepEqual(kindQuery.listFlowNames({ access: 'public' }), [{ name: 'Onboarding', flowCount: 2, productCount: 2, screenCount: 4 }]);
+  assert.throws(() => kindQuery.getFlow({ access: 'public', id: 'empty-flow' }), (error) => error.code === 'unknown_flow');
+  assert.deepEqual(library.flows, []);
+  assert.deepEqual(query.listFlows({ access: 'public' }), []);
+});
+
+test('a flow returns its screens in its own order, as they looked in its month, and public access caps them', () => {
+  const flow = kindQuery.getFlow({ access: 'public', id: 'bank-onboarding' });
+  assert.deepEqual(everyScreenId(flow.screens), ['example-bank.test__app3__mobile__t0', 'example-bank.test__app1__mobile__t0', 'example-bank.test__app2__mobile__t0']);
+  assert.equal(flow.month, '2026-11');
+  const capped = createLibraryQuery(withKinds, { publicResultCap: 2 });
+  const cappedFlow = capped.getFlow({ access: 'public', id: 'bank-onboarding' });
+  assert.equal(cappedFlow.screens.length, 2);
+  assert.equal(cappedFlow.screenCount, 3);
+  assert.equal(capped.getFlow({ access: 'member', id: 'bank-onboarding' }).screens.length, 3);
+});
+
+test('a flow never shows a screen that is blocked or still pending', () => {
+  const blocking = createLibraryQuery(withKinds, { isBlocked: ({ screen }) => screen.id === 'example-bank.test__app1__mobile__t0' });
+  assert.deepEqual(everyScreenId(blocking.getFlow({ access: 'member', id: 'bank-onboarding' }).screens), ['example-bank.test__app3__mobile__t0', 'example-bank.test__app2__mobile__t0']);
 });

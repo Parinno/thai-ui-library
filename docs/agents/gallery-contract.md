@@ -32,6 +32,7 @@ Image keys are content-addressed: `<sha256>` is the hash of the file's own bytes
     {
       "id": "bblam.co.th__fund__desktop__t0",
       "productId": "bblam.co.th",
+      "kind": "website",                // optional: "website" | "web-app" | "mobile-app"; absent = "website"
       "flavor": "fund-list",            // flavor id, or "page-chrome"
       "viewport": "desktop",            // "desktop" | "mobile"
       "pageUrl": "https://www.bblam.co.th/...",
@@ -51,14 +52,30 @@ Image keys are content-addressed: `<sha256>` is the hash of the file's own bytes
         }
       ]
     }
+  ],
+  "flows": [                            // optional; absent = no Flows
+    {
+      "id": "bblam.co.th__onboarding__2026-11",
+      "productId": "bblam.co.th",
+      "kind": "website",
+      "name": "Onboarding",             // the task; Flows with the same name are compared across Products
+      "capturedAt": "2026-11-06T09:00:00Z",
+      "screenIds": ["bblam.co.th__fund__desktop__t0"]   // Screen ids, in the order of the task
+    }
   ]
 }
 ```
+
+A Product's kinds are not stored; the query service derives them from its Screens. A capture month is the Bangkok-time month of a Version's `capturedAt`; a month shows each Screen as its latest Version up to the end of that month.
 
 ## Servable rule (owned by the query service)
 
 A Version is servable when `blurState = "done"` AND it is not blocked (hook only; blocking is #29) AND its Screen's Flavor is not `page-chrome`. A Screen is shown only if it has at least one servable Version. Pending/failed Versions never reach a page or an image URL.
 
+A Flow lists only its servable Screens, in its own order, each as it looked in the Flow's capture month; a Flow with none does not exist. Public access returns at most the first 12 of a Flow's Screens and still reports the real `screenCount`.
+
 ## Query service results
 
 Every Screen result: `{ id, flavor, product, viewport, capturedAt, imageUrl, thaiRatio }` (latest servable Version). Access level `public` returns the public-variant URL and caps counts; `member` returns the full-res URL.
+
+Product results also carry `kinds`. Screen results stay these seven fields; a Screen's `kind` comes from `getScreenSource`. `searchScreens` also filters by `kind` and by `month` (`"YYYY-MM"`), `listProducts` and `getProduct` by `kind`, and `listProductMonths` gives a Product's capture months, newest first. Flows: `listFlows` (by `kind`, `product`, `month`, `name`), `listFlowNames` (per `kind`) and `getFlow`.

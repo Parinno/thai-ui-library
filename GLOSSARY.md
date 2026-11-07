@@ -35,3 +35,7 @@ _Avoid_: Snapshot, revision
 **Flavor**:
 The kind of Screen, such as a pricing page or an OTP step. A Flavor may have narrower sub-Flavors.
 _Avoid_: Tag, category, pattern (when you mean a Screen kind)
+
+**Flow**:
+An ordered sequence of Screens for one task in one Product, such as onboarding or top-up, captured on one date.
+_Avoid_: Journey, funnel, user flow
