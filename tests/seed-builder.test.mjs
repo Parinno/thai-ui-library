@@ -90,7 +90,7 @@ test('category rules: suffix, Thai and English keywords, fallback to Other', () 
   assert.equal(assignCategory({ domain: 'x.co.th', title: 'Best Hotel deals', keywords: 'travel, flight' }), 'Travel/Transport');
   assert.equal(assignCategory({ domain: 'x.co.th', title: 'โรงพยาบาลกรุงเทพ' }), 'Health');
   assert.equal(assignCategory({ domain: 'x.co.th', title: 'Hello' }), 'Other');
-  assert.equal(assignCategory({ domain: 'big-slot-88.com', title: 'Welcome' }), 'excluded');
+  assert.equal(assignCategory({ domain: 'bigslot88.com', title: 'Welcome' }), 'excluded');
   assert.equal(assignCategory({ domain: 'x.co.th', title: 'ธนาคาร' }, { 'x.co.th': 'Telecom' }), 'Telecom');
   assert.equal(assignCategory({ domain: 'cinema.com', title: 'โปรแกรมหนัง รอบฉาย' }), 'Other', 'กรม inside โปรแกรม is not a ministry');
 });
@@ -122,6 +122,12 @@ test('category rules match English keywords as whole words or whole hostname lab
   assert.equal(assignCategory({ domain: 'x.co.th', title: 'Jav Script tips' }), 'excluded', 'jav as a word is still excluded');
   assert.equal(assignCategory({ domain: 'x.co.th', title: 'Javascript tutor' }), 'Education', 'javascript is not jav');
   assert.equal(assignCategory({ domain: 'slot-88.com', title: '' }), 'excluded', 'slot as a part of a hyphenated label');
+  for (const domain of ['ufabet168.com', 'ufabet.com', 'slotxo.net', 'pgslot.co', 'betflik.com', 'bigslot88.com']) {
+    assert.equal(assignCategory({ domain, title: '' }), 'excluded', `${domain} is a compound gambling name`);
+  }
+  for (const domain of ['business.co.th', 'alphabet.co.th', 'simple.in.th', 'timeslot.co.th', 'manufacture.co.th']) {
+    assert.notEqual(assignCategory({ domain, title: '' }), 'excluded', `${domain} is a normal word`);
+  }
   assert.equal(assignCategory({ domain: 'slotted.co.th', title: 'Slotted shelves' }), 'Other', 'slotted is not slot');
   assert.equal(assignCategory({ domain: 'x.co.th', title: 'ขนส่ง โรงพยาบาลกรุงเทพ' }), 'Health', 'Thai keywords still match inside Thai text');
 });

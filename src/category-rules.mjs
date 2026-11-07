@@ -42,6 +42,12 @@ const KEYWORDS = {
 // Thai gambling sites cluster on these TLDs and on names ending in lucky numbers (fox888, heng2525).
 const GAMBLING_DOMAIN = /\.(vip|bet|casino|pub|win|cool)$|^[a-z-]+\d{3,}\.[a-z]+$/;
 
+// Compound junk names (ufabet168, slotxo, bigslot88) have no '.' or '-' to split on, so these fragments match
+// anywhere in the hostname, never in page text. Short ones like ufa (manufacture), bet (alphabet) and
+// slot (timeslot) also occur in normal words, so only longer, distinctive fragments belong here.
+const GAMBLING_AND_ADULT_HOSTNAME_FRAGMENTS = ['ufabet', 'betflik', 'betflix', 'slotxo', 'pgslot', 'bigslot', 'slotgame',
+  'slot88', 'casino', 'baccarat', 'pornhub', 'xvideos', 'xnxx', 'hentai'];
+
 const THAI = /\p{Script=Thai}/u;
 const wordsIn = (value) => value.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
@@ -58,7 +64,8 @@ export function assignCategory(page, overrides = {}) {
   const domainLabels = domain.split(/[.-]/);
   const text = [page.title, page.keywords, page.description, page.siteName].filter(Boolean).join(' ').toLowerCase();
   const textWords = wordsIn(text);
-  const excluded = KEYWORDS[EXCLUDED].some((word) => hits(word, domainLabels, textWords, text)) || GAMBLING_DOMAIN.test(domain);
+  const excluded = KEYWORDS[EXCLUDED].some((word) => hits(word, domainLabels, textWords, text)) || GAMBLING_DOMAIN.test(domain)
+    || GAMBLING_AND_ADULT_HOSTNAME_FRAGMENTS.some((fragment) => domain.includes(fragment));
   if (excluded) return EXCLUDED;
 
   for (const [suffix, category] of SUFFIX_RULES) if (domain.endsWith(suffix)) return category;
