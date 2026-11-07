@@ -1,8 +1,8 @@
-// The library's MCP server (#24): a thin wrapper over the gallery's query module (gallery-mvp src/library-query.mjs),
-// so the servable rule (blur done, not blocked, not page-chrome) and the public cap live in one place.
-// Access is fixed here to "public": no tool takes an access level, a key or a login, so a client cannot ask for
-// full-resolution images. Member access waits for the MCP key/login decision (see docs/adr/0005-mcp-access.md).
-// Images are served only through resolveImage, as the 720 px watermarked public variant.
+// The library's MCP server (#24): a thin wrapper over the gallery's query module (gallery-ia src/library-query.mjs),
+// so the servable rule (blur done, not blocked, not page-chrome, not an error page) lives in one place.
+// There is no membership (ADR 0005): nothing is capped and every image is full resolution. No tool takes an
+// access level, a key or a login. Images are served only through resolveImage: Screen images from images/full
+// and Product icons from images/icons.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -10,13 +10,20 @@ import { McpServer, ResourceTemplate, ResourceNotFoundError } from '@modelcontex
 import * as z from 'zod';
 import { inDomainList, loadDomainList } from './capture-ingest.mjs';
 
-export const ACCESS = 'public';
-export const IMAGE_URI_PREFIX = 'thai-ui-library://images/public/';
-const PUBLIC_IMAGE_FILE = /^[0-9a-f]{64}\.jpg$/;
+// The query module still checks an access argument, but both of its values answer the same (ADR 0005).
+const ACCESS = 'public';
+export const IMAGE_URI_PREFIX = 'thai-ui-library://images/';
+// The two folders of the store that are served, with the file names each may hold and their type.
+const SERVED_IMAGES = {
+  full: { file: /^[0-9a-f]{64}\.jpg$/, mimeType: 'image/jpeg' },
+  icons: { file: /^[0-9a-f]{64}\.png$/, mimeType: 'image/png' },
+};
 
-// Image keys look like images/public/<sha256>.jpg; clients see them as thai-ui-library://images/public/<sha256>.jpg.
+// Image keys look like images/full/<sha256>.jpg; clients see them as thai-ui-library://images/full/<sha256>.jpg.
+// The 720 px variant in images/public is no longer served, so it has no address.
 export function imageUrlFor(key) {
-  return key.startsWith('images/public/') ? `${IMAGE_URI_PREFIX}${key.slice('images/public/'.length)}` : null;
+  const folder = Object.keys(SERVED_IMAGES).find((name) => key.startsWith(`images/${name}/`));
+  return folder ? `${IMAGE_URI_PREFIX}${key.slice('images/'.length)}` : null;
 }
 
 // The published library, re-read whenever library.json is replaced (the publisher renames a new file in place),
@@ -40,28 +47,33 @@ export function createLibrarySource({ storeDir, libraryQuery, denyListFiles = []
 const json = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 1) }], structuredContent: value });
 const toolError = (error) => ({ isError: true, content: [{ type: 'text', text: error.code ? `${error.code}: ${error.message}` : error.message }] });
 
-// Reads the bytes of one public image the query module agrees to serve, or throws ResourceNotFoundError.
-export function readPublicImage({ current, storeDir, file }) {
-  const uri = `${IMAGE_URI_PREFIX}${file}`;
-  if (!PUBLIC_IMAGE_FILE.test(file)) throw new ResourceNotFoundError(uri, 'No servable image has that address');
+// Reads the bytes of one image the query module agrees to serve, or throws ResourceNotFoundError.
+// `folder` is full or icons, and `file` is the name inside it.
+export function readImage({ current, storeDir, folder, file }) {
+  const uri = `${IMAGE_URI_PREFIX}${folder}/${file}`;
+  const served = Object.hasOwn(SERVED_IMAGES, folder) ? SERVED_IMAGES[folder] : null;
+  if (!served || !served.file.test(file)) throw new ResourceNotFoundError(uri, 'No servable image has that address');
   let resolved;
   try {
-    resolved = current().query.resolveImage({ access: ACCESS, key: `images/public/${file}` });
+    resolved = current().query.resolveImage({ access: ACCESS, key: `images/${folder}/${file}` });
   } catch {
     throw new ResourceNotFoundError(uri, 'No servable image has that address');
   }
-  const publicDir = fs.realpathSync(path.join(storeDir, 'images/public'));
+  const folderDir = fs.realpathSync(path.join(storeDir, 'images', folder));
   const real = fs.realpathSync(resolved.filePath);
-  if (path.dirname(real) !== publicDir) throw new ResourceNotFoundError(uri, 'No servable image has that address');
-  return { uri, bytes: fs.readFileSync(real) };
+  if (path.dirname(real) !== folderDir) throw new ResourceNotFoundError(uri, 'No servable image has that address');
+  return { uri, mimeType: served.mimeType, bytes: fs.readFileSync(real) };
 }
 
 export function createMcpServer({ current, storeDir, version }) {
   const server = new McpServer(
     { name: 'thai-ui-library', version },
-    { instructions: 'Thai web UI reference library. Start with list_flavors (page kinds) or search_screens. Results are public: at most 12 per search, images are 720 px wide and watermarked, faces are blurred. Use get_screen_image to see a Screen.' },
+    { instructions: 'Thai web UI reference library. A Screen is one whole page at one size; a Section is one slice of it. Start with list_products (websites, web apps, mobile apps), list_flavors (section kinds, e.g. fund list) or search_sections. list_screens gives the whole pages of a product, in page order, with their Sections. Flows are tasks (e.g. onboarding) across Screens: list_flows, get_flow. Everything is returned, nothing is capped, and images are full resolution. Use get_section_image to see a Section.' },
   );
   const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+  const kind = z.enum(['website', 'web-app', 'mobile-app']);
+  const viewport = z.enum(['desktop', 'mobile']);
+  const month = z.string().describe('Capture month in Bangkok time, YYYY-MM');
   const call = (ask) => {
     try {
       return json(ask(current().query));
@@ -73,63 +85,67 @@ export function createMcpServer({ current, storeDir, version }) {
 
   server.registerTool('list_flavors', {
     title: 'List page kinds',
-    description: 'Every Flavor (page kind, e.g. fund list) that has servable Screens, with its Screen count. Page chrome (footers, cookie banners) is left out.',
+    description: 'Every Flavor (kind of section, e.g. fund list) that has servable Sections, with its Section count. Page chrome (footers, cookie banners) is left out.',
     inputSchema: z.object({}).strict(),
     annotations: readOnly,
   }, async () => call((query) => ({ flavors: query.listFlavors({ access: ACCESS }) })));
 
   server.registerTool('list_products', {
     title: 'List products',
-    description: 'Every Product (website) that has servable Screens, with its Screen count. Optionally only one category.',
-    inputSchema: z.object({ category: z.string().optional().describe('Category id, e.g. finance-investment') }).strict(),
+    description: 'Every Product (website, web app or mobile app) that has servable Sections, with its kinds, its page count (Screens at one size) and Section count, and its icon (iconUrl, iconWidth, iconHeight; null when it has none). Optionally only one kind or category; counts then cover that kind.',
+    inputSchema: z.object({
+      kind: kind.optional(),
+      category: z.string().optional().describe('Category id, e.g. finance-investment'),
+    }).strict(),
     annotations: readOnly,
-  }, async ({ category }) => call((query) => ({ products: query.listProducts({ access: ACCESS, category }) })));
+  }, async ({ kind: wanted, category }) => call((query) => ({ products: query.listProducts({ access: ACCESS, kind: wanted, category }) })));
 
-  server.registerTool('search_screens', {
-    title: 'Search Screens',
-    description: 'Screens matching every word of `text` (Flavor name, Thai Flavor name, tile text, page title) and the given filters, newest first. '
-      + 'Public results stop at 12 in total, whatever limit and offset ask for; `total` is the full match count.',
+  server.registerTool('search_sections', {
+    title: 'Search Sections',
+    description: 'Sections matching every word of `text` (Flavor name, Thai Flavor name, tile text, page title) and the given filters, newest first. `total` is the full match count; every match can be paged through with limit and offset.',
     inputSchema: z.object({
       text: z.string().optional(),
       flavor: z.string().optional().describe('Flavor id from list_flavors'),
       product: z.string().optional().describe('Product id from list_products'),
       category: z.string().optional(),
-      viewport: z.enum(['desktop', 'mobile']).optional(),
-      limit: z.number().int().min(1).optional().describe('Default 20; public results stop at 12'),
+      kind: kind.optional(),
+      month: month.optional(),
+      viewport: viewport.optional(),
+      limit: z.number().int().min(1).optional().describe('Default 20'),
       offset: z.number().int().min(0).optional(),
     }).strict(),
     annotations: readOnly,
   }, async (args) => call((query) => {
-    const { total, results } = query.searchScreens({ access: ACCESS, ...args });
+    const { total, results } = query.searchSections({ access: ACCESS, ...args });
     return { total, returned: results.length, results };
   }));
 
-  server.registerTool('get_screen', {
-    title: 'Get a Screen',
-    description: 'One Screen with all its servable Versions, newest first, plus where it was cut from (page title, path, section n of m) and its image size.',
-    inputSchema: z.object({ id: z.string().describe('Screen id from search_screens') }).strict(),
+  server.registerTool('get_section', {
+    title: 'Get a Section',
+    description: 'One Section with all its servable Versions, newest first, plus where it was cut from (kind, page id, page title, path, section n of m) and its image size.',
+    inputSchema: z.object({ id: z.string().describe('Section id from search_sections') }).strict(),
     annotations: readOnly,
   }, async ({ id }) => call((query) => ({
-    ...query.getScreen({ access: ACCESS, id }),
-    source: query.getScreenSource({ access: ACCESS, id }),
-    size: query.getScreenSize({ access: ACCESS, id }),
+    ...query.getSection({ access: ACCESS, id }),
+    source: query.getSectionSource({ access: ACCESS, id }),
+    size: query.getSectionSize({ access: ACCESS, id }),
   })));
 
-  server.registerTool('get_screen_image', {
-    title: 'Get a Screen image',
-    description: 'The image of a Screen\'s newest servable Version (or the given Version): 720 px wide, watermarked, faces blurred.',
-    inputSchema: z.object({ id: z.string().describe('Screen id'), version: z.string().optional().describe('Version id from get_screen') }).strict(),
+  server.registerTool('get_section_image', {
+    title: 'Get a Section image',
+    description: 'The full-resolution image of a Section\'s newest servable Version (or the given Version).',
+    inputSchema: z.object({ id: z.string().describe('Section id'), version: z.string().optional().describe('Version id from get_section') }).strict(),
     annotations: readOnly,
   }, async ({ id, version }) => {
     try {
-      const screen = current().query.getScreen({ access: ACCESS, id });
-      const chosen = version === undefined ? screen.versions[0] : screen.versions.find((candidate) => candidate.id === version);
-      if (!chosen) return toolError({ code: 'unknown_version', message: `Screen "${id}" has no servable Version "${version}"` });
-      const file = chosen.imageUrl.slice(IMAGE_URI_PREFIX.length);
-      const { uri, bytes } = readPublicImage({ current, storeDir, file });
+      const section = current().query.getSection({ access: ACCESS, id });
+      const chosen = version === undefined ? section.versions[0] : section.versions.find((candidate) => candidate.id === version);
+      if (!chosen) return toolError({ code: 'unknown_version', message: `Section "${id}" has no servable Version "${version}"` });
+      const [folder, file] = chosen.imageUrl.slice(IMAGE_URI_PREFIX.length).split('/');
+      const { uri, mimeType, bytes } = readImage({ current, storeDir, folder, file });
       return {
         content: [
-          { type: 'image', data: bytes.toString('base64'), mimeType: 'image/jpeg' },
+          { type: 'image', data: bytes.toString('base64'), mimeType },
           { type: 'text', text: JSON.stringify({ id, version: chosen.id, imageUrl: uri }) },
         ],
       };
@@ -139,14 +155,54 @@ export function createMcpServer({ current, storeDir, version }) {
     }
   });
 
+  server.registerTool('list_screens', {
+    title: 'List Screens',
+    description: 'The Screens (whole pages, one size each) of a product, kind, capture month or size, in page order. Each Screen carries its Sections in reading order, with their image addresses. A product has the same pages at both sizes.',
+    inputSchema: z.object({
+      product: z.string().optional().describe('Product id from list_products'),
+      kind: kind.optional(),
+      month: month.optional(),
+      viewport: viewport.optional(),
+    }).strict(),
+    annotations: readOnly,
+  }, async (args) => call((query) => {
+    const screens = query.listScreens({ access: ACCESS, ...args });
+    return { total: screens.length, screens };
+  }));
+
+  server.registerTool('get_screen', {
+    title: 'Get a Screen',
+    description: 'One Screen (a whole page at one size) with its Sections in reading order.',
+    inputSchema: z.object({ id: z.string().describe('Screen id from list_screens') }).strict(),
+    annotations: readOnly,
+  }, async ({ id }) => call((query) => query.getScreen({ access: ACCESS, id })));
+
+  server.registerTool('list_flows', {
+    title: 'List Flows',
+    description: 'Flows (a task such as onboarding, followed across a product\'s Screens) with the number of Screens in each. Flows with the same name can be compared across products.',
+    inputSchema: z.object({
+      product: z.string().optional().describe('Product id from list_products'),
+      kind: kind.optional(),
+      month: month.optional(),
+      name: z.string().optional().describe('Flow name, e.g. Onboarding'),
+    }).strict(),
+    annotations: readOnly,
+  }, async (args) => call((query) => ({ flows: query.listFlows({ access: ACCESS, ...args }) })));
+
+  server.registerTool('get_flow', {
+    title: 'Get a Flow',
+    description: 'One Flow with its Sections in the order of the task, each as it looked in the Flow\'s capture month.',
+    inputSchema: z.object({ id: z.string().describe('Flow id from list_flows') }).strict(),
+    annotations: readOnly,
+  }, async ({ id }) => call((query) => query.getFlow({ access: ACCESS, id })));
+
   // No list callback: the library is browsed through the tools, not downloaded in bulk.
-  server.registerResource('screen-image', new ResourceTemplate(`${IMAGE_URI_PREFIX}{file}`, { list: undefined }), {
-    title: 'Screen image (public)',
-    description: 'A public Screen image by the imageUrl a tool returned.',
-    mimeType: 'image/jpeg',
-  }, async (_uri, { file }) => {
-    const { uri, bytes } = readPublicImage({ current, storeDir, file: String(file) });
-    return { contents: [{ uri, mimeType: 'image/jpeg', blob: bytes.toString('base64') }] };
+  server.registerResource('image', new ResourceTemplate(`${IMAGE_URI_PREFIX}{folder}/{file}`, { list: undefined }), {
+    title: 'Section image or product icon',
+    description: 'A full-resolution Section image or a product icon, by the imageUrl or iconUrl a tool returned.',
+  }, async (_uri, { folder, file }) => {
+    const { uri, mimeType, bytes } = readImage({ current, storeDir, folder: String(folder), file: String(file) });
+    return { contents: [{ uri, mimeType, blob: bytes.toString('base64') }] };
   });
 
   return server;
