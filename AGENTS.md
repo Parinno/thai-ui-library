@@ -2,6 +2,10 @@
 
 Reference library of Thai web and app UI, for agents (MCP) first and people second. Background from the first session is in `CONTEXT.md`.
 
+## Spec
+
+`SPEC.md` describes how capture reaches production: jobs, schedules, the data service, B2 upload, the gallery's read path, guards and monitoring. If you change any of these, update `SPEC.md` and its Mermaid flow in the same commit.
+
 ## Agent skills
 
 ### Issue tracker

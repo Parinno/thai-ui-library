@@ -1,0 +1,132 @@
+# Capture to production: spec
+
+How a Screen gets from a Thai website to the public gallery. This describes the system as it runs today. Operating detail (env vars, manual runs, ledger format) lives in `docs/agents/daily-capture.md` and `collector/README.md`; decisions live in `docs/adr/`.
+
+## Goal
+
+Every day, without anyone at the keyboard, capture new Thai sites and fill in missing pages of known ones, then publish the result to the hosted gallery.
+
+## Scope
+
+In scope: the daily capture jobs, the after-collector data service, the B2 upload, the gallery's read path, and the health check.
+
+Out of scope: tagging and Flavors (ADR 0002), the MCP server (ADR 0005), Mobile App capture, and cleanup of local disk (see Open questions).
+
+## Flow
+
+```mermaid
+flowchart TD
+  seed["seed-refresh<br/>Mon 10:00"] -->|appends new hosts| queue[("seed/queue.jsonl")]
+
+  queue --> new["collector, MODE=new<br/>daily 06:00, 15 sites"]
+  ledger[("state/captured-hosts.json<br/>ledger")] --> backfill["collector-backfill, MODE=backfill<br/>daily 07:00, 15 sites"]
+  new -->|"waits for lock<br/>up to 4 h"| backfill
+
+  new --> captures[("captures/YYYY-MM-DD<br/>screenshots + results.json")]
+  backfill --> captures
+  new --> runs[("state/runs/*.json<br/>run records")]
+  backfill --> runs
+  new --> ledger
+  backfill --> ledger
+
+  tick["after-collector<br/>launchd, every 10 min"] --> busy{"collector<br/>holds the lock?"}
+  runs --> tick
+  busy -->|yes| wait["log 'wait for the next tick'<br/>exit"]
+  busy -->|no, finished runs waiting| run["data-service run"]
+  busy -->|no, nothing new| idle["exit"]
+
+  subgraph mac["data-service run (on the Mac)"]
+    direction TB
+    ingest["ingest<br/>shots → Postgres + storage/raw"] --> cut["blur step<br/>cut Screens, write full + public JPEGs"]
+    cut --> icons["icons<br/>fetch Product icons"]
+    icons --> publish["publish<br/>rewrite library.json"]
+    publish --> cap{"bucket + new bytes<br/>> 9 GB?"}
+    cap -->|no| upload["upload<br/>missing images first,<br/>library.json last"]
+    cap -->|yes| refuse["refuse upload<br/>report.upload.error"]
+  end
+
+  run --> ingest
+  captures --> ingest
+  publish --> store[("published-sample/<br/>library.json + images/")]
+  store --> upload
+  upload --> b2[("Backblaze B2<br/>thai-ui-library-parin/published/")]
+
+  b2 -->|"read-only key, per request"| gallery["Gallery on Vercel<br/>thai-ui-library.vercel.app"]
+
+  health["capture-health.mjs<br/>Orca precheck"] -.reads.-> runs
+  health -.reads.-> status[("data-service/after-collector.json")]
+  run --> status
+```
+
+## Components
+
+| Component | Where it runs | Trigger | Code |
+|---|---|---|---|
+| Seed refresh | Mac, launchd `com.parin.thai-ui-library.seed-refresh` | Mon 10:00 | `scripts/refresh-seed-queue.mjs` |
+| Collector (new) | Mac, launchd `com.parin.thai-ui-library.collector` | Daily 06:00 | `scripts/capture-batch.mjs`, pinned by `collector/deploy.sh` |
+| Collector (backfill) | Mac, launchd `com.parin.thai-ui-library.collector-backfill` | Daily 07:00 | same script, `MODE=backfill` |
+| After-collector | Mac, launchd `com.parin.thai-ui-library.data-service-after-collector` | Every 600 s, and at load | `scripts/after-collector.mjs`, pinned copy in `~/thai-ui-library-data/tooling/data-service-<sha>` |
+| Data service | Mac, started by the after-collector | Per finished run | `scripts/data-service.mjs` |
+| Publisher | Mac, Python, called by the data service | Per finished run | `publisher/`, pinned copy in `~/thai-ui-library-data/tooling/publisher-<sha>` |
+| Postgres | Mac, `docker-compose.yml` | Always on | `db/` |
+| Image and library store | Backblaze B2, private bucket `thai-ui-library-parin` | Written by upload | `src/storage.mjs` |
+| Gallery | Vercel project `thai-ui-library` | Per page request | `gallery/`, `src/library-query.mjs` |
+| Health check | Mac, Orca automation precheck | Orca schedule | `scripts/capture-health.mjs` |
+
+## Behaviour
+
+### Capture
+
+- A site is its home page plus up to 11 more pages (one per page kind), at Desktop and Mobile.
+- Only one collector holds `state/capture-batch.lock` at a time. Backfill waits up to 4 h for the 06:00 run to finish.
+- Every run writes a record to `state/runs/<runId>.json` with its status (`success`, `partial`, or a failure), counts, heartbeat, and free disk. Exit 2 means `partial` and is a normal outcome.
+
+### After-collector
+
+- Each tick is a short process. With nothing new to do it only reads a few JSON files and exits.
+- It never runs while a collector holds the capture lock. Finished runs wait, then go through together in one `data-service run`.
+- The outcome of each run is recorded in `data-service/after-collector.json` (`done`, `retrying`, `gave_up`, with the summary). `--retry <runId>` clears a run so the next tick tries it again.
+- Hosts on the blocklist or in quarantine are never published, including the lists the collector run itself used.
+
+### Publish
+
+- `library.json` is rebuilt from every Version in state `done`. A Screen is only included if its full and public images exist in the local `published-sample/images/` (`storeHas` in `library-publish.mjs`).
+- Image keys are content hashes (`images/<variant>/<sha256>.jpg`), so the same image is never stored twice.
+
+### Upload and serve
+
+- Credentials come from `~/thai-ui-library-data/.env`, loaded through `DATA_SERVICE_ENV_FILE` in the after-collector plist. The Mac uses the `thai-ui-library-mac` key (read and write on the bucket). Vercel uses `thai-ui-library-vercel-ro` (read only, `published/` only). The master key is never used by code.
+- Only images the bucket does not have are sent. `library.json` goes last, so the gallery never points at an image that is not there yet.
+- Before sending, the upload checks bucket size plus new bytes against 9 GB (the free tier is 10 GB and the account cap is $0). Over the limit, nothing is sent and the error is in the run report.
+- The gallery reads `library.json` and images from B2 on request. A new publish shows up on prod without a redeploy.
+
+## Guards
+
+| Guard | Rule |
+|---|---|
+| Disk | Collector refuses to start, or stops early, under `MIN_FREE_GB` (20) |
+| Lock | One collector at a time; one after-collector tick at a time; one data-service command at a time |
+| Bad host | 3 hard fails puts a host in `data/quarantine.txt` |
+| Takedown | `data/blocklist.txt` hosts are never captured or published |
+| Storage cost | Upload refuses to take the bucket past 9 GB |
+
+## Monitoring
+
+`scripts/capture-health.mjs` prints one line per problem in the last 24 h and exits 0 when something needs attention (Orca wakes the agent only on exit 0). It flags:
+
+- no collector run in the window, or a run with no heartbeat for over 30 min
+- a run that ended in failure, or more than 30% of its sites failed or denied
+- under 30 GB free
+- a missing after-collector status file, a finished run not picked up after 30 min, a run not `done` after 2 h, ingest errors, or failed cuts
+- a launchd job whose last exit code is bad (0 and 2 are fine for the collectors, 0 for the rest)
+
+Known false alarm: "not picked up after 30 min" fires while a backfill still holds the lock and the after-collector is waiting on purpose.
+
+## Open questions
+
+- Local disk cleanup. Originals (`captures/`, `storage/raw`) are only on the Mac. `published-sample/images` cannot be deleted yet, because publish would drop every Screen whose image is missing locally and the next upload would remove them from prod.
+- The health check should not count a finished run as stuck while the capture lock is held.
+
+## Keeping this spec current
+
+Any change to a job, schedule, path, guard, key, or step in the flow above updates this file in the same commit. See `AGENTS.md`.
