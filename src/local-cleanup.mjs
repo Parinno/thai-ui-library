@@ -1,0 +1,122 @@
+// Frees local disk once the images are safely on Backblaze B2. Two kinds of local copy are deleted, and only when
+// every check passes; anything that cannot be confirmed is kept and counted under its reason.
+//   storage/raw/<sha256>.jpg      the whole-page shot. Deleted when every Version cut from it is 'done' and both its
+//                                 full and public images are on B2 with the same size as the local file.
+//   captures/<date>/shots/*.jpg   the collector's shots. Deleted for a day before today (Bangkok) when every collector
+//                                 run that wrote to the folder is 'done' in the after-collector status.
+// The published store's images/ stay on this Mac on purpose: the local gallery, the local MCP server and the
+// Product icon step read them. results.json and other small files in a capture folder are never touched.
+import fs from 'node:fs';
+import path from 'node:path';
+
+const DATE_FOLDER = /^\d{4}-\d{2}-\d{2}$/;
+const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+export const bangkokDate = (now) => new Date(now.getTime() + BANGKOK_OFFSET_MS).toISOString().slice(0, 10);
+
+const emptyPart = () => ({ files: 0, bytes: 0, kept: {} });
+
+function keep(part, reason) {
+  part.kept[reason] = (part.kept[reason] ?? 0) + 1;
+}
+
+function remove(part, file, size, { dryRun, errors }) {
+  if (!dryRun) {
+    try {
+      fs.unlinkSync(file);
+    } catch (error) {
+      errors.push({ file, error: error.message });
+      return;
+    }
+  }
+  part.files++;
+  part.bytes += size;
+}
+
+async function rawShots(db, onBucket, { storageDir, storeDir, dryRun, errors }) {
+  const part = emptyPart();
+  const rawDir = path.join(storageDir, 'raw');
+  if (!fs.existsSync(rawDir)) return part;
+
+  const { rows } = await db.query(
+    `SELECT image_key_full AS raw_key, blur_state, image_key_blurred, image_key_public
+       FROM screen_version WHERE capture_id IS NOT NULL AND image_key_full LIKE 'raw/%'`,
+  );
+  const versionsByRaw = new Map();
+  for (const row of rows) versionsByRaw.set(row.raw_key, [...(versionsByRaw.get(row.raw_key) ?? []), row]);
+
+  const sameSizeOnBucket = (key) => {
+    const there = onBucket.get(key);
+    if (!there) return 'image not on B2';
+    const local = path.join(storeDir, key);
+    if (!fs.existsSync(local)) return 'no local image to compare with B2';
+    return fs.statSync(local).size === there.size ? null : 'image size differs from B2';
+  };
+
+  for (const name of fs.readdirSync(rawDir)) {
+    if (!name.endsWith('.jpg')) continue;
+    const file = path.join(rawDir, name);
+    const versions = versionsByRaw.get(`raw/${name}`);
+    if (!versions) {
+      keep(part, 'no Version in the database');
+      continue;
+    }
+    if (versions.some((version) => version.blur_state !== 'done' || !version.image_key_blurred || !version.image_key_public)) {
+      keep(part, 'a Version is not done');
+      continue;
+    }
+    const problem = versions.flatMap((version) => [version.image_key_blurred, version.image_key_public]).map(sameSizeOnBucket).find(Boolean);
+    if (problem) {
+      keep(part, problem);
+      continue;
+    }
+    remove(part, file, fs.statSync(file).size, { dryRun, errors });
+  }
+  return part;
+}
+
+function captureShots({ capturesDir, runs, status, now, knownShotFolders, dryRun, errors }) {
+  const part = { ...emptyPart(), folders: [] };
+  if (!fs.existsSync(capturesDir)) return part;
+  const today = bangkokDate(now);
+  const known = new Set(knownShotFolders.map((folder) => path.resolve(folder)));
+  const statusRuns = status.runs ?? {};
+
+  for (const name of fs.readdirSync(capturesDir).filter((entry) => DATE_FOLDER.test(entry)).sort()) {
+    const folder = path.join(capturesDir, name);
+    const shotsDir = path.join(folder, 'shots');
+    if (known.has(path.resolve(shotsDir)) || !fs.existsSync(shotsDir)) continue;
+    const shots = fs.readdirSync(shotsDir).filter((file) => file.endsWith('.jpg'));
+    if (shots.length === 0) continue;
+
+    let reason = null;
+    const folderRuns = runs.filter((run) => run.config?.out && path.resolve(run.config.out) === folder);
+    if (name >= today) reason = 'today or later';
+    else if (folderRuns.length === 0) reason = 'no collector run record for the folder';
+    else if (folderRuns.some((run) => statusRuns[run.runId]?.state !== 'done')) reason = 'a collector run is not done';
+    if (reason) {
+      part.folders.push({ folder: name, kept: reason, shots: shots.length });
+      shots.forEach(() => keep(part, reason));
+      continue;
+    }
+    let freed = 0;
+    for (const file of shots) {
+      const full = path.join(shotsDir, file);
+      const size = fs.statSync(full).size;
+      remove(part, full, size, { dryRun, errors });
+      freed += size;
+    }
+    part.folders.push({ folder: name, deleted: shots.length, bytes: freed });
+  }
+  return part;
+}
+
+// bucket: { list() -> [{ key, size }] } scoped to the published prefix. status: the after-collector status file.
+// runs: the collector's run records. Call it only after an upload that succeeded in the same run.
+export async function cleanupLocalCopies({ db, bucket, storageDir, storeDir, capturesDir, runs, status, now = new Date(), knownShotFolders = [], dryRun = false }) {
+  const onBucket = new Map((await bucket.list()).map((object) => [object.key, object]));
+  const errors = [];
+  const raw = await rawShots(db, onBucket, { storageDir, storeDir, dryRun, errors });
+  const shots = captureShots({ capturesDir, runs, status, now, knownShotFolders, dryRun, errors });
+  return { dryRun, raw, shots, bytesFreed: raw.bytes + shots.bytes, errors };
+}

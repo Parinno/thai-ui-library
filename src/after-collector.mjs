@@ -116,7 +116,13 @@ export function classifyOutcome({ exitCode, report }) {
   if (exitCode === 1 && report) {
     const ingestErrors = (report.ingest ?? []).reduce((sum, r) => sum + r.errors.length, 0);
     const stillPending = report.blur?.stillPending ?? 0;
-    if (ingestErrors === 0 && stillPending === 0 && report.publish) return { result: 'done_with_problems', reason: `${report.blur?.failed ?? 0} blur failed (kept private)` };
+    if (ingestErrors === 0 && stillPending === 0 && report.publish) {
+      const problems = [];
+      if (report.blur?.failed) problems.push(`${report.blur.failed} blur failed (kept private)`);
+      const cleanupErrors = report.cleanup?.error ?? (report.cleanup?.errors?.length ? `${report.cleanup.errors.length} files not deleted` : null);
+      if (cleanupErrors) problems.push(`cleanup: ${cleanupErrors}`);
+      return { result: 'done_with_problems', reason: problems.join('; ') || 'exit 1 with nothing to report' };
+    }
     return { result: 'retry', reason: `${ingestErrors} ingest errors, ${stillPending} blur still pending` };
   }
   return { result: 'retry', reason: `exit ${exitCode}` };
@@ -160,6 +166,9 @@ export function summarize(report) {
     ingestErrors: ingest.reduce((sum, r) => sum + r.errors.length, 0),
     blur: report.blur ? { done: report.blur.done, failed: report.blur.failed, stillPending: report.blur.stillPending, facesBlurred: report.blur.facesBlurred } : null,
     icons: report.icons ? { added: report.icons.added.length, failed: report.icons.failed.length } : null,
+    cleanup: report.cleanup && !report.cleanup.error
+      ? { dryRun: report.cleanup.dryRun, rawFiles: report.cleanup.raw.files, shotFiles: report.cleanup.shots.files, bytesFreed: report.cleanup.bytesFreed, errors: report.cleanup.errors.length }
+      : null,
     publish: report.publish ? { screens: report.publish.screens, fromDataService: report.publish.fromDataService, keptFromBefore: report.publish.keptFromBefore, sameImageAsExisting: report.publish.sameImageAsExisting } : null,
   };
 }

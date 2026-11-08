@@ -10,7 +10,7 @@ Every day, without anyone at the keyboard, capture new Thai sites and fill in mi
 
 In scope: the daily capture jobs, the after-collector data service, the B2 upload, the gallery's read path, and the health check.
 
-Out of scope: tagging and Flavors (ADR 0002), the MCP server (ADR 0005), Mobile App capture, and cleanup of local disk (see Open questions).
+Out of scope: tagging and Flavors (ADR 0002), the MCP server (ADR 0005), Mobile App capture, and deleting the published store's `images/` from the Mac (see Open questions).
 
 ## Flow
 
@@ -43,6 +43,7 @@ flowchart TD
     publish --> cap{"bucket + new bytes<br/>> 9 GB?"}
     cap -->|no| upload["upload<br/>missing images first,<br/>library.json last"]
     cap -->|yes| refuse["refuse upload<br/>report.upload.error"]
+    upload -->|upload ok| sweep["cleanup<br/>delete local raw shots and old capture shots<br/>that B2 and the database confirm"]
   end
 
   run --> ingest
@@ -52,6 +53,10 @@ flowchart TD
   upload --> b2[("Backblaze B2<br/>thai-ui-library-parin/published/")]
 
   b2 -->|"read-only key, per request"| gallery["Gallery on Vercel<br/>thai-ui-library.vercel.app"]
+
+  sweep -.deletes.-> captures
+  sweep -.deletes.-> raw[("storage/raw")]
+  ingest -.writes.-> raw
 
   health["capture-health.mjs<br/>Orca precheck"] -.reads.-> runs
   health -.reads.-> status[("data-service/after-collector.json")]
@@ -100,6 +105,14 @@ flowchart TD
 - Before sending, the upload checks bucket size plus new bytes against 9 GB (the free tier is 10 GB and the account cap is $0). Over the limit, nothing is sent and the error is in the run report.
 - The gallery reads `library.json` and images from B2 on request. A new publish shows up on prod without a redeploy.
 
+### Local cleanup
+
+- At the end of `data-service run`, and only when the upload in that same run succeeded (not skipped, refused or failed), the run sweeps everything eligible, not just its own files. If anything cannot be confirmed the file is kept and counted under its reason.
+- `storage/raw/<sha256>.jpg`: deleted when every Version cut from it is `done` and its full and public images are on B2 with the same size as the local copy. A pending or failed Version keeps the raw shot.
+- `captures/<date>/shots/*.jpg`: deleted for a date before today (Asia/Bangkok) when every collector run that wrote to the folder is `done` in the after-collector status. `results.json` and other small files stay. `captures/dry-run-20261106` (`KNOWN_SHOTS`) is never touched.
+- `published-sample/images/` stays on the Mac on purpose: the local gallery, the local MCP server and the Product icon step read it. `library.json` stays too.
+- The count of files and bytes freed is in the run report (`report.cleanup`) and the after-collector summary. `node scripts/data-service.mjs cleanup --dry-run` (or `run --dry-run`) reports what would go and deletes nothing.
+
 ## Guards
 
 | Guard | Rule |
@@ -124,7 +137,8 @@ Known false alarm: "not picked up after 30 min" fires while a backfill still hol
 
 ## Open questions
 
-- Local disk cleanup. Originals (`captures/`, `storage/raw`) are only on the Mac. `published-sample/images` cannot be deleted yet, because publish would drop every Screen whose image is missing locally and the next upload would remove them from prod.
+- `published-sample/images` stays on the Mac on purpose. Deleting it would also need publish to count keys already on B2 as present (`storeHas` in `library-publish.mjs`, otherwise the next upload removes those Screens from prod), the local gallery to read from B2, the local MCP server to learn a B2 mode, and the icon step to check B2 instead of the local files.
+- A capture day whose collector run never reaches `done` (a failed run, or one with nothing captured) keeps its shots until someone clears it.
 - The health check should not count a finished run as stuck while the capture lock is held.
 
 ## Keeping this spec current

@@ -10,11 +10,11 @@
     <key>ProgramArguments</key>
     <array>
         <string>/opt/homebrew/bin/node</string>
-        <string>/Users/parin/thai-ui-library-data/tooling/data-service-2cb5748/scripts/after-collector.mjs</string>
+        <string>/Users/parin/thai-ui-library-data/tooling/data-service-3141e2a/scripts/after-collector.mjs</string>
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Users/parin/thai-ui-library-data/tooling/data-service-2cb5748</string>
+    <string>/Users/parin/thai-ui-library-data/tooling/data-service-3141e2a</string>
 
     <key>StartInterval</key>
     <integer>600</integer>
@@ -34,8 +34,8 @@
         <key>STORAGE_DIR</key><string>/Users/parin/thai-ui-library-data/storage</string>
         <key>PUBLISHER_DIR</key><string>/Users/parin/thai-ui-library-data/tooling/publisher-134b45a</string>
         <key>PUBLISHER_PYTHON</key><string>/Users/parin/orca/workspaces/thai-ui-library/gallery-mvp/.venv/bin/python</string>
-        <key>BLOCKLIST</key><string>/Users/parin/thai-ui-library/data/blocklist.txt,/Users/parin/thai-ui-library-data/tooling/data-service-2cb5748/data/blocklist.txt</string>
-        <key>QUARANTINE</key><string>/Users/parin/thai-ui-library/data/quarantine.txt,/Users/parin/thai-ui-library-data/state/quarantine.txt,/Users/parin/thai-ui-library-data/tooling/data-service-2cb5748/data/quarantine.txt</string>
+        <key>BLOCKLIST</key><string>/Users/parin/thai-ui-library/data/blocklist.txt,/Users/parin/thai-ui-library-data/tooling/data-service-3141e2a/data/blocklist.txt</string>
+        <key>QUARANTINE</key><string>/Users/parin/thai-ui-library/data/quarantine.txt,/Users/parin/thai-ui-library-data/state/quarantine.txt,/Users/parin/thai-ui-library-data/tooling/data-service-3141e2a/data/quarantine.txt</string>
     </dict>
 
     <key>StandardOutPath</key>
