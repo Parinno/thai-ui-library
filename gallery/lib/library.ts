@@ -96,12 +96,18 @@ export const query: LibraryQuery = {
   resolveImage: (options) => current().query.resolveImage(options),
 };
 
+// Checked by name, not instanceof: hosted, the query is built in the instrumentation bundle, whose copy of
+// LibraryError is a different class from the one the pages import.
+function isUnknownIdError(error: unknown) {
+  return error instanceof Error && error.name === 'LibraryError' && String((error as LibraryError).code).startsWith('unknown_');
+}
+
 // An id in the address that the library does not have is a missing page, not a crash.
 export function orNotFound<T>(ask: () => T): T {
   try {
     return ask();
   } catch (error) {
-    if (error instanceof LibraryError && error.code.startsWith('unknown_')) notFound();
+    if (isUnknownIdError(error)) notFound();
     throw error;
   }
 }
