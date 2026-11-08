@@ -9,7 +9,11 @@
 //                                                            a Product with an icon is skipped unless --refresh
 //   node scripts/data-service.mjs publish                    rewrite library.json from 'done' Versions
 //   node scripts/data-service.mjs upload                     copy the published store to Backblaze B2 (images first, library.json last)
-//   node scripts/data-service.mjs run <capture folder>…      ingest, blur, icons, publish, then upload when B2 is configured
+//   node scripts/data-service.mjs cleanup --dry-run          list the local copies `run` would delete (needs B2)
+//   node scripts/data-service.mjs run <capture folder>…      ingest, blur, icons, publish, upload when B2 is configured,
+//                                                            then delete local raw shots and old capture shots that B2 and the
+//                                                            database confirm are safe to lose (src/local-cleanup.mjs).
+//                                                            run --dry-run only reports what that cleanup would delete.
 // Env (names only; defaults in brackets):
 //   DATABASE_URL       Postgres [docker-compose database]
 //   STORAGE_DIR        private storage for the whole-page shots [~/thai-ui-library-data/storage]
@@ -23,6 +27,9 @@
 //   B2_BUCKET, B2_ENDPOINT, B2_REGION, B2_KEY_ID, B2_APPLICATION_KEY   Backblaze B2 (ADR 0001). All unset: `run` skips the
 //                      upload with a log line and `upload` fails. Some set: error. Never B2_MASTER_*.
 //   B2_PREFIX          folder in the bucket for the published store [published/]
+//   CAPTURES_DIR       folder of the collector's YYYY-MM-DD capture folders [~/thai-ui-library-data/captures]
+//   COLLECTOR_STATE_DIR, DATA_SERVICE_STATE_DIR   where the cleanup reads the collector's run records and the after-collector
+//                      status [~/thai-ui-library-data/state, ~/thai-ui-library-data/data-service]
 //   KNOWN_SHOTS        comma-separated shot folders already in the library; byte-identical shots are skipped
 //                      [~/thai-ui-library-data/captures/dry-run-20261106/shots, the sample's source]
 // Exit codes: 0 ok, 1 error or problems reported (an upload failure is in report.upload.error), 2 usage, 4 another data-service command holds the lock.
@@ -39,6 +46,8 @@ import { blurPending } from '../src/blur-pending.mjs';
 import { createIconFetcher } from '../src/icon-fetcher.mjs';
 import { fillProductIcons } from '../src/product-icons.mjs';
 import { publishLibrary } from '../src/library-publish.mjs';
+import { cleanupLocalCopies } from '../src/local-cleanup.mjs';
+import { collectorRuns, readJson } from '../src/after-collector.mjs';
 import { uploadPublishedStore } from '../src/published-store-upload.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -46,10 +55,10 @@ const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
 const LOCK_KEY = 'thai-ui-library data-service';
 
 loadEnvFileFromEnv();
-const { positionals, values } = parseArgs({ allowPositionals: true, options: { limit: { type: 'string', default: '500' }, name: { type: 'string' }, refresh: { type: 'boolean', default: false } } });
+const { positionals, values } = parseArgs({ allowPositionals: true, options: { limit: { type: 'string', default: '500' }, name: { type: 'string' }, refresh: { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false } } });
 const [command, ...captureDirs] = positionals;
-if (!['ingest', 'blur', 'icons', 'publish', 'upload', 'run'].includes(command) || (['ingest', 'run'].includes(command) && captureDirs.length === 0)) {
-  console.error('usage: node scripts/data-service.mjs ingest|run <capture folder>… | blur [--limit N] | icons [--refresh] | publish | upload');
+if (!['ingest', 'blur', 'icons', 'publish', 'upload', 'cleanup', 'run'].includes(command) || (['ingest', 'run'].includes(command) && captureDirs.length === 0)) {
+  console.error('usage: node scripts/data-service.mjs ingest|run <capture folder>… | blur [--limit N] | icons [--refresh] | publish | upload | cleanup --dry-run');
   process.exit(2);
 }
 
@@ -58,9 +67,15 @@ if (command !== 'ingest' && !process.env.PUBLISHED_STORE) {
   process.exit(2);
 }
 
+if (command === 'cleanup' && !values['dry-run']) {
+  console.error('[data-service] cleanup on its own only reports (--dry-run); real deletion runs at the end of `run`, after a successful upload');
+  process.exit(2);
+}
+
+const storageDir = path.resolve(process.env.STORAGE_DIR || path.join(DATA_ROOT, 'storage'));
 const listFiles = (value, fallback) => (value ? value.split(',') : [fallback]).map((file) => path.resolve(file));
 const config = {
-  storage: createLocalFolderStorage(process.env.STORAGE_DIR || path.join(DATA_ROOT, 'storage')),
+  storage: createLocalFolderStorage(storageDir),
   storeDir: process.env.PUBLISHED_STORE && path.resolve(process.env.PUBLISHED_STORE),
   publisherDir: process.env.PUBLISHER_DIR || path.join(DATA_ROOT, 'tooling/publisher-e4546fc'),
   python: process.env.PUBLISHER_PYTHON || 'python3',
@@ -80,8 +95,8 @@ try {
   console.error(`[data-service] ${error.message}`);
   process.exit(2);
 }
-if (command === 'upload' && !b2Config) {
-  console.error('[data-service] set B2_BUCKET, B2_ENDPOINT, B2_REGION, B2_KEY_ID and B2_APPLICATION_KEY to upload');
+if (['upload', 'cleanup'].includes(command) && !b2Config) {
+  console.error(`[data-service] set B2_BUCKET, B2_ENDPOINT, B2_REGION, B2_KEY_ID and B2_APPLICATION_KEY to ${command}`);
   process.exit(2);
 }
 
@@ -133,6 +148,30 @@ try {
           exitCode = 1;
         }
       }
+    }
+    // Local copies are deleted only when this same run's upload went through; a skipped, refused or failed upload leaves them all.
+    const uploadSucceeded = report.upload && !report.upload.error && !report.upload.skipped;
+    if (command === 'cleanup' || (command === 'run' && uploadSucceeded)) {
+      try {
+        const storage = createB2Storage({ ...b2Config, prefix: process.env.B2_PREFIX || 'published/' });
+        const collectorStateDir = path.resolve(process.env.COLLECTOR_STATE_DIR || path.join(DATA_ROOT, 'state'));
+        const dataServiceStateDir = path.resolve(process.env.DATA_SERVICE_STATE_DIR || path.join(DATA_ROOT, 'data-service'));
+        report.cleanup = await cleanupLocalCopies({
+          db, bucket: storage, storageDir, storeDir: config.storeDir,
+          capturesDir: path.resolve(process.env.CAPTURES_DIR || path.join(DATA_ROOT, 'captures')),
+          runs: collectorRuns(collectorStateDir),
+          status: readJson(path.join(dataServiceStateDir, 'after-collector.json'), { runs: {} }),
+          knownShotFolders: config.knownShotFolders,
+          dryRun: values['dry-run'],
+        });
+        if (report.cleanup.errors.length) exitCode = 1;
+      } catch (error) {
+        console.error(`[data-service] cleanup failed: ${error.name}: ${error.message}`);
+        report.cleanup = { error: `${error.name}: ${error.message}` };
+        exitCode = 1;
+      }
+    } else if (command === 'run') {
+      console.error('[data-service] local cleanup skipped: the upload did not succeed');
     }
     console.log(JSON.stringify(report, null, 1));
   }

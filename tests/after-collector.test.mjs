@@ -9,7 +9,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { freshTestStore } from './support/test-store.mjs';
 import { REPO } from './support/orchestrator.mjs';
-import { captureNameOf, classifyOutcome, MAX_ATTEMPTS, planWork, recordOutcome } from '../src/after-collector.mjs';
+import { captureNameOf, classifyOutcome, MAX_ATTEMPTS, planWork, recordOutcome, summarize } from '../src/after-collector.mjs';
 
 const FIXTURE = path.join(REPO, 'tests/fixtures/capture/2026-11-08');
 const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
@@ -69,6 +69,14 @@ test('outcomes: lock held is not an attempt, failed blurs finish, other failures
   }
   assert.deepEqual(delays, [10, 20, 40, 60, 60, 60, 60]);
   assert.equal(status.runs.r.state, 'gave_up');
+});
+
+test('the cleanup is summarized with bytes freed, and files it could not delete finish the run with a problem', () => {
+  const cleanup = { dryRun: false, raw: { files: 3 }, shots: { files: 5 }, bytesFreed: 4096, errors: [] };
+  assert.deepEqual(summarize({ cleanup }).cleanup, { dryRun: false, rawFiles: 3, shotFiles: 5, bytesFreed: 4096, errors: 0 });
+  assert.equal(summarize({ cleanup: { error: 'boom' } }).cleanup, null);
+  const report = { ingest: [{ errors: [] }], blur: { failed: 0, stillPending: 0 }, publish: {}, cleanup: { ...cleanup, errors: [{ file: 'f', error: 'e' }] } };
+  assert.deepEqual(classifyOutcome({ exitCode: 1, report }), { result: 'done_with_problems', reason: 'cleanup: 1 files not deleted' });
 });
 
 let store;

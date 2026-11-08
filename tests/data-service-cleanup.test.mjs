@@ -1,0 +1,78 @@
+// `data-service run` deletes local raw shots only after its own upload succeeded. Uses its own test database.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { freshTestStore } from './support/test-store.mjs';
+import { REPO } from './support/orchestrator.mjs';
+
+let store;
+let scratch;
+let env;
+const rawFile = () => path.join(store.storageDir, 'raw/abc.jpg');
+
+before(async () => {
+  store = await freshTestStore();
+  scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'thai-ui-cleanup-'));
+  fs.mkdirSync(path.join(scratch, 'store/images/full'), { recursive: true });
+  fs.mkdirSync(path.join(scratch, 'store/images/public'), { recursive: true });
+  fs.mkdirSync(path.join(scratch, 'capture/shots'), { recursive: true });
+  fs.writeFileSync(path.join(scratch, 'store/library.json'), '{"sample":false,"products":[],"flavors":[],"screens":[]}');
+  fs.writeFileSync(path.join(scratch, 'capture/results.json'), '{"sites":[],"results":[]}');
+  fs.writeFileSync(path.join(scratch, 'blocklist.txt'), 'gone.test\n');
+  fs.writeFileSync(path.join(scratch, 'empty.txt'), '');
+  fs.mkdirSync(path.join(store.storageDir, 'raw'), { recursive: true });
+  fs.writeFileSync(rawFile(), 'raw shot');
+  fs.writeFileSync(path.join(scratch, 'store/images/full/abc.jpg'), 'full');
+  fs.writeFileSync(path.join(scratch, 'store/images/public/abc.jpg'), 'public');
+  // One finished Version cut from the raw shot, for a blocklisted domain so the icon step makes no network call.
+  const { rows: [product] } = await store.db.query(`INSERT INTO product (name, domain, source) VALUES ('gone', 'gone.test', 'capture') RETURNING id`);
+  const { rows: [page] } = await store.db.query(`INSERT INTO page (product_id, url) VALUES ($1, 'https://gone.test/') RETURNING id`, [product.id]);
+  const { rows: [screen] } = await store.db.query(`INSERT INTO screen (page_id, viewport, tile_index) VALUES ($1, 'desktop', 0) RETURNING id`, [page.id]);
+  await store.db.query(
+    `INSERT INTO screen_version (screen_id, captured_at, image_key_full, capture_id, capture, blur_state, image_key_blurred, image_key_public)
+     VALUES ($1, now(), 'raw/abc.jpg', 'x/abc#t0', '{}', 'done', 'images/full/abc.jpg', 'images/public/abc.jpg')`,
+    [screen.id],
+  );
+  env = {
+    ...process.env,
+    DATABASE_URL: store.databaseUrl,
+    STORAGE_DIR: store.storageDir,
+    PUBLISHED_STORE: path.join(scratch, 'store'),
+    BLOCKLIST: path.join(scratch, 'blocklist.txt'),
+    QUARANTINE: path.join(scratch, 'empty.txt'),
+    KNOWN_SHOTS: path.join(scratch, 'known-shots'),
+    CAPTURES_DIR: path.join(scratch, 'captures'),
+    COLLECTOR_STATE_DIR: path.join(scratch, 'state'),
+    DATA_SERVICE_STATE_DIR: path.join(scratch, 'data-service'),
+    B2_BUCKET: 'unreachable', B2_ENDPOINT: 'http://127.0.0.1:9', B2_REGION: 'test', B2_KEY_ID: 'test', B2_APPLICATION_KEY: 'test',
+  };
+});
+
+after(async () => {
+  await store?.close();
+  fs.rmSync(scratch, { recursive: true, force: true });
+});
+
+const run = (extraEnv = {}) => promisify(execFile)('node', ['scripts/data-service.mjs', 'run', path.join(scratch, 'capture')], { cwd: REPO, env: { ...env, ...extraEnv }, timeout: 120_000 })
+  .then(({ stdout }) => ({ code: 0, report: JSON.parse(stdout) }))
+  .catch((error) => ({ code: error.code, report: error.stdout ? JSON.parse(error.stdout) : null, stderr: error.stderr }));
+
+test('a failed upload leaves every local copy, and the report says why', async () => {
+  const result = await run();
+  assert.equal(result.code, 1);
+  assert.ok(result.report.upload.error);
+  assert.equal(result.report.cleanup, undefined);
+  assert.ok(fs.existsSync(rawFile()));
+});
+
+test('with B2 off there is no upload and no cleanup', async () => {
+  const result = await run({ B2_BUCKET: '', B2_ENDPOINT: '', B2_REGION: '', B2_KEY_ID: '', B2_APPLICATION_KEY: '' });
+  assert.equal(result.code, 0);
+  assert.ok(result.report.upload.skipped);
+  assert.equal(result.report.cleanup, undefined);
+  assert.ok(fs.existsSync(rawFile()));
+});
