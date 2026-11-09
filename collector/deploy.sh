@@ -31,7 +31,7 @@ if [ -d $RELEASE ]; then
 else
   tmp=$COLLECTOR_HOME/releases/.$SHORT.tmp
   rm -rf $tmp; mkdir -p $tmp
-  git -C $REPO archive $SHA collector scripts src package.json package-lock.json | tar -x -C $tmp
+  git -C $REPO archive $SHA collector db scripts src package.json package-lock.json | tar -x -C $tmp
   (cd $tmp && npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent)
   echo $SHA > $tmp/VERSION
   chmod -R a-w $tmp
