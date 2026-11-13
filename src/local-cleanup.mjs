@@ -3,7 +3,11 @@
 //   storage/raw/<sha256>.jpg      the whole-page shot. Deleted when every Version cut from it is 'done' and both its
 //                                 full and public images are on B2 with the same size as the local file.
 //   captures/<date>/shots/*.jpg   the collector's shots. Deleted for a day before today (Bangkok) when every collector
-//                                 run that wrote to the folder is 'done' in the after-collector status.
+//                                 run that captured shots into the folder is 'done' in the after-collector status.
+//                                 A run that captured nothing does not block deletion: after-collector state
+//                                 nothing_to_do, or counts.captured === 0 on a run that has ended (endedAt set and
+//                                 status is not running). A live run starts at captured 0 and still blocks. A positive
+//                                 captured count still has to be 'done', even if the status says nothing_to_do.
 // The published store's images/ stay on this Mac on purpose: the local gallery, the local MCP server and the
 // Product icon step read them. results.json and other small files in a capture folder are never touched.
 import fs from 'node:fs';
@@ -75,6 +79,22 @@ async function rawShots(db, onBucket, { storageDir, storeDir, dryRun, errors }) 
   return part;
 }
 
+// A backfill that exits with captured 0 is recorded as nothing_to_do and shares the day's folder.
+// It added no shots, so it must not pin the folder after the run that did capture them is done.
+// A positive captured count wins over a contradictory nothing_to_do: those shots still have to be uploaded.
+// captured starts at 0 while a run is still going, so 0 counts as nothing only after the run has ended.
+function runHasEnded(run) {
+  return Boolean(run?.endedAt) && run.status !== 'running';
+}
+
+function capturedNothing(run, statusEntry) {
+  const captured = run?.counts?.captured;
+  if (typeof captured === 'number' && captured > 0) return false;
+  if (run?.status === 'running') return false;
+  if (statusEntry?.state === 'nothing_to_do') return true;
+  return captured === 0 && runHasEnded(run);
+}
+
 function captureShots({ capturesDir, runs, status, now, knownShotFolders, dryRun, errors }) {
   const part = { ...emptyPart(), folders: [] };
   if (!fs.existsSync(capturesDir)) return part;
@@ -90,10 +110,11 @@ function captureShots({ capturesDir, runs, status, now, knownShotFolders, dryRun
     if (shots.length === 0) continue;
 
     let reason = null;
-    const folderRuns = runs.filter((run) => run.config?.out && path.resolve(run.config.out) === folder);
+    const folderRuns = runs.filter((run) => run.config?.out && path.resolve(run.config.out) === path.resolve(folder));
+    const capturing = folderRuns.filter((run) => !capturedNothing(run, statusRuns[run.runId]));
     if (name >= today) reason = 'today or later';
     else if (folderRuns.length === 0) reason = 'no collector run record for the folder';
-    else if (folderRuns.some((run) => statusRuns[run.runId]?.state !== 'done')) reason = 'a collector run is not done';
+    else if (capturing.some((run) => statusRuns[run.runId]?.state !== 'done')) reason = 'a collector run is not done';
     if (reason) {
       part.folders.push({ folder: name, kept: reason, shots: shots.length });
       shots.forEach(() => keep(part, reason));
