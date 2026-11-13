@@ -1,17 +1,81 @@
-import { unstable_cache } from 'next/cache.js';
-import { createB2Reader, type B2Reader } from './b2.ts';
-import { exceedsDataCache, LIBRARY_REVALIDATE_SECONDS } from './cache-policy.ts';
+import { gzipSync, gunzipSync } from 'node:zlib';
+import type { B2Reader } from './b2.ts';
+import { createB2Reader } from './b2.ts';
+import { CACHE_CHUNK_CHARS, LIBRARY_REVALIDATE_SECONDS, MISSING_IMAGE_SECONDS } from './cache-policy.ts';
 import { readStoreSource } from './store-source.ts';
 
-// Reads of the published store that must not hit Backblaze on every request.
-// `unstable_cache` is the Next data cache: one copy per environment, shared by
-// every instance, and still there after a deploy. `use cache` is not used here
-// because its key includes the deployment id, so a redeploy would miss and
-// download from B2 again.
-// The callback throws on failure and on a value that will not fit. unstable_cache
-// does not store a throw, so a cap error is never replayed as a hit.
+// Backblaze reads that must not happen per request.
+//
+// Next's unstable_cache is not used. Its key includes the minified callback
+// source, so a new build misses and downloads again, and one entry cannot hold
+// the live library.json (about 4.7 MB; the item limit is 2 MB).
+//
+// Keys here are fixed strings. On Vercel they are stored in the Runtime Cache,
+// which keeps an explicit key across deployments. Each stored string is small
+// enough to fit. library.json is gzipped first. A stale library is checked with
+// HeadObject; the body is downloaded only when the etag changes.
 
 const LIBRARY_REVALIDATE_MS = LIBRARY_REVALIDATE_SECONDS * 1000;
+const MISSING_IMAGE_MS = MISSING_IMAGE_SECONDS * 1000;
+const CACHE_TTL_SECONDS = 60 * 60 * 24 * 365;
+const LIBRARY_PREFIX = 'library:v1';
+
+export type ExplicitCache = {
+  get(key: string): Promise<string | undefined>;
+  set(key: string, value: string): Promise<void>;
+  delete(key: string): Promise<void>;
+};
+
+export function createMapCache(): ExplicitCache & { map: Map<string, string> } {
+  const map = new Map<string, string>();
+  return {
+    map,
+    async get(key) { return map.get(key); },
+    async set(key, value) { map.set(key, value); },
+    async delete(key) { map.delete(key); },
+  };
+}
+
+const defaultStore = createMapCache();
+
+// Tests replace `current` before a read. Production on Vercel swaps in the Runtime Cache.
+export const explicitCache: { current: ExplicitCache } = { current: defaultStore };
+
+let storeReady = false;
+
+async function ensureRuntimeStore() {
+  if (storeReady) return;
+  storeReady = true;
+  if (explicitCache.current !== defaultStore) return;
+  if (process.env.VERCEL !== '1') return;
+  try {
+    const { getCache } = await import('@vercel/functions');
+    const cache = getCache({ namespace: 'thai-ui-published' });
+    explicitCache.current = {
+      async get(key) {
+        const value = await cache.get(key);
+        return typeof value === 'string' ? value : undefined;
+      },
+      async set(key, value) {
+        await cache.set(key, value, { ttl: CACHE_TTL_SECONDS, name: key });
+      },
+      async delete(key) {
+        await cache.delete(key);
+      },
+    };
+  } catch (error) {
+    console.error('Vercel Runtime Cache is unavailable; this instance keeps B2 reads in memory only:', (error as Error).message);
+  }
+}
+
+export function splitCacheValue(value: string, size = CACHE_CHUNK_CHARS): string[] {
+  if (value.length === 0) return [''];
+  const parts: string[] = [];
+  for (let i = 0; i < value.length; i += size) parts.push(value.slice(i, i + size));
+  return parts;
+}
+
+type EntryMeta = { storedAt: number; chunks: number; etag?: string; missing?: boolean };
 
 let reader: B2Reader | undefined;
 
@@ -24,69 +88,32 @@ function b2() {
   return reader;
 }
 
-// Replaced in tests. Looked up at call time so a test can swap the body.
+// Replaced in tests. Looked up at call time.
 export const origin = {
-  libraryText: (): Promise<string> => b2().getText('library.json'),
-  imageBytes: (key: string): Promise<Uint8Array | null> => b2().getBytes(key),
+  libraryHead: (): Promise<{ etag: string } | null> => b2().head('library.json'),
+  libraryObject: async (): Promise<{ text: string; etag: string } | null> => {
+    const object = await b2().getObject('library.json');
+    if (!object) return null;
+    return { text: Buffer.from(object.bytes).toString('utf8'), etag: object.etag };
+  },
+  imageObject: (key: string): Promise<{ bytes: Uint8Array; etag: string } | null> => b2().getObject(key),
 };
 
 export const cacheClock = { now: (): number => Date.now() };
 
-type TooBig = Error & { text?: string; bytes?: Uint8Array };
+type LibraryMemory = { text: string; etag: string; storedAt: number };
+let libraryMemory: LibraryMemory | undefined;
+let libraryInflight: Promise<LibraryMemory> | undefined;
+let librarySuppressUntil = 0;
 
-function tooBig(name: string): TooBig {
-  const error = new Error(name) as TooBig;
-  error.name = name;
-  return error;
-}
-
-async function loadLibraryText(): Promise<string> {
-  const text = await origin.libraryText();
-  if (exceedsDataCache(text)) {
-    const error = tooBig('TooBigForDataCache');
-    error.text = text;
-    throw error;
-  }
-  return text;
-}
-
-async function loadImageBase64(key: string): Promise<string> {
-  const bytes = await origin.imageBytes(key);
-  if (!bytes) {
-    const error = new Error(`No such object: ${key}`);
-    error.name = 'MissingObject';
-    throw error;
-  }
-  const encoded = Buffer.from(bytes).toString('base64');
-  if (exceedsDataCache(encoded)) {
-    const error = tooBig('TooBigForDataCache');
-    error.bytes = bytes;
-    throw error;
-  }
-  return encoded;
-}
-
-// One stable callback per key. unstable_cache keys on the callback's source plus these
-// key parts, so a new wrapper each call still hits the same entry.
-async function readThroughDataCache<T>(key: string, revalidate: number | false, load: () => Promise<T>): Promise<T> {
-  return unstable_cache(load, [key], { revalidate })();
-}
-
-// Tests replace getOrLoad. Production is Next's data cache (unstable_cache).
-export const dataCache = {
-  getOrLoad: readThroughDataCache,
-};
-
-let libraryMemory: { text: string; at: number } | undefined;
-let libraryInflight: Promise<string> | undefined;
-
-const imageMemory = new Map<string, Uint8Array>();
+const imageMemory = new Map<string, { bytes: Uint8Array | null; storedAt: number; missing: boolean }>();
 const imageInflight = new Map<string, Promise<Uint8Array | null>>();
+const imageErrorUntil = new Map<string, number>();
 const IMAGE_MEMORY_MAX = 32;
 
-function rememberImage(key: string, bytes: Uint8Array) {
+function rememberImage(key: string, entry: { bytes: Uint8Array | null; storedAt: number; missing: boolean }) {
   if (imageMemory.has(key)) imageMemory.delete(key);
-  imageMemory.set(key, bytes);
+  imageMemory.set(key, entry);
   while (imageMemory.size > IMAGE_MEMORY_MAX) {
     const oldest = imageMemory.keys().next().value;
     if (oldest === undefined) break;
@@ -94,79 +121,182 @@ function rememberImage(key: string, bytes: Uint8Array) {
   }
 }
 
-async function fetchLibraryText(): Promise<string> {
+function encodeLibrary(text: string) {
+  return gzipSync(Buffer.from(text)).toString('base64');
+}
+
+function decodeLibrary(payload: string) {
+  return gunzipSync(Buffer.from(payload, 'base64')).toString('utf8');
+}
+
+async function readEntry(prefix: string): Promise<{ meta: EntryMeta; payload: string } | undefined> {
+  const raw = await explicitCache.current.get(`${prefix}:meta`);
+  if (!raw) return undefined;
+  let meta: EntryMeta;
   try {
-    return await dataCache.getOrLoad('published-library-json-v1', LIBRARY_REVALIDATE_SECONDS, loadLibraryText);
-  } catch (error) {
-    if (error instanceof Error && error.name === 'TooBigForDataCache' && typeof (error as TooBig).text === 'string') {
-      return (error as TooBig).text!;
+    meta = JSON.parse(raw) as EntryMeta;
+  } catch {
+    return undefined;
+  }
+  if (meta.missing) return { meta, payload: '' };
+  const parts: string[] = [];
+  for (let i = 0; i < meta.chunks; i++) {
+    const part = await explicitCache.current.get(`${prefix}:c:${i}`);
+    if (part === undefined) return undefined;
+    parts.push(part);
+  }
+  return { meta, payload: parts.join('') };
+}
+
+async function writeEntry(prefix: string, payload: string, meta: Omit<EntryMeta, 'chunks'>) {
+  const parts = splitCacheValue(payload);
+  const previous = await explicitCache.current.get(`${prefix}:meta`);
+  let previousChunks = 0;
+  if (previous) {
+    try { previousChunks = (JSON.parse(previous) as EntryMeta).chunks ?? 0; } catch { previousChunks = 0; }
+  }
+  for (let i = 0; i < parts.length; i++) await explicitCache.current.set(`${prefix}:c:${i}`, parts[i]);
+  await explicitCache.current.set(`${prefix}:meta`, JSON.stringify({ ...meta, chunks: parts.length }));
+  for (let i = parts.length; i < previousChunks; i++) await explicitCache.current.delete(`${prefix}:c:${i}`);
+}
+
+async function writeMeta(prefix: string, meta: EntryMeta) {
+  await explicitCache.current.set(`${prefix}:meta`, JSON.stringify(meta));
+}
+
+function libraryFromEntry(entry: { meta: EntryMeta; payload: string }): LibraryMemory | undefined {
+  if (entry.meta.missing) return undefined;
+  try {
+    return { text: decodeLibrary(entry.payload), etag: entry.meta.etag ?? '', storedAt: entry.meta.storedAt };
+  } catch {
+    return undefined;
+  }
+}
+
+async function refreshLibrary(): Promise<LibraryMemory> {
+  const now = cacheClock.now();
+  if (now < librarySuppressUntil) {
+    if (libraryMemory) return libraryMemory;
+    throw new Error('The published library is unavailable after a Backblaze error. Try again shortly.');
+  }
+  let current = libraryMemory;
+  if (!current) {
+    const entry = await readEntry(LIBRARY_PREFIX);
+    const restored = entry && libraryFromEntry(entry);
+    if (restored) {
+      current = restored;
+      libraryMemory = restored;
     }
+  }
+  if (current && now - current.storedAt < LIBRARY_REVALIDATE_MS) return current;
+  try {
+    if (current) {
+      const head = await origin.libraryHead();
+      if (head && head.etag === current.etag) {
+        const fresh = { ...current, storedAt: now };
+        libraryMemory = fresh;
+        const entry = await readEntry(LIBRARY_PREFIX);
+        if (entry) await writeMeta(LIBRARY_PREFIX, { ...entry.meta, storedAt: now, etag: current.etag });
+        return fresh;
+      }
+    }
+    const object = await origin.libraryObject();
+    if (!object) throw new Error('library.json is not in the bucket');
+    const fresh = { text: object.text, etag: object.etag, storedAt: now };
+    libraryMemory = fresh;
+    await writeEntry(LIBRARY_PREFIX, encodeLibrary(object.text), { storedAt: now, etag: object.etag });
+    return fresh;
+  } catch (error) {
+    librarySuppressUntil = cacheClock.now() + LIBRARY_REVALIDATE_MS;
+    if (libraryMemory) return libraryMemory;
     throw error;
   }
 }
 
-// The text of library.json. Within five minutes this does not call B2 or the
-// data cache. After that, one refresh runs; a failure keeps the previous text
-// and does not retry until the interval has passed again.
-export async function readLibraryText(): Promise<string> {
+// The text of library.json. `wait` waits out a refresh that is already due.
+// Without it, a stale copy is returned while one refresh runs.
+export async function readLibraryText(options?: { wait?: boolean }): Promise<string> {
+  await ensureRuntimeStore();
   const now = cacheClock.now();
-  if (libraryMemory && now - libraryMemory.at < LIBRARY_REVALIDATE_MS) return libraryMemory.text;
-  if (!libraryInflight) {
-    libraryInflight = fetchLibraryText()
-      .then((text) => {
-        libraryMemory = { text, at: cacheClock.now() };
-        return text;
-      })
-      .catch((error: unknown) => {
-        if (libraryMemory) {
-          libraryMemory = { text: libraryMemory.text, at: cacheClock.now() };
-          return libraryMemory.text;
-        }
-        throw error;
-      })
-      .finally(() => { libraryInflight = undefined; });
+  if (libraryMemory && now - libraryMemory.storedAt < LIBRARY_REVALIDATE_MS) return libraryMemory.text;
+  if (now < librarySuppressUntil) {
+    if (libraryMemory) return libraryMemory.text;
+    throw new Error('The published library is unavailable after a Backblaze error. Try again shortly.');
   }
-  if (libraryMemory) return libraryMemory.text;
-  return libraryInflight;
+  if (!libraryInflight) libraryInflight = refreshLibrary().finally(() => { libraryInflight = undefined; });
+  if (libraryMemory && !options?.wait) return libraryMemory.text;
+  return (await libraryInflight).text;
 }
 
-// Used when the server starts before Next's data cache exists: the direct read
-// still fills the five-minute memory so the next requests do not all go to B2.
-export function rememberLibraryText(text: string) {
-  libraryMemory = { text, at: cacheClock.now() };
+// True when a B2 check is due. False while a recent failure is backing off,
+// so a cap error is not retried on every request.
+export function libraryFetchDue() {
+  const now = cacheClock.now();
+  if (now < librarySuppressUntil) return false;
+  if (!libraryMemory) return true;
+  return now - libraryMemory.storedAt >= LIBRARY_REVALIDATE_MS;
+}
+
+export function libraryStoredAt() {
+  return libraryMemory?.storedAt;
+}
+
+function imagePrefix(key: string) {
+  return `image:v1:${key.replaceAll('/', '_')}`;
 }
 
 async function loadImage(key: string): Promise<Uint8Array | null> {
+  const now = cacheClock.now();
+  const prefix = imagePrefix(key);
+  const entry = await readEntry(prefix);
+  if (entry?.meta.missing) {
+    if (now - entry.meta.storedAt < MISSING_IMAGE_MS) {
+      rememberImage(key, { bytes: null, storedAt: entry.meta.storedAt, missing: true });
+      return null;
+    }
+  } else if (entry) {
+    const bytes = new Uint8Array(Buffer.from(entry.payload, 'base64'));
+    rememberImage(key, { bytes, storedAt: entry.meta.storedAt, missing: false });
+    return bytes;
+  }
   try {
-    const encoded = await dataCache.getOrLoad(`published-image-v1:${key}`, false, () => loadImageBase64(key));
-    const bytes = new Uint8Array(Buffer.from(encoded, 'base64'));
-    rememberImage(key, bytes);
+    const object = await origin.imageObject(key);
+    if (!object) {
+      rememberImage(key, { bytes: null, storedAt: now, missing: true });
+      await writeEntry(prefix, '', { storedAt: now, missing: true, etag: '' });
+      return null;
+    }
+    const payload = Buffer.from(object.bytes).toString('base64');
+    await writeEntry(prefix, payload, { storedAt: now, etag: object.etag });
+    const bytes = new Uint8Array(object.bytes);
+    rememberImage(key, { bytes, storedAt: now, missing: false });
     return bytes;
   } catch (error) {
-    if (error instanceof Error && error.name === 'MissingObject') return null;
-    if (error instanceof Error && error.name === 'TooBigForDataCache' && (error as TooBig).bytes) {
-      const bytes = (error as TooBig).bytes!;
-      rememberImage(key, bytes);
-      return bytes;
-    }
+    imageErrorUntil.set(key, cacheClock.now() + MISSING_IMAGE_MS);
     throw error;
   }
 }
 
 // The bytes of one content-hashed object, or null when the bucket has no such key.
-// Concurrent calls for the same key share one B2 read. A throw is not remembered.
+// A miss is remembered for a minute. A thrown error (the cap) is not stored, but
+// this process will not retry that key for a minute.
 export function readImageBytes(key: string): Promise<Uint8Array | null> {
+  const now = cacheClock.now();
   const remembered = imageMemory.get(key);
-  if (remembered) return Promise.resolve(remembered);
+  if (remembered && (!remembered.missing || now - remembered.storedAt < MISSING_IMAGE_MS)) {
+    return Promise.resolve(remembered.bytes);
+  }
+  const quietUntil = imageErrorUntil.get(key);
+  if (quietUntil !== undefined && now < quietUntil) {
+    return Promise.reject(new Error('The image store is unavailable. Try again shortly.'));
+  }
   const pending = imageInflight.get(key);
   if (pending) return pending;
-  const promise = loadImage(key).finally(() => { imageInflight.delete(key); });
+  const promise = ensureRuntimeStore().then(() => loadImage(key)).finally(() => { imageInflight.delete(key); });
   imageInflight.set(key, promise);
   return promise;
 }
 
-// The in-process library refresh returns the previous text immediately. Tests await this
-// to see whether that refresh downloaded anything.
 export function settleLibraryForTests() {
   return libraryInflight ?? Promise.resolve();
 }
@@ -174,7 +304,10 @@ export function settleLibraryForTests() {
 export function resetPublishedReadsForTests() {
   libraryMemory = undefined;
   libraryInflight = undefined;
+  librarySuppressUntil = 0;
   imageMemory.clear();
   imageInflight.clear();
+  imageErrorUntil.clear();
   reader = undefined;
+  storeReady = false;
 }

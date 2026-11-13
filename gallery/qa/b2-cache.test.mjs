@@ -5,28 +5,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLibraryQuery, loadPublishedLibrary } from '../../src/library-query.mjs';
-import { DATA_CACHE_JSON_LIMIT, ERROR_CACHE_CONTROL, IMAGE_BROWSER_CACHE_CONTROL, IMAGE_CDN_CACHE_CONTROL } from '../lib/cache-policy.ts';
+import { CACHE_CHUNK_CHARS, DATA_CACHE_JSON_LIMIT, ERROR_CACHE_CONTROL, IMAGE_BROWSER_CACHE_CONTROL, IMAGE_CDN_CACHE_CONTROL } from '../lib/cache-policy.ts';
 import { imageUrlFor } from '../lib/list-image.ts';
 import { servePublishedImage } from '../lib/image-response.ts';
-import { cacheClock, dataCache, origin, readImageBytes, readLibraryText, resetPublishedReadsForTests, settleLibraryForTests } from '../lib/published-read.ts';
+import { cacheClock, createMapCache, explicitCache, origin, readImageBytes, readLibraryText, resetPublishedReadsForTests, splitCacheValue } from '../lib/published-read.ts';
 
 const fixtureDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../tests/fixtures/library');
 const publicFile = '4522cf16c9b63b0689ccabf556579442d336684e840cbacfe31051e548fdf289.jpg';
 
-// The same contract as Next's data cache: a successful value is kept, a throw is not,
-// and `false` means the value does not expire. Production passes this to unstable_cache.
-function installDataCache() {
-  const entries = new Map();
-  const original = dataCache.getOrLoad;
-  dataCache.getOrLoad = async (key, revalidate, load) => {
-    const entry = entries.get(key);
-    const fresh = entry && (revalidate === false || cacheClock.now() - entry.at < revalidate * 1000);
-    if (entry && fresh) return entry.value;
-    const value = await load();
-    entries.set(key, { value, at: cacheClock.now() });
-    return value;
-  };
-  return { entries, restore: () => { dataCache.getOrLoad = original; } };
+function installCache() {
+  const store = createMapCache();
+  explicitCache.current = store;
+  resetPublishedReadsForTests();
+  return store;
 }
 
 function cacheHeader(response, name) {
@@ -75,26 +66,38 @@ test('a served image is cached for a year and a B2 failure is not cached at all'
   assert.equal(cacheHeader(missing, 'Vercel-CDN-Cache-Control'), 'no-store');
 });
 
+test('cache values are split under the 2 MB item limit on stable keys', () => {
+  const parts = splitCacheValue('x'.repeat(CACHE_CHUNK_CHARS * 2 + 10));
+  assert.equal(parts.length, 3);
+  for (const part of parts) assert.ok(JSON.stringify(part).length <= DATA_CACHE_JSON_LIMIT);
+});
+
 test('image and library reads hit B2 once, and a failed read is not stored', async () => {
-  const { entries, restore } = installDataCache();
-  resetPublishedReadsForTests();
+  const store = installCache();
   const started = 1_700_000_000_000;
   cacheClock.now = () => started;
   let images = 0;
-  let libraries = 0;
+  let gets = 0;
+  let heads = 0;
   let imageMode = 'ok';
-  let failLibrary = false;
-  origin.imageBytes = async () => {
+  let etag = 'lib-1';
+  let libraryText = '{"screens":[]}';
+  let failHead = false;
+  origin.imageObject = async () => {
     images++;
     if (imageMode === 'cap') throw new Error('Cannot download file, download bandwidth or transaction (Class B) cap exceeded');
     if (imageMode === 'missing') return null;
-    if (imageMode === 'big') return new Uint8Array(1_400_000);
-    return new Uint8Array([9, 8, 7]);
+    if (imageMode === 'big') return { bytes: new Uint8Array(2_000_000), etag: 'big' };
+    return { bytes: new Uint8Array([9, 8, 7]), etag: 'img' };
   };
-  origin.libraryText = async () => {
-    libraries++;
-    if (failLibrary) throw new Error('cap exceeded');
-    return '{"screens":[]}';
+  origin.libraryHead = async () => {
+    heads++;
+    if (failHead) throw new Error('cap exceeded');
+    return { etag };
+  };
+  origin.libraryObject = async () => {
+    gets++;
+    return { text: libraryText, etag };
   };
 
   const first = await readImageBytes('images/public/a.jpg');
@@ -102,31 +105,47 @@ test('image and library reads hit B2 once, and a failed read is not stored', asy
   assert.deepEqual(first, new Uint8Array([9, 8, 7]));
   assert.equal(second, first);
   assert.equal(images, 1, 'a second read of the same image does not download it again');
+  assert.ok([...store.map.keys()].includes('image:v1:images_public_a.jpg:meta'));
 
   resetPublishedReadsForTests();
-  const fromDataCache = await readImageBytes('images/public/a.jpg');
-  assert.deepEqual(fromDataCache, new Uint8Array([9, 8, 7]));
-  assert.equal(images, 1, 'the data cache still has the image after the process memory is cleared');
+  explicitCache.current = store;
+  const fromCache = await readImageBytes('images/public/a.jpg');
+  assert.deepEqual(fromCache, new Uint8Array([9, 8, 7]));
+  assert.equal(images, 1, 'the explicit cache still has the image after process memory is cleared');
 
-  const before = entries.size;
+  const keysBeforeCap = store.map.size;
   imageMode = 'cap';
   await assert.rejects(() => readImageBytes('images/public/capped.jpg'), /cap exceeded/);
+  await assert.rejects(() => readImageBytes('images/public/capped.jpg'), /unavailable/);
+  assert.equal(images, 2, 'a cap error is not downloaded again during the short backoff');
+  assert.equal(store.map.size, keysBeforeCap, 'a cap error is not written to the cache');
+  cacheClock.now = () => started + 61_000;
   await assert.rejects(() => readImageBytes('images/public/capped.jpg'), /cap exceeded/);
-  assert.equal(images, 3, 'a cap error is fetched again, not replayed from cache');
-  assert.equal(entries.size, before, 'a cap error is not written to the data cache');
+  assert.equal(images, 3, 'the cap error is tried again after the backoff');
 
   imageMode = 'missing';
+  cacheClock.now = () => started;
   assert.equal(await readImageBytes('images/public/gone.jpg'), null);
   assert.equal(await readImageBytes('images/public/gone.jpg'), null);
-  assert.equal(images, 5, 'a missing object is not cached as a permanent miss');
+  assert.equal(images, 4, 'a missing object is not fetched again inside a minute');
+  resetPublishedReadsForTests();
+  explicitCache.current = store;
+  cacheClock.now = () => started;
+  assert.equal(await readImageBytes('images/public/gone.jpg'), null);
+  assert.equal(images, 4, 'a new instance also skips B2 for that minute');
+  cacheClock.now = () => started + 61_000;
+  assert.equal(await readImageBytes('images/public/gone.jpg'), null);
+  assert.equal(images, 5, 'a missing object is tried again after a minute');
 
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
   imageMode = 'ok';
-  origin.imageBytes = async () => {
+  cacheClock.now = () => started;
+  const saved = origin.imageObject;
+  origin.imageObject = async () => {
     images++;
     await gate;
-    return new Uint8Array([1]);
+    return { bytes: new Uint8Array([1]), etag: 'same' };
   };
   const parallel = Promise.all([readImageBytes('images/public/same.jpg'), readImageBytes('images/public/same.jpg')]);
   release();
@@ -134,45 +153,75 @@ test('image and library reads hit B2 once, and a failed read is not stored', asy
   assert.deepEqual(left, new Uint8Array([1]));
   assert.deepEqual(right, left);
   assert.equal(images, 6, 'two callers of one uncached image share a single download');
+  origin.imageObject = saved;
 
   imageMode = 'big';
-  origin.imageBytes = async () => {
-    images++;
-    return new Uint8Array(1_400_000);
-  };
-  const storedBefore = entries.size;
   const big = await readImageBytes('images/full/big.jpg');
-  assert.equal(big.length, 1_400_000);
-  const bigAgain = await readImageBytes('images/full/big.jpg');
-  assert.equal(bigAgain.length, 1_400_000);
-  assert.equal(images, 7, 'an image over the data-cache limit is kept in process memory');
-  assert.equal(entries.size, storedBefore, 'an oversized image is not written to the data cache');
-  assert.ok(JSON.stringify(Buffer.from(big).toString('base64')).length > DATA_CACHE_JSON_LIMIT);
+  assert.equal(big.length, 2_000_000);
+  const bigKeys = [...store.map.keys()].filter((key) => key.startsWith('image:v1:images_full_big.jpg:c:'));
+  assert.ok(bigKeys.length > 1, 'an image over 2 MB is stored as more than one cache value');
+  for (const key of bigKeys) assert.ok(JSON.stringify(store.map.get(key)).length <= DATA_CACHE_JSON_LIMIT);
+  resetPublishedReadsForTests();
+  explicitCache.current = store;
+  assert.equal((await readImageBytes('images/full/big.jpg')).length, 2_000_000);
+  assert.equal(images, 7, 'the chunked image is not downloaded again');
 
-  const text = await readLibraryText();
+  const text = await readLibraryText({ wait: true });
   assert.equal(text, '{"screens":[]}');
+  assert.equal(gets, 1);
+  assert.equal(heads, 0, 'the first library read is one download, not a HEAD plus a GET');
   assert.equal(await readLibraryText(), text);
-  assert.equal(libraries, 1, 'library.json is not re-read inside the revalidate interval');
+  assert.equal(gets, 1, 'library.json is not re-read inside five minutes');
+  assert.ok([...store.map.keys()].includes('library:v1:meta'));
+  for (const [key, value] of store.map) {
+    if (key.startsWith('library:v1:')) assert.ok(JSON.stringify(value).length <= DATA_CACHE_JSON_LIMIT);
+  }
 
   resetPublishedReadsForTests();
-  assert.equal(await readLibraryText(), text);
-  assert.equal(libraries, 1, 'a new instance reads library.json from the data cache, not B2');
+  explicitCache.current = store;
+  assert.equal(await readLibraryText({ wait: true }), text);
+  assert.equal(gets, 1, 'a new instance reads library.json from the explicit cache, not B2');
+  assert.equal(heads, 0);
 
   cacheClock.now = () => started + 300_000;
-  assert.equal(await readLibraryText(), text, 'a failed refresh is not what happens while the loader still works');
-  await settleLibraryForTests();
-  assert.equal(libraries, 2, 'once the interval passes, library.json is refreshed once');
+  assert.equal(await readLibraryText({ wait: true }), text);
+  assert.equal(heads, 1, 'a stale library is checked with HEAD');
+  assert.equal(gets, 1, 'an unchanged etag does not download the body');
 
-  failLibrary = true;
+  etag = 'lib-2';
+  libraryText = '{"screens":["new"]}';
   cacheClock.now = () => started + 600_000;
-  assert.equal(await readLibraryText(), text, 'a failed refresh keeps the previous library');
-  await settleLibraryForTests();
-  assert.equal(libraries, 3);
-  assert.equal(await readLibraryText(), text);
-  assert.equal(libraries, 3, 'a failed refresh is not retried on the next request');
+  assert.equal(await readLibraryText({ wait: true }), '{"screens":["new"]}');
+  assert.equal(gets, 2, 'a changed etag downloads the body once');
 
+  failHead = true;
+  cacheClock.now = () => started + 900_000;
+  assert.equal(await readLibraryText({ wait: true }), '{"screens":["new"]}');
+  assert.equal(heads, 3);
+  assert.equal(gets, 2, 'a failed check keeps the previous library');
+  assert.equal(await readLibraryText(), '{"screens":["new"]}');
+  assert.equal(heads, 3, 'a failed check is not retried until the interval passes');
+
+  const bigStore = installCache();
+  cacheClock.now = () => started;
+  const piece = '{"id":"screen","imageKeyFull":"images/full/abc.jpg"}';
+  const bigText = piece.repeat(Math.ceil(4_707_595 / piece.length)).slice(0, 4_707_595);
+  assert.equal(bigText.length, 4_707_595);
+  let bigGets = 0;
+  origin.libraryHead = async () => ({ etag: 'live' });
+  origin.libraryObject = async () => {
+    bigGets++;
+    return { text: bigText, etag: 'live' };
+  };
+  assert.equal((await readLibraryText({ wait: true })).length, 4_707_595);
   resetPublishedReadsForTests();
-  restore();
+  explicitCache.current = bigStore;
+  assert.equal((await readLibraryText({ wait: true })).length, 4_707_595);
+  assert.equal(bigGets, 1, 'a 4.7 MB library.json is not downloaded again after the process restarts');
+  for (const [key, value] of bigStore.map) {
+    if (!key.startsWith('library:v1:')) continue;
+    assert.ok(JSON.stringify(value).length <= DATA_CACHE_JSON_LIMIT, key);
+  }
 });
 
 test('a real library file is served with the year-long headers, and an unknown key is not cached', async () => {

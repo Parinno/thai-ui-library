@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { createLibraryQuery, loadPublishedLibrary, parsePublishedLibrary, LibraryError, type LibraryQuery, type PublishedLibrary } from '../../src/library-query.mjs';
 import { LIBRARY_REVALIDATE_SECONDS } from './cache-policy.ts';
 import { imageUrlFor, listImageUrlFromScreens, type StoredScreen } from './list-image.ts';
-import { origin, readLibraryText, rememberLibraryText } from './published-read.ts';
+import { libraryFetchDue, libraryStoredAt, readLibraryText } from './published-read.ts';
 import { readStoreSource, type StoreSource } from './store-source.ts';
 
 export { imageUrlFor };
@@ -14,10 +14,9 @@ export const ACCESS = 'public' as const;
 export const EVERY_SCREEN = 100_000;
 
 // From a local folder the library is read once, on first use (not at import, so a missing store
-// shows the error page instead of breaking the build). From B2 the text is read through Next's
-// data cache (see published-read.ts): at most one download every five minutes per
-// environment, kept across deploys. This process keeps the parsed copy and serves it while a
-// refresh is in flight, including when that refresh fails.
+// shows the error page instead of breaking the build). From B2 the text comes from
+// published-read.ts: one storedAt, a HEAD every five minutes, and a download only when
+// the etag changes. This process keeps the parsed copy for that same storedAt.
 export const LIBRARY_REVALIDATE_MS = LIBRARY_REVALIDATE_SECONDS * 1000;
 
 type Loaded = { library: PublishedLibrary; query: LibraryQuery; loadedAt: number };
@@ -40,48 +39,35 @@ function libraryLabel() {
 }
 
 async function refreshLibrary() {
-  const text = await readLibraryText();
-  holder.loaded = build(parsePublishedLibrary(text, { label: libraryLabel() }));
+  const text = await readLibraryText({ wait: true });
+  holder.loaded = build(parsePublishedLibrary(text, { label: libraryLabel() }), libraryStoredAt() ?? Date.now());
 }
 
 function refreshInBackground() {
   holder.loading ??= refreshLibrary()
     .catch((error: unknown) => {
       console.error('Could not refresh the published library from Backblaze B2:', (error as Error).message);
-      // Keep serving the last good copy, and don't start a new download on every request.
-      if (holder.loaded) holder.loaded = { ...holder.loaded, loadedAt: Date.now() };
     })
     .finally(() => { holder.loading = undefined; });
   return holder.loading;
 }
 
-// Called when the server starts. A misconfigured store throws here; a B2 hiccup is only logged, and the next request tries again.
+// Called when the server starts. Uses the same cache as a request: a warm Runtime
+// Cache entry is not a B2 download. A misconfigured store throws; a B2 hiccup is only logged.
 export async function loadLibrary() {
   if (storeSource().kind !== 'b2') return;
   try {
     await refreshLibrary();
   } catch (error) {
-    const message = (error as Error).message ?? '';
-    // register() runs before a request has installed the data cache, so unstable_cache
-    // throws. Read B2 once so the process can serve, and remember the text for the interval.
-    if (message.includes('incrementalCache missing') || message.includes('AsyncLocalStorage')) {
-      try {
-        const text = await origin.libraryText();
-        rememberLibraryText(text);
-        holder.loaded = build(parsePublishedLibrary(text, { label: libraryLabel() }));
-      } catch (direct) {
-        console.error('Could not load the published library from Backblaze B2:', (direct as Error).message);
-      }
-      return;
-    }
-    console.error('Could not load the published library from Backblaze B2:', message);
+    console.error('Could not load the published library from Backblaze B2:', (error as Error).message);
   }
 }
 
 // The image route awaits this so the first request waits for the library instead of failing.
 export async function ensureLibrary() {
   if (storeSource().kind !== 'b2') return;
-  if (holder.loaded && Date.now() - holder.loaded.loadedAt < LIBRARY_REVALIDATE_MS) return;
+  if (holder.loaded && !libraryFetchDue()) return;
+  if (!libraryFetchDue()) throw new Error('The published library is unavailable after a Backblaze error. Try again shortly.');
   await refreshInBackground();
   if (!holder.loaded) throw new Error('The published library is still loading from Backblaze B2.');
 }
@@ -92,10 +78,11 @@ function current(): Loaded {
     holder.loaded ??= build(loadPublishedLibrary(source.dir));
     return holder.loaded;
   }
-  if (!holder.loaded || Date.now() - holder.loaded.loadedAt > LIBRARY_REVALIDATE_MS) {
-    refreshInBackground();
-    if (!holder.loaded) throw new Error('The published library is still loading from Backblaze B2. Try again in a moment.');
+  if (!holder.loaded) {
+    if (libraryFetchDue()) refreshInBackground();
+    throw new Error('The published library is still loading from Backblaze B2. Try again in a moment.');
   }
+  if (libraryFetchDue()) refreshInBackground();
   return holder.loaded;
 }
 

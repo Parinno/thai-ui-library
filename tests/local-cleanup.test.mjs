@@ -143,6 +143,33 @@ test('a run that captured shots still blocks cleanup when a zero-capture run sha
   assert.equal(exists(env.capturesDir, '2026-11-06/shots/a.jpg'), false);
 });
 
+test('a live run that has captured 0 so far still blocks cleanup', async () => {
+  const env = setup({ rawShots: [], versions: [], bucketKeys: {}, localImages: {} });
+  const day = path.join(env.capturesDir, '2026-11-06');
+  write(path.join(day, 'shots/a.jpg'), 's');
+  const runs = [
+    { runId: 'morning', config: { out: day }, status: 'success', endedAt: '2026-11-06T01:00:00Z', counts: { captured: 4 } },
+    { runId: 'backfill', config: { out: day }, status: 'running', endedAt: null, counts: { captured: 0 } },
+  ];
+  const report = await clean(env, { runs, status: { runs: { morning: { state: 'done' } } } });
+  assert.equal(report.shots.files, 0);
+  assert.equal(report.shots.folders[0].kept, 'a collector run is not done');
+  assert.ok(exists(day, 'shots/a.jpg'));
+});
+
+test('a finished run that captured 0 does not block, even before nothing_to_do is recorded', async () => {
+  const env = setup({ rawShots: [], versions: [], bucketKeys: {}, localImages: {} });
+  const day = path.join(env.capturesDir, '2026-11-06');
+  write(path.join(day, 'shots/a.jpg'), 's');
+  const runs = [
+    { runId: 'morning', config: { out: day }, status: 'success', endedAt: '2026-11-06T01:00:00Z', counts: { captured: 4 } },
+    { runId: 'backfill', config: { out: day }, status: 'failure', endedAt: '2026-11-06T02:00:00Z', counts: { captured: 0 } },
+  ];
+  const report = await clean(env, { runs, status: { runs: { morning: { state: 'done' } } } });
+  assert.equal(report.shots.files, 1);
+  assert.equal(exists(day, 'shots/a.jpg'), false);
+});
+
 test('the known-shots folder is never touched, even when it is dated and its runs are done', async () => {
   const env = setup({ rawShots: [], versions: [], bucketKeys: {}, localImages: {} });
   const folder = path.join(env.capturesDir, '2026-11-01');

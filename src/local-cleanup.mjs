@@ -4,9 +4,10 @@
 //                                 full and public images are on B2 with the same size as the local file.
 //   captures/<date>/shots/*.jpg   the collector's shots. Deleted for a day before today (Bangkok) when every collector
 //                                 run that captured shots into the folder is 'done' in the after-collector status.
-//                                 A run that captured nothing (state nothing_to_do, or counts.captured === 0) did not
-//                                 add shots, so it does not block deletion. A run with no captured count, and any run
-//                                 that captured shots and is not 'done', still does.
+//                                 A run that captured nothing does not block deletion: after-collector state
+//                                 nothing_to_do, or counts.captured === 0 on a run that has ended (endedAt set and
+//                                 status is not running). A live run starts at captured 0 and still blocks. A positive
+//                                 captured count still has to be 'done', even if the status says nothing_to_do.
 // The published store's images/ stay on this Mac on purpose: the local gallery, the local MCP server and the
 // Product icon step read them. results.json and other small files in a capture folder are never touched.
 import fs from 'node:fs';
@@ -81,11 +82,17 @@ async function rawShots(db, onBucket, { storageDir, storeDir, dryRun, errors }) 
 // A backfill that exits with captured 0 is recorded as nothing_to_do and shares the day's folder.
 // It added no shots, so it must not pin the folder after the run that did capture them is done.
 // A positive captured count wins over a contradictory nothing_to_do: those shots still have to be uploaded.
+// captured starts at 0 while a run is still going, so 0 counts as nothing only after the run has ended.
+function runHasEnded(run) {
+  return Boolean(run?.endedAt) && run.status !== 'running';
+}
+
 function capturedNothing(run, statusEntry) {
   const captured = run?.counts?.captured;
   if (typeof captured === 'number' && captured > 0) return false;
+  if (run?.status === 'running') return false;
   if (statusEntry?.state === 'nothing_to_do') return true;
-  return captured === 0;
+  return captured === 0 && runHasEnded(run);
 }
 
 function captureShots({ capturesDir, runs, status, now, knownShotFolders, dryRun, errors }) {
