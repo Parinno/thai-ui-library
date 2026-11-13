@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import ScreenKeyNav from '@/components/screen-key-nav';
 import { StepLink } from '@/components/screen-steps';
 import ScreenViewer from '@/components/screen-viewer';
-import { ACCESS, orNotFound, query } from '@/lib/library';
+import { ACCESS, listImageUrlFor, orNotFound, query } from '@/lib/library';
 import ScreenImage from '@/components/screen-image';
 import { isCaptureProblem } from '@/lib/capture-flags';
 import { contextLabel, listHref, pageSections, readScreenContext, resultsFor, resultsHref, screenHref, type BrowseContext } from '@/lib/browse-context';
@@ -98,7 +98,7 @@ export default async function ScreenPage({ params, searchParams }: Props) {
                     <li key={sibling.id}>
                       <Link href={screenHref(sibling.id, context)} aria-current={sibling.id === id ? 'page' : undefined}>
                         <span className="well" style={{ aspectRatio: frame.aspectRatio }}>
-                          <ScreenImage src={sibling.imageUrl} alt="" width={siblingSize.width} height={siblingSize.height} loading="lazy" decoding="async" sizes="168px" />
+                          <ScreenImage src={listImageUrlFor(sibling)} alt="" width={siblingSize.width} height={siblingSize.height} loading="lazy" decoding="async" sizes="168px" />
                         </span>
                         <span className="data">Section {siblingSource.section}</span>
                       </Link>

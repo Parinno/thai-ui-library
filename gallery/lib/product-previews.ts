@@ -1,4 +1,4 @@
-import { ACCESS, EVERY_SCREEN, query } from './library';
+import { ACCESS, EVERY_SCREEN, listImageUrlFor, query } from './library';
 import { isCaptureProblem, isFeaturable } from './capture-flags';
 import { cropPosition } from './representative-crops';
 import { flavorPreviewFrame } from './tile-frames';
@@ -40,7 +40,7 @@ export function productSummaries(productKind: Kind, device: Device): ProductSumm
         iconHeight: product.iconHeight,
         pageCount: pages.length,
         preview: {
-          src: pick.imageUrl,
+          src: listImageUrlFor(pick),
           width: size.width,
           height: size.height,
           position: cropPosition(pick.id, size, flavorPreviewFrame[device].heightPerWidth),

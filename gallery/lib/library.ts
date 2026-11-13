@@ -1,18 +1,16 @@
 import { notFound } from 'next/navigation';
 import { createLibraryQuery, loadPublishedLibrary, parsePublishedLibrary, LibraryError, type LibraryQuery, type PublishedLibrary } from '../../src/library-query.mjs';
 import { createB2Reader, type B2Reader } from './b2';
+import { imageUrlFor, listImageUrlFromScreens, type StoredScreen } from './list-image';
 import { readStoreSource, type StoreSource } from './store-source';
+
+export { imageUrlFor };
 
 // There is no membership (ADR 0008): every page asks the same way, and nothing is capped.
 export const ACCESS = 'public' as const;
 
 // A limit big enough that a list holds every match (the query service's default is 20).
 export const EVERY_SCREEN = 100_000;
-
-// Image keys look like images/full/<sha256>.jpg; the gallery serves them from /img/full/<sha256>.jpg.
-export function imageUrlFor(key: string) {
-  return `/${key.replace(/^images\//, 'img/')}`;
-}
 
 // The library is kept for the life of the server. From a local folder it is read once, on first use (not
 // at import, so a missing store shows the error page instead of breaking the build). From B2 it is
@@ -76,6 +74,11 @@ function current(): Loaded {
   }
   if (Date.now() - holder.loaded.loadedAt > LIBRARY_REVALIDATE_MS) refreshInBackground();
   return holder.loaded;
+}
+
+// Lists, grids and thumbnails ask for this. The Screen viewer keeps section.imageUrl (the full file).
+export function listImageUrlFor(section: { id: string; imageUrl: string }) {
+  return listImageUrlFromScreens(section, current().library.screens as StoredScreen[]);
 }
 
 export const query: LibraryQuery = {

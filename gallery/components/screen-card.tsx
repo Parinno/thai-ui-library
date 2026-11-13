@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Fragment, ViewTransition } from 'react';
 import type { SectionResult } from '../../src/library-query.mjs';
-import { query, ACCESS } from '@/lib/library';
+import { query, ACCESS, listImageUrlFor } from '@/lib/library';
 import { cropPosition } from '@/lib/representative-crops';
 import { tileFrame } from '@/lib/tile-frames';
 import { screenImageName } from '@/lib/view-names';
@@ -28,7 +28,7 @@ export default function ScreenCard({ screen, href, text, sectionCount, priority 
         <span className="well" style={{ aspectRatio: frame.aspectRatio }}>
           {/* The caption names the screen, so the image adds nothing for a screen reader. */}
           <ScreenImage
-            src={screen.imageUrl}
+            src={listImageUrlFor(screen)}
             alt=""
             width={size.width}
             height={size.height}
