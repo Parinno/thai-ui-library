@@ -246,6 +246,20 @@ async function refreshLibrary(): Promise<LibraryMemory> {
     state.library = fresh;
     return fresh;
   } catch (error) {
+    // A new process has no memory. The shared copy can still be good: a warm
+    // instance does not bump its storedAt, so this one HEADs, and a cap error
+    // on that HEAD must not hide the verified bytes.
+    if (!state.library) {
+      try {
+        const meta = await readMeta();
+        if (meta) {
+          const loaded = await readVerified(meta);
+          if (loaded) state.library = loaded;
+        }
+      } catch {
+        // The cache read failed. The Backblaze error is what we surface.
+      }
+    }
     state.librarySuppressUntil = cacheClock.now() + LIBRARY_REVALIDATE_MS;
     if (state.library) return state.library;
     throw error;
@@ -291,7 +305,17 @@ function rememberImage(key: string, entry: ImageMemory) {
   }
 }
 
+function statusCode(error: unknown) {
+  if (!error || typeof error !== 'object') return undefined;
+  const named = error as { $metadata?: { httpStatusCode?: number }; statusCode?: number; $response?: { statusCode?: number } };
+  const status = named.$metadata?.httpStatusCode ?? named.statusCode ?? named.$response?.statusCode;
+  return typeof status === 'number' ? status : undefined;
+}
+
 function isCapError(error: unknown) {
+  // B2 answers the daily cap with 403. The message is the fallback when the
+  // status was wrapped away.
+  if (statusCode(error) === 403) return true;
   const message = error instanceof Error ? error.message : '';
   return /cap exceeded|download bandwidth|transaction \(Class B\)/i.test(message);
 }

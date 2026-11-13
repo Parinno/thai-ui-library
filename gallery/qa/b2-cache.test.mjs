@@ -237,6 +237,51 @@ test('image and library reads hit B2 once, and a failed read is not stored', asy
   assert.equal(emptyStore.map.has('library:v1:meta'), false, 'an empty etag is not written into the shared cache');
 });
 
+test('a new instance serves the cached library when a stale HEAD hits the cap', async () => {
+  const store = installCache();
+  const started = 1_700_000_000_000;
+  cacheClock.now = () => started;
+  let gets = 0;
+  let heads = 0;
+  origin.libraryObject = async () => {
+    gets++;
+    return { text: '{"ok":true}', etag: 'etag-1' };
+  };
+  origin.libraryHead = async () => {
+    heads++;
+    return { etag: 'etag-1' };
+  };
+  origin.imageObject = async () => { throw new Error('images are not part of this test'); };
+  assert.equal(await readLibraryText({ wait: true }), '{"ok":true}');
+  assert.equal(gets, 1);
+
+  resetPublishedReadsForTests();
+  explicitCache.current = store;
+  cacheClock.now = () => started + 300_000;
+  origin.libraryHead = async () => {
+    heads++;
+    const error = new Error('Forbidden');
+    error.$metadata = { httpStatusCode: 403 };
+    throw error;
+  };
+  assert.equal(await readLibraryText({ wait: true }), '{"ok":true}');
+  assert.equal(heads, 1, 'one HEAD, then the verified cached copy');
+  assert.equal(gets, 1, 'the cap does not force a download, and nothing is thrown');
+  assert.equal(await readLibraryText(), '{"ok":true}');
+  assert.equal(heads, 1, 'the failed check waits out the backoff');
+
+  let images = 0;
+  origin.imageObject = async () => {
+    images++;
+    const error = new Error('Forbidden');
+    error.$metadata = { httpStatusCode: 403 };
+    throw error;
+  };
+  await assert.rejects(() => readImageBytes('images/full/a.jpg'), /Forbidden/);
+  await assert.rejects(() => readImageBytes('images/full/b.jpg'), /unavailable/);
+  assert.equal(images, 1, 'a 403 pauses every image fetch, not only errors whose message names the cap');
+});
+
 test('a real library file is served with the year-long headers, and an unknown key is not cached', async () => {
   const library = loadPublishedLibrary(fixtureDir);
   const libraryQuery = createLibraryQuery(library, { imageUrlFor });
