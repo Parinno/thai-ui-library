@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ViewTransition } from 'react';
 import type { ScreenSections } from '../../src/library-query.mjs';
-import { query, ACCESS } from '@/lib/library';
+import { query, ACCESS, listImageUrlFor } from '@/lib/library';
 import { cardAnchor, screenHref, type BrowseContext } from '@/lib/browse-context';
 import { screenImageName } from '@/lib/view-names';
 import ScreenImage from './screen-image';
@@ -18,7 +18,7 @@ export default function PageStrip({ screen, context }: { screen: ScreenSections;
           <li key={section.id} id={cardAnchor(section.id)}>
             <Link href={screenHref(section.id, context)} aria-label={`Section ${index + 1} of ${screen.sectionCount}`}>
               <ViewTransition name={screenImageName(section.id)} share="screen-morph" default="none">
-                <ScreenImage src={section.imageUrl} alt="" width={size.width} height={size.height} loading={index < 2 ? 'eager' : 'lazy'} decoding="async" sizes={sizes} />
+                <ScreenImage src={listImageUrlFor(section)} alt="" width={size.width} height={size.height} loading={index < 2 ? 'eager' : 'lazy'} decoding="async" sizes={sizes} />
               </ViewTransition>
             </Link>
           </li>

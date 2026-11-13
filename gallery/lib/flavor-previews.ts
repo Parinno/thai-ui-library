@@ -1,4 +1,4 @@
-import { ACCESS, EVERY_SCREEN, query } from './library';
+import { ACCESS, EVERY_SCREEN, listImageUrlFor, query } from './library';
 import { isCaptureProblem, isFeaturable } from './capture-flags';
 import { cropPosition, flavorPreviews } from './representative-crops';
 import { flavorPreviewFrame } from './tile-frames';
@@ -44,7 +44,7 @@ export function flavorSummaries(productKind: Kind, device: Device): FlavorSummar
         productCount: results.length === sample.total ? new Set(results.map((result) => result.product)).size : null,
         isCaptureProblem: problem,
         preview: pick && size ? {
-          src: pick.imageUrl,
+          src: listImageUrlFor(pick),
           width: size.width,
           height: size.height,
           position: cropPosition(pick.id, size, flavorPreviewFrame[device].heightPerWidth),

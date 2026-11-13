@@ -52,7 +52,7 @@ flowchart TD
   store --> upload
   upload --> b2[("Backblaze B2<br/>thai-ui-library-parin/published/")]
 
-  b2 -->|"read-only key, per request"| gallery["Gallery on Vercel<br/>thai-ui-library.vercel.app"]
+  b2 -->|"read-only key, per request<br/>lists: public JPEG; Screen page: full JPEG"| gallery["Gallery on Vercel<br/>thai-ui-library.vercel.app"]
 
   sweep -.deletes.-> captures
   sweep -.deletes.-> raw[("storage/raw")]
@@ -103,7 +103,7 @@ flowchart TD
 - Credentials come from `~/thai-ui-library-data/.env`, loaded through `DATA_SERVICE_ENV_FILE` in the after-collector plist. The Mac uses the `thai-ui-library-mac` key (read and write on the bucket). Vercel uses `thai-ui-library-vercel-ro` (read only, `published/` only). The master key is never used by code.
 - Only images the bucket does not have are sent. `library.json` goes last, so the gallery never points at an image that is not there yet.
 - Before sending, the upload checks bucket size plus new bytes against 9 GB (the free tier is 10 GB and the account cap is $0). Over the limit, nothing is sent and the error is in the run report.
-- The gallery reads `library.json` and images from B2 on request. A new publish shows up on prod without a redeploy.
+- The gallery reads `library.json` and images from B2 on request. Lists, grids and thumbnails read the 720 px public image (`images/public/`); the Screen page reads the full image (`images/full/`). A screen with no public file falls back to the full image. A new publish shows up on prod without a redeploy.
 
 ### Local cleanup
 

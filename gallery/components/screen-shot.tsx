@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ViewTransition } from 'react';
 import type { SectionResult } from '../../src/library-query.mjs';
-import { query, ACCESS } from '@/lib/library';
+import { query, ACCESS, listImageUrlFor } from '@/lib/library';
 import { cardAnchor } from '@/lib/browse-context';
 import { cropPosition } from '@/lib/representative-crops';
 import { paneFrame } from '@/lib/tile-frames';
@@ -21,7 +21,7 @@ export default function ScreenShot({ screen, href, label, priority = false }: {
         <ViewTransition name={screenImageName(screen.id)} share="screen-morph" update="card-move" enter="card-enter" exit="card-exit" default="none">
           <span className="well" style={{ aspectRatio: frame.aspectRatio }}>
             <ScreenImage
-              src={screen.imageUrl}
+              src={listImageUrlFor(screen)}
               alt=""
               width={size.width}
               height={size.height}

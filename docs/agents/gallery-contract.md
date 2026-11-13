@@ -10,7 +10,7 @@ A folder, default `~/thai-ui-library-data/published-sample/`, overridable with `
 published-sample/
   library.json
   images/full/<sha256>.jpg     blurred, full resolution
-  images/public/<sha256>.jpg   blurred, low-res (max 720 px wide), nothing drawn on it (ADR 0006); no longer served (ADR 0008)
+  images/public/<sha256>.jpg   blurred, low-res (max 720 px wide), nothing drawn on it (ADR 0006). Gallery lists and thumbnails serve it; a query result's imageUrl stays the full image.
 ```
 
 Image keys are content-addressed: `<sha256>` is the hash of the file's own bytes.
@@ -79,6 +79,6 @@ A Flow lists only its servable Screens, in its own order, each as it looked in t
 
 ## Query service results
 
-Every Screen result: `{ id, flavor, product, viewport, capturedAt, imageUrl, thaiRatio }` (latest servable Version). `imageUrl` is the full-resolution image for everyone, and nothing is capped: every match is returned, up to the `limit` asked for. There is no membership (ADR 0008), so `public` and `member` answer the same; the `access` argument is only checked.
+Every Screen result: `{ id, flavor, product, viewport, capturedAt, imageUrl, thaiRatio }` (latest servable Version). `imageUrl` is the full-resolution image for everyone, and nothing is capped: every match is returned, up to the `limit` asked for. The gallery's lists, grids and thumbnails show that version's `imageKeyPublic` (the 720 px file) instead, and fall back to `imageUrl` when the public file is missing. The Screen page keeps `imageUrl`. There is no membership (ADR 0008), so `public` and `member` answer the same; the `access` argument is only checked.
 
 Product results also carry `kinds`. Screen results stay these seven fields; a Screen's `kind` comes from `getScreenSource`. `searchScreens` also filters by `kind` and by `month` (`"YYYY-MM"`), `listProducts` and `getProduct` by `kind`, and `listProductMonths` gives a Product's capture months, newest first. Flows: `listFlows` (by `kind`, `product`, `month`, `name`), `listFlowNames` (per `kind`) and `getFlow`.
