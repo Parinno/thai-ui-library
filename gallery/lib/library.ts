@@ -1,8 +1,9 @@
 import { notFound } from 'next/navigation';
 import { createLibraryQuery, loadPublishedLibrary, parsePublishedLibrary, LibraryError, type LibraryQuery, type PublishedLibrary } from '../../src/library-query.mjs';
-import { createB2Reader, type B2Reader } from './b2';
-import { imageUrlFor, listImageUrlFromScreens, type StoredScreen } from './list-image';
-import { readStoreSource, type StoreSource } from './store-source';
+import { LIBRARY_REVALIDATE_SECONDS } from './cache-policy.ts';
+import { imageUrlFor, listImageUrlFromScreens, type StoredScreen } from './list-image.ts';
+import { origin, readLibraryText, rememberLibraryText } from './published-read.ts';
+import { readStoreSource, type StoreSource } from './store-source.ts';
 
 export { imageUrlFor };
 
@@ -12,14 +13,15 @@ export const ACCESS = 'public' as const;
 // A limit big enough that a list holds every match (the query service's default is 20).
 export const EVERY_SCREEN = 100_000;
 
-// The library is kept for the life of the server. From a local folder it is read once, on first use (not
-// at import, so a missing store shows the error page instead of breaking the build). From B2 it is
-// fetched when the server starts (instrumentation.ts) and again in the background once it is older than
-// five minutes, the same as library.json's Cache-Control; requests keep the old copy until the new one lands.
-export const LIBRARY_REVALIDATE_MS = 300_000;
+// From a local folder the library is read once, on first use (not at import, so a missing store
+// shows the error page instead of breaking the build). From B2 the text is read through Next's
+// data cache (see published-read.ts): at most one download every five minutes per
+// environment, kept across deploys. This process keeps the parsed copy and serves it while a
+// refresh is in flight, including when that refresh fails.
+export const LIBRARY_REVALIDATE_MS = LIBRARY_REVALIDATE_SECONDS * 1000;
 
 type Loaded = { library: PublishedLibrary; query: LibraryQuery; loadedAt: number };
-type Holder = { source?: StoreSource; reader?: B2Reader; loaded?: Loaded; loading?: Promise<void> };
+type Holder = { source?: StoreSource; loaded?: Loaded; loading?: Promise<void> };
 // On globalThis, so the server-start hook and the pages share one copy.
 const holder: Holder = ((globalThis as { __galleryStore?: Holder }).__galleryStore ??= {});
 
@@ -28,38 +30,60 @@ export function storeSource() {
   return holder.source;
 }
 
-export function b2Reader() {
-  const source = storeSource();
-  if (source.kind !== 'b2') throw new Error('The published store is a local folder, not Backblaze B2.');
-  holder.reader ??= createB2Reader(source.config);
-  return holder.reader;
+function build(library: PublishedLibrary, loadedAt = Date.now()): Loaded {
+  return { library, query: createLibraryQuery(library, { imageUrlFor }), loadedAt };
 }
 
-function build(library: PublishedLibrary): Loaded {
-  return { library, query: createLibraryQuery(library, { imageUrlFor }), loadedAt: Date.now() };
+function libraryLabel() {
+  const source = storeSource();
+  return source.kind === 'b2' ? `b2:${source.config.prefix}library.json` : 'library.json';
 }
 
-async function fetchFromB2() {
-  const source = storeSource();
-  if (source.kind !== 'b2') return;
-  const text = await b2Reader().getText('library.json');
-  holder.loaded = build(parsePublishedLibrary(text, { label: `b2:${source.config.prefix}library.json` }));
+async function refreshLibrary() {
+  const text = await readLibraryText();
+  holder.loaded = build(parsePublishedLibrary(text, { label: libraryLabel() }));
 }
 
 function refreshInBackground() {
-  holder.loading ??= fetchFromB2()
-    .catch((error) => console.error('Could not refresh the published library from Backblaze B2:', (error as Error).message))
+  holder.loading ??= refreshLibrary()
+    .catch((error: unknown) => {
+      console.error('Could not refresh the published library from Backblaze B2:', (error as Error).message);
+      // Keep serving the last good copy, and don't start a new download on every request.
+      if (holder.loaded) holder.loaded = { ...holder.loaded, loadedAt: Date.now() };
+    })
     .finally(() => { holder.loading = undefined; });
+  return holder.loading;
 }
 
 // Called when the server starts. A misconfigured store throws here; a B2 hiccup is only logged, and the next request tries again.
 export async function loadLibrary() {
   if (storeSource().kind !== 'b2') return;
   try {
-    await fetchFromB2();
+    await refreshLibrary();
   } catch (error) {
-    console.error('Could not load the published library from Backblaze B2:', (error as Error).message);
+    const message = (error as Error).message ?? '';
+    // register() runs before a request has installed the data cache, so unstable_cache
+    // throws. Read B2 once so the process can serve, and remember the text for the interval.
+    if (message.includes('incrementalCache missing') || message.includes('AsyncLocalStorage')) {
+      try {
+        const text = await origin.libraryText();
+        rememberLibraryText(text);
+        holder.loaded = build(parsePublishedLibrary(text, { label: libraryLabel() }));
+      } catch (direct) {
+        console.error('Could not load the published library from Backblaze B2:', (direct as Error).message);
+      }
+      return;
+    }
+    console.error('Could not load the published library from Backblaze B2:', message);
   }
+}
+
+// The image route awaits this so the first request waits for the library instead of failing.
+export async function ensureLibrary() {
+  if (storeSource().kind !== 'b2') return;
+  if (holder.loaded && Date.now() - holder.loaded.loadedAt < LIBRARY_REVALIDATE_MS) return;
+  await refreshInBackground();
+  if (!holder.loaded) throw new Error('The published library is still loading from Backblaze B2.');
 }
 
 function current(): Loaded {
@@ -68,11 +92,10 @@ function current(): Loaded {
     holder.loaded ??= build(loadPublishedLibrary(source.dir));
     return holder.loaded;
   }
-  if (!holder.loaded) {
+  if (!holder.loaded || Date.now() - holder.loaded.loadedAt > LIBRARY_REVALIDATE_MS) {
     refreshInBackground();
-    throw new Error('The published library is still loading from Backblaze B2. Try again in a moment.');
+    if (!holder.loaded) throw new Error('The published library is still loading from Backblaze B2. Try again in a moment.');
   }
-  if (Date.now() - holder.loaded.loadedAt > LIBRARY_REVALIDATE_MS) refreshInBackground();
   return holder.loaded;
 }
 

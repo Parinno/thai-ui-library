@@ -52,7 +52,7 @@ flowchart TD
   store --> upload
   upload --> b2[("Backblaze B2<br/>thai-ui-library-parin/published/")]
 
-  b2 -->|"read-only key, per request<br/>lists: public JPEG; Screen page: full JPEG"| gallery["Gallery on Vercel<br/>thai-ui-library.vercel.app"]
+  b2 -->|"read-only key<br/>library.json about every 5 min<br/>each image about once"| gallery["Gallery on Vercel<br/>thai-ui-library.vercel.app"]
 
   sweep -.deletes.-> captures
   sweep -.deletes.-> raw[("storage/raw")]
@@ -103,13 +103,13 @@ flowchart TD
 - Credentials come from `~/thai-ui-library-data/.env`, loaded through `DATA_SERVICE_ENV_FILE` in the after-collector plist. The Mac uses the `thai-ui-library-mac` key (read and write on the bucket). Vercel uses `thai-ui-library-vercel-ro` (read only, `published/` only). The master key is never used by code.
 - Only images the bucket does not have are sent. `library.json` goes last, so the gallery never points at an image that is not there yet.
 - Before sending, the upload checks bucket size plus new bytes against 9 GB (the free tier is 10 GB and the account cap is $0). Over the limit, nothing is sent and the error is in the run report.
-- The gallery reads `library.json` and images from B2 on request. Lists, grids and thumbnails read the 720 px public image (`images/public/`); the Screen page reads the full image (`images/full/`). A screen with no public file falls back to the full image. A new publish shows up on prod without a redeploy.
+- The gallery reads `library.json` and images from B2 with `GetObject` only (no list, no HEAD). `library.json` goes through Next's data cache for five minutes, one copy shared by every instance and kept across deploys; a failed refresh keeps the previous copy. Lists, grids and thumbnails read the 720 px public image (`images/public/`); the Screen page reads the full image (`images/full/`). A successful image response is immutable and cached for a year at the browser and on Vercel's CDN (`Cache-Control`, `CDN-Cache-Control`, `Vercel-CDN-Cache-Control`). Bytes that fit the data cache (under 2 MB) are stored there too, so the next deploy does not download them again. A screen with no public file falls back to the full image. A new publish shows up on prod within about five minutes, without a redeploy. A B2 error is returned with `no-store` and is not written to either cache.
 
 ### Local cleanup
 
 - At the end of `data-service run`, and only when the upload in that same run succeeded (not skipped, refused or failed), the run sweeps everything eligible, not just its own files. If anything cannot be confirmed the file is kept and counted under its reason.
 - `storage/raw/<sha256>.jpg`: deleted when every Version cut from it is `done` and its full and public images are on B2 with the same size as the local copy. A pending or failed Version keeps the raw shot.
-- `captures/<date>/shots/*.jpg`: deleted for a date before today (Asia/Bangkok) when every collector run that wrote to the folder is `done` in the after-collector status. `results.json` and other small files stay. `captures/dry-run-20261106` (`KNOWN_SHOTS`) is never touched.
+- `captures/<date>/shots/*.jpg`: deleted for a date before today (Asia/Bangkok) when every collector run that captured shots into that folder is `done` in the after-collector status. A run that captured nothing (`nothing_to_do`, or `counts.captured` 0) does not block deletion; a positive `captured` count still has to be `done` even if the status says `nothing_to_do`. A folder with no run record at all keeps its shots. `results.json` and other small files stay. `captures/dry-run-20261106` (`KNOWN_SHOTS`) is never touched. `published-sample/` is not a capture folder and is never deleted.
 - `published-sample/images/` stays on the Mac on purpose: the local gallery, the local MCP server and the Product icon step read it. `library.json` stays too.
 - The count of files and bytes freed is in the run report (`report.cleanup`) and the after-collector summary. `node scripts/data-service.mjs cleanup --dry-run` (or `run --dry-run`) reports what would go and deletes nothing.
 
@@ -138,7 +138,7 @@ Known false alarm: "not picked up after 30 min" fires while a backfill still hol
 ## Open questions
 
 - `published-sample/images` stays on the Mac on purpose. Deleting it would also need publish to count keys already on B2 as present (`storeHas` in `library-publish.mjs`, otherwise the next upload removes those Screens from prod), the local gallery to read from B2, the local MCP server to learn a B2 mode, and the icon step to check B2 instead of the local files.
-- A capture day whose collector run never reaches `done` (a failed run, or one with nothing captured) keeps its shots until someone clears it.
+- A capture day whose run captured shots and never reaches `done` (failed, retrying, or gave up) keeps its shots until that run is `done`. A run that captured nothing does not keep them.
 - The health check should not count a finished run as stuck while the capture lock is held.
 
 ## Keeping this spec current
