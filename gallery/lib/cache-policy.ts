@@ -40,8 +40,8 @@ export function imageSuccessHeaders(contentType: string): Record<string, string>
     // Cache-Control to the browser unchanged.
     'CDN-Cache-Control': IMAGE_CDN_CACHE_CONTROL,
     // Vercel only. Highest priority, stripped before the response leaves the CDN.
-    // This CDN entry is per deployment. Bytes also go in the Runtime Cache under
-    // an explicit key, which is what survives a redeploy.
+    // This entry is per deployment. Image bytes are not also stored in the
+    // Runtime Cache: a Hobby plan pauses that cache after 200K writes a month.
     'Vercel-CDN-Cache-Control': IMAGE_CDN_CACHE_CONTROL,
     'X-Content-Type-Options': 'nosniff',
     // A logo may be an SVG, which can carry script: it may only be drawn, never run.

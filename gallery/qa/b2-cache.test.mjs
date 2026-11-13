@@ -105,42 +105,34 @@ test('image and library reads hit B2 once, and a failed read is not stored', asy
   assert.deepEqual(first, new Uint8Array([9, 8, 7]));
   assert.equal(second, first);
   assert.equal(images, 1, 'a second read of the same image does not download it again');
-  assert.ok([...store.map.keys()].includes('image:v1:images_public_a.jpg:meta'));
+  assert.equal([...store.map.keys()].some((key) => key.startsWith('image:')), false, 'image bytes are not written to the shared cache');
 
   resetPublishedReadsForTests();
   explicitCache.current = store;
-  const fromCache = await readImageBytes('images/public/a.jpg');
-  assert.deepEqual(fromCache, new Uint8Array([9, 8, 7]));
-  assert.equal(images, 1, 'the explicit cache still has the image after process memory is cleared');
+  assert.deepEqual(await readImageBytes('images/public/a.jpg'), new Uint8Array([9, 8, 7]));
+  assert.equal(images, 2, 'a new process fetches the image again; the CDN is the durable image cache');
 
-  const keysBeforeCap = store.map.size;
   imageMode = 'cap';
   await assert.rejects(() => readImageBytes('images/public/capped.jpg'), /cap exceeded/);
-  await assert.rejects(() => readImageBytes('images/public/capped.jpg'), /unavailable/);
-  assert.equal(images, 2, 'a cap error is not downloaded again during the short backoff');
-  assert.equal(store.map.size, keysBeforeCap, 'a cap error is not written to the cache');
+  await assert.rejects(() => readImageBytes('images/public/other.jpg'), /unavailable/);
+  assert.equal(images, 3, 'one cap error backs off every image fetch, not just that key');
   cacheClock.now = () => started + 61_000;
-  await assert.rejects(() => readImageBytes('images/public/capped.jpg'), /cap exceeded/);
-  assert.equal(images, 3, 'the cap error is tried again after the backoff');
+  await assert.rejects(() => readImageBytes('images/public/other.jpg'), /cap exceeded/);
+  assert.equal(images, 4);
 
   imageMode = 'missing';
-  cacheClock.now = () => started;
+  cacheClock.now = () => started + 200_000;
   assert.equal(await readImageBytes('images/public/gone.jpg'), null);
   assert.equal(await readImageBytes('images/public/gone.jpg'), null);
-  assert.equal(images, 4, 'a missing object is not fetched again inside a minute');
-  resetPublishedReadsForTests();
-  explicitCache.current = store;
-  cacheClock.now = () => started;
+  assert.equal(images, 5, 'a missing object is not fetched again inside a minute');
+  cacheClock.now = () => started + 261_000;
   assert.equal(await readImageBytes('images/public/gone.jpg'), null);
-  assert.equal(images, 4, 'a new instance also skips B2 for that minute');
-  cacheClock.now = () => started + 61_000;
-  assert.equal(await readImageBytes('images/public/gone.jpg'), null);
-  assert.equal(images, 5, 'a missing object is tried again after a minute');
+  assert.equal(images, 6, 'a missing object is tried again after a minute');
 
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
   imageMode = 'ok';
-  cacheClock.now = () => started;
+  cacheClock.now = () => started + 400_000;
   const saved = origin.imageObject;
   origin.imageObject = async () => {
     images++;
@@ -152,19 +144,8 @@ test('image and library reads hit B2 once, and a failed read is not stored', asy
   const [left, right] = await parallel;
   assert.deepEqual(left, new Uint8Array([1]));
   assert.deepEqual(right, left);
-  assert.equal(images, 6, 'two callers of one uncached image share a single download');
+  assert.equal(images, 7, 'two callers of one uncached image share a single download');
   origin.imageObject = saved;
-
-  imageMode = 'big';
-  const big = await readImageBytes('images/full/big.jpg');
-  assert.equal(big.length, 2_000_000);
-  const bigKeys = [...store.map.keys()].filter((key) => key.startsWith('image:v1:images_full_big.jpg:c:'));
-  assert.ok(bigKeys.length > 1, 'an image over 2 MB is stored as more than one cache value');
-  for (const key of bigKeys) assert.ok(JSON.stringify(store.map.get(key)).length <= DATA_CACHE_JSON_LIMIT);
-  resetPublishedReadsForTests();
-  explicitCache.current = store;
-  assert.equal((await readImageBytes('images/full/big.jpg')).length, 2_000_000);
-  assert.equal(images, 7, 'the chunked image is not downloaded again');
 
   const text = await readLibraryText({ wait: true });
   assert.equal(text, '{"screens":[]}');
@@ -183,19 +164,29 @@ test('image and library reads hit B2 once, and a failed read is not stored', asy
   assert.equal(gets, 1, 'a new instance reads library.json from the explicit cache, not B2');
   assert.equal(heads, 0);
 
-  cacheClock.now = () => started + 300_000;
+  const metaBefore = store.map.get('library:v1:meta');
+  let chunkReads = 0;
+  const readChunk = store.get.bind(store);
+  store.get = async (key) => {
+    if (key.includes(':c:')) chunkReads++;
+    return readChunk(key);
+  };
+  const libraryAt = started + 400_000;
+  cacheClock.now = () => libraryAt + 300_000;
   assert.equal(await readLibraryText({ wait: true }), text);
   assert.equal(heads, 1, 'a stale library is checked with HEAD');
   assert.equal(gets, 1, 'an unchanged etag does not download the body');
+  assert.equal(chunkReads, 0, 'a matching HEAD does not read the cached body');
+  assert.equal(store.map.get('library:v1:meta'), metaBefore, 'a matching HEAD does not rewrite the shared meta');
 
   etag = 'lib-2';
   libraryText = '{"screens":["new"]}';
-  cacheClock.now = () => started + 600_000;
+  cacheClock.now = () => libraryAt + 600_000;
   assert.equal(await readLibraryText({ wait: true }), '{"screens":["new"]}');
   assert.equal(gets, 2, 'a changed etag downloads the body once');
 
   failHead = true;
-  cacheClock.now = () => started + 900_000;
+  cacheClock.now = () => libraryAt + 900_000;
   assert.equal(await readLibraryText({ wait: true }), '{"screens":["new"]}');
   assert.equal(heads, 3);
   assert.equal(gets, 2, 'a failed check keeps the previous library');
@@ -218,10 +209,32 @@ test('image and library reads hit B2 once, and a failed read is not stored', asy
   explicitCache.current = bigStore;
   assert.equal((await readLibraryText({ wait: true })).length, 4_707_595);
   assert.equal(bigGets, 1, 'a 4.7 MB library.json is not downloaded again after the process restarts');
+  const meta = JSON.parse(bigStore.map.get('library:v1:meta'));
+  const chunk = [...bigStore.map.keys()].find((key) => key.includes(meta.sha256) && key.endsWith(':c:0'));
+  assert.ok(chunk, 'chunk keys include the payload hash');
   for (const [key, value] of bigStore.map) {
     if (!key.startsWith('library:v1:')) continue;
     assert.ok(JSON.stringify(value).length <= DATA_CACHE_JSON_LIMIT, key);
   }
+  bigStore.map.set(chunk, 'not-the-bytes');
+  resetPublishedReadsForTests();
+  explicitCache.current = bigStore;
+  assert.equal((await readLibraryText({ wait: true })).length, 4_707_595);
+  assert.equal(bigGets, 2, 'a body that does not match the meta hash is downloaded again');
+
+  const emptyStore = installCache();
+  cacheClock.now = () => started;
+  let emptyGets = 0;
+  origin.libraryHead = async () => ({ etag: '' });
+  origin.libraryObject = async () => {
+    emptyGets++;
+    return { text: '{}', etag: '' };
+  };
+  assert.equal(await readLibraryText({ wait: true }), '{}');
+  cacheClock.now = () => started + 300_000;
+  assert.equal(await readLibraryText({ wait: true }), '{}');
+  assert.equal(emptyGets, 2, 'an empty etag is not treated as a match');
+  assert.equal(emptyStore.map.has('library:v1:meta'), false, 'an empty etag is not written into the shared cache');
 });
 
 test('a real library file is served with the year-long headers, and an unknown key is not cached', async () => {

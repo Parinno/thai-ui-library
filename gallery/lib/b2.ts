@@ -3,8 +3,8 @@ import type { B2Config } from './store-source';
 
 // Read-only access to the published store in Backblaze B2. Keys are relative to the configured prefix;
 // a key that could leave the prefix is refused. Nothing here lists the bucket.
-// HeadObject is used only to see whether library.json changed. It is a Class B transaction
-// but it does not download the body. GetObject is the download.
+// HeadObject is used only to see whether library.json changed. It does not download the body.
+// GetObject is the download. The client does not retry: a cap error should be one call.
 
 export function createB2Reader(config: B2Config) {
   const client = new S3Client({
@@ -12,8 +12,7 @@ export function createB2Reader(config: B2Config) {
     region: config.region,
     credentials: { accessKeyId: config.keyId, secretAccessKey: config.applicationKey },
     forcePathStyle: true,
-    // A failed download still counts as a Class B transaction. The default of
-    // three attempts would spend three of them on a cap error.
+    // A failed call still reaches B2. The default of three attempts would repeat a cap error.
     maxAttempts: 1,
   });
   const objectKey = (key: string) => {
