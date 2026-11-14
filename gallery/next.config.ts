@@ -7,6 +7,9 @@ const repoRoot = path.join(import.meta.dirname, '..');
 const config: NextConfig = {
   turbopack: { root: repoRoot },
   outputFileTracingRoot: repoRoot,
+  // Hobby image optimization answers 402 once its quota is used, and every thumbnail then fails.
+  // /img already serves content-hashed files with a year-long CDN cache, so next/image must emit that URL.
+  images: { unoptimized: true },
   // The gallery was once organised by page type and Product alone; those addresses now live under Website.
   async redirects() {
     return [
