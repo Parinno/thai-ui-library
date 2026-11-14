@@ -120,6 +120,7 @@ before(async () => {
     COLLECTOR_STATE_DIR: path.join(scratch, 'collector-state'),
     DATA_SERVICE_STATE_DIR: path.join(scratch, 'own-state'),
   };
+  for (const name of ['B2_BUCKET', 'B2_ENDPOINT', 'B2_REGION', 'B2_KEY_ID', 'B2_APPLICATION_KEY', 'B2_PREFIX', 'DATA_SERVICE_ENV_FILE']) delete env[name];
 });
 
 after(async () => {

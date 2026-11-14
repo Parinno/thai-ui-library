@@ -12,6 +12,9 @@ const UPLOAD_PARALLELISM = 8;
 const CONTENT_TYPES = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 
 function imageFiles(storeDir) {
+  const root = path.join(storeDir, 'images');
+  // Staging may hold no images yet: everything already published lives on B2, and this run wrote nothing new.
+  if (!fs.existsSync(root)) return [];
   const found = [];
   const walk = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -32,11 +35,13 @@ async function inParallel(items, work) {
 }
 
 // `storage` is a B2 storage already scoped to the prefix. Throws before uploading anything if the bucket would pass the limit.
-export async function uploadPublishedStore({ storage, storeDir, limitBytes = FREE_TIER_LIMIT_BYTES }) {
+// `listed` is the prefix listing from this run. Pass it to avoid a second ListObjects; newly uploaded keys are added to it
+// so a later cleanup sees them. Nothing already in the bucket is deleted.
+export async function uploadPublishedStore({ storage, storeDir, limitBytes = FREE_TIER_LIMIT_BYTES, listed = null }) {
   const libraryFile = path.join(storeDir, 'library.json');
   if (!fs.existsSync(libraryFile)) throw new Error(`no library.json in ${storeDir}; publish first`);
   const library = fs.readFileSync(libraryFile);
-  const there = new Map((await storage.list()).map((object) => [object.key, object]));
+  const there = listed ?? new Map((await storage.list()).map((object) => [object.key, object]));
 
   const local = imageFiles(storeDir);
   const missing = local.filter((image) => !there.has(image.key));
@@ -50,8 +55,18 @@ export async function uploadPublishedStore({ storage, storeDir, limitBytes = FRE
 
   await inParallel(missing, async (image) => {
     await storage.put(image.key, fs.readFileSync(image.file), CONTENT_TYPES[path.extname(image.key)] ?? 'application/octet-stream', { cacheControl: IMAGE_CACHE_CONTROL });
+    there.set(image.key, { key: image.key, size: image.size, md5: there.get(image.key)?.md5 ?? '' });
   });
-  if (libraryChanged) await storage.put('library.json', library, 'application/json', { cacheControl: LIBRARY_CACHE_CONTROL });
+  if (libraryChanged) {
+    await storage.put('library.json', library, 'application/json', { cacheControl: LIBRARY_CACHE_CONTROL });
+    there.set('library.json', { key: 'library.json', size: library.length, md5: md5Of(library) });
+  }
+
+  const stillMissing = local.filter((image) => !there.has(image.key));
+  if (stillMissing.length) {
+    const sample = stillMissing.slice(0, 3).map((image) => image.key).join(', ');
+    throw new Error(`refusing to finish the upload: ${stillMissing.length} staged image(s) are not on B2 (${sample}). Cleanup will not run.`);
+  }
 
   return {
     imagesInStore: local.length,

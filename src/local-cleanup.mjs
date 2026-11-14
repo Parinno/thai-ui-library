@@ -8,10 +8,12 @@
 //                                 nothing_to_do, or counts.captured === 0 on a run that has ended (endedAt set and
 //                                 status is not running). A live run starts at captured 0 and still blocks. A positive
 //                                 captured count still has to be 'done', even if the status says nothing_to_do.
-// The published store's images/ stay on this Mac on purpose: the local gallery, the local MCP server and the
-// Product icon step read them. results.json and other small files in a capture folder are never touched.
+// Published images do not have to be on this Mac. A key listed on B2 is enough when the local file is already
+// gone (the key is the sha256 of the bytes). When the local file is still here, its size must match the listing.
+// results.json and other small files in a capture folder are never touched. This does not delete the staging directory.
 import fs from 'node:fs';
 import path from 'node:path';
+import { stagedKeysMissingFromListing } from './published-catalog.mjs';
 
 const DATE_FOLDER = /^\d{4}-\d{2}-\d{2}$/;
 const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -53,7 +55,7 @@ async function rawShots(db, onBucket, { storageDir, storeDir, dryRun, errors }) 
     const there = onBucket.get(key);
     if (!there) return 'image not on B2';
     const local = path.join(storeDir, key);
-    if (!fs.existsSync(local)) return 'no local image to compare with B2';
+    if (!fs.existsSync(local)) return null;
     return fs.statSync(local).size === there.size ? null : 'image size differs from B2';
   };
 
@@ -134,8 +136,14 @@ function captureShots({ capturesDir, runs, status, now, knownShotFolders, dryRun
 
 // bucket: { list() -> [{ key, size }] } scoped to the published prefix. status: the after-collector status file.
 // runs: the collector's run records. Call it only after an upload that succeeded in the same run.
-export async function cleanupLocalCopies({ db, bucket, storageDir, storeDir, capturesDir, runs, status, now = new Date(), knownShotFolders = [], dryRun = false }) {
-  const onBucket = new Map((await bucket.list()).map((object) => [object.key, object]));
+// `listed` is that listing when the caller already has it; pass it so this does not list the prefix again.
+export async function cleanupLocalCopies({ db, bucket, storageDir, storeDir, capturesDir, runs, status, now = new Date(), knownShotFolders = [], dryRun = false, listed = null }) {
+  const onBucket = listed ?? new Map((await bucket.list()).map((object) => [object.key, object]));
+  const stagedMissing = stagedKeysMissingFromListing(storeDir, onBucket);
+  if (stagedMissing.length) {
+    const sample = stagedMissing.slice(0, 3).join(', ');
+    throw new Error(`refusing cleanup: ${stagedMissing.length} staged image(s) are not on B2 (${sample}).`);
+  }
   const errors = [];
   const raw = await rawShots(db, onBucket, { storageDir, storeDir, dryRun, errors });
   const shots = captureShots({ capturesDir, runs, status, now, knownShotFolders, dryRun, errors });

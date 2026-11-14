@@ -1,8 +1,9 @@
 // Smoke test of the MCP server through a real MCP client (SDK v2, stdio subprocess) against a published store.
 // Read only: it never writes the store. Prints one JSON evidence report.
 //   node scripts/mcp-smoke.mjs
-// Env: PUBLISHED_STORE [~/thai-ui-library-data/published-sample], LIBRARY_QUERY_MODULE, STORAGE_DIR (only to try a
-// private raw shot's hash as an image address) [~/thai-ui-library-data/storage].
+// Env: PUBLISHED_STORE (a local folder; this smoke compares bytes on disk and does not use B2),
+// LIBRARY_QUERY_MODULE, STORAGE_DIR (only to try a private raw shot's hash as an image address)
+// [~/thai-ui-library-data/storage]. The MCP server itself reads B2 when the B2_* settings are set.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';

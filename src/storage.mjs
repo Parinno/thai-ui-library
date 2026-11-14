@@ -54,8 +54,19 @@ export function b2ConfigFromEnv(env = process.env) {
 // Keys live under `prefix` in the bucket. Besides the interface it offers:
 //   list()         -> [{ key, size, md5 }] under the prefix, keys without the prefix
 //   bucketBytes()  -> total bytes of everything in the bucket, prefix or not
+function isMissingObject(error) {
+  const status = error?.$metadata?.httpStatusCode;
+  return error?.name === 'NoSuchKey' || error?.name === 'NotFound' || status === 404;
+}
+
+const etagOf = (value) => String(value ?? '').replaceAll('"', '');
+
 export function createB2Storage({ bucket, endpoint, region, keyId, applicationKey, prefix = '' }) {
-  const client = new S3Client({ endpoint, region, credentials: { accessKeyId: keyId, secretAccessKey: applicationKey }, forcePathStyle: true });
+  const client = new S3Client({
+    endpoint, region, credentials: { accessKeyId: keyId, secretAccessKey: applicationKey }, forcePathStyle: true,
+    // A cap error is a 403 that will not succeed if repeated. The SDK default of three attempts would triple it.
+    maxAttempts: 1,
+  });
   const objectKey = (key) => {
     if (key.startsWith('/') || key.split('/').includes('..')) throw new Error(`storage key escapes the storage prefix: ${key}`);
     return prefix + key;
@@ -89,11 +100,27 @@ export function createB2Storage({ bucket, endpoint, region, keyId, applicationKe
       return Buffer.from(await Body.transformToByteArray());
     },
     async exists(key) {
+      const head = await this.head(key);
+      return head !== null;
+    },
+    // ETag only. Null when the bucket has no such key. One call; a cap error throws and is not retried.
+    async head(key) {
       try {
-        await send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey(key) }));
-        return true;
+        const { ETag } = await send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey(key) }));
+        return { etag: etagOf(ETag) };
       } catch (error) {
-        if (error.$metadata?.httpStatusCode === 404) return false;
+        if (isMissingObject(error)) return null;
+        throw error;
+      }
+    },
+    // Bytes and etag, or null when the key is missing. Callers that already listed the prefix should not use this per key.
+    async getObject(key) {
+      try {
+        const { Body, ETag } = await send(new GetObjectCommand({ Bucket: bucket, Key: objectKey(key) }));
+        if (!Body) return null;
+        return { bytes: Buffer.from(await Body.transformToByteArray()), etag: etagOf(ETag) };
+      } catch (error) {
+        if (isMissingObject(error)) return null;
         throw error;
       }
     },

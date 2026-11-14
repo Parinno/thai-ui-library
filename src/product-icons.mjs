@@ -2,6 +2,8 @@
 // Versions. A Product that already has its icon file in the store is left alone unless `refresh`.
 // Icons are PNGs named by the sha256 of their bytes, written to the published store through the storage interface.
 // A Product with no usable icon is recorded in product_icon.failure and reported; it never stops the run.
+// `library`, when passed, is the published library already loaded (local file or the one B2 copy).
+// Omit it to read library.json from storeDir.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,8 +28,8 @@ function homeUrlsByDomain(library, servable) {
 }
 
 // fetchIcon(homeUrl) -> { png, width, height, source, sourceUrl } or throws IconFetchError
-export async function fillProductIcons({ db, iconStorage, storeDir, blocklist, fetchIcon, refresh = false }) {
-  const library = readLibrary(storeDir);
+export async function fillProductIcons({ db, iconStorage, storeDir, blocklist, fetchIcon, refresh = false, library: libraryOption }) {
+  const library = libraryOption ?? readLibrary(storeDir);
   const servable = await servableRows(db);
   const homes = homeUrlsByDomain(library, servable);
   const domains = [...new Set([...library.products.map((product) => product.domain ?? product.id), ...servable.map((row) => row.domain)])]

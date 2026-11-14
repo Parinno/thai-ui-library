@@ -17,8 +17,9 @@
 // Env (names only; defaults in brackets):
 //   DATABASE_URL       Postgres [docker-compose database]
 //   STORAGE_DIR        private storage for the whole-page shots [~/thai-ui-library-data/storage]
-//   PUBLISHED_STORE    folder the gallery reads (required for blur, publish, run; the gallery's default is
-//                      ~/thai-ui-library-data/published-sample)
+//   PUBLISHED_STORE    staging directory for files this run writes (required for blur, publish, run).
+//                      New images and library.json land here, then upload sends what B2 does not have.
+//                      Readers do not use this folder. It can be empty or missing at the start of a run.
 //   PUBLISHER_DIR      folder holding the gallery-mvp `publisher` package [~/thai-ui-library-data/tooling/publisher-e4546fc]
 //   PUBLISHER_PYTHON   Python with pillow [python3]
 //   BLOCKLIST          comma-separated domain list files [data/blocklist.txt]
@@ -46,6 +47,7 @@ import { blurPending } from '../src/blur-pending.mjs';
 import { createIconFetcher } from '../src/icon-fetcher.mjs';
 import { fillProductIcons } from '../src/product-icons.mjs';
 import { publishLibrary } from '../src/library-publish.mjs';
+import { iconStorageWithCatalog, openPublishedRead } from '../src/published-catalog.mjs';
 import { cleanupLocalCopies } from '../src/local-cleanup.mjs';
 import { collectorRuns, readJson } from '../src/after-collector.mjs';
 import { uploadPublishedStore } from '../src/published-store-upload.mjs';
@@ -63,7 +65,7 @@ if (!['ingest', 'blur', 'icons', 'publish', 'upload', 'cleanup', 'run'].includes
 }
 
 if (command !== 'ingest' && !process.env.PUBLISHED_STORE) {
-  console.error('[data-service] set PUBLISHED_STORE to the folder the gallery reads');
+  console.error('[data-service] set PUBLISHED_STORE to the staging directory new images are written to');
   process.exit(2);
 }
 
@@ -125,23 +127,52 @@ try {
       report.blur = await blurPending({ db, storage: config.storage, storeDir: config.storeDir, python: config.python, publisherDir: config.publisherDir, limit: Number(values.limit) });
       if (report.blur.failed || report.blur.stillPending) exitCode = 1;
     }
-    if (command === 'icons' || command === 'run') {
-      report.icons = await fillProductIcons({
-        db, iconStorage: createLocalFolderStorage(config.storeDir), storeDir: config.storeDir, blocklist: config.blocklist,
+    // One listing of the published prefix for icons, publish, upload and cleanup. A failure here
+    // must not rewrite library.json: a cap or a bad prefix would otherwise drop Screens on the next upload.
+    let remote = null;
+    let remoteError = null;
+    const wantsRemote = Boolean(b2Config) && ['icons', 'publish', 'upload', 'cleanup', 'run'].includes(command);
+    if (wantsRemote) {
+      try {
+        const storage = createB2Storage({ ...b2Config, prefix: process.env.B2_PREFIX || 'published/' });
+        remote = { storage, ...(await openPublishedRead({ storage, storeDir: config.storeDir })) };
+        report.published = { listRequests: 1, objects: remote.listed.size, library: remote.librarySource };
+      } catch (error) {
+        remoteError = error;
+        const message = `${error.name}: ${error.message}`;
+        console.error(`[data-service] published store: ${message}`);
+        report.published = { error: message };
+        if (command === 'upload' || command === 'run') report.upload = { error: message };
+        exitCode = 1;
+      }
+    }
+    if ((command === 'icons' || command === 'run') && !remoteError) {
+      const iconOptions = {
+        db, iconStorage: iconStorageWithCatalog(config.storeDir, remote?.listed ?? null), storeDir: config.storeDir, blocklist: config.blocklist,
         fetchIcon: createIconFetcher(), refresh: values.refresh,
-      });
+      };
+      if (remote) iconOptions.library = remote.existing ?? { products: [], screens: [] };
+      report.icons = await fillProductIcons(iconOptions);
     }
-    if (command === 'publish' || command === 'run') {
-      report.publish = await publishLibrary({ db, storeDir: config.storeDir, blocklist: config.blocklist });
+    if ((command === 'publish' || command === 'run') && !remoteError) {
+      try {
+        const publishOptions = { db, storeDir: config.storeDir, blocklist: config.blocklist, remoteKeys: remote?.listed ?? null };
+        if (remote) publishOptions.existing = remote.existing;
+        report.publish = await publishLibrary(publishOptions);
+      } catch (error) {
+        remoteError = error;
+        console.error(`[data-service] publish failed: ${error.name}: ${error.message}`);
+        report.publish = { error: `${error.name}: ${error.message}` };
+        exitCode = 1;
+      }
     }
-    if (command === 'upload' || command === 'run') {
+    if ((command === 'upload' || command === 'run') && !remoteError) {
       if (!b2Config) {
         console.error('[data-service] upload skipped: no B2 environment variables set');
         report.upload = { skipped: 'no B2 environment variables set' };
       } else {
         try {
-          const storage = createB2Storage({ ...b2Config, prefix: process.env.B2_PREFIX || 'published/' });
-          report.upload = await uploadPublishedStore({ storage, storeDir: config.storeDir });
+          report.upload = await uploadPublishedStore({ storage: remote.storage, storeDir: config.storeDir, listed: remote.listed });
         } catch (error) {
           console.error(`[data-service] upload failed: ${error.name}: ${error.message}`);
           report.upload = { error: `${error.name}: ${error.message}` };
@@ -151,18 +182,18 @@ try {
     }
     // Local copies are deleted only when this same run's upload went through; a skipped, refused or failed upload leaves them all.
     const uploadSucceeded = report.upload && !report.upload.error && !report.upload.skipped;
-    if (command === 'cleanup' || (command === 'run' && uploadSucceeded)) {
+    if (!remoteError && (command === 'cleanup' || (command === 'run' && uploadSucceeded))) {
       try {
-        const storage = createB2Storage({ ...b2Config, prefix: process.env.B2_PREFIX || 'published/' });
         const collectorStateDir = path.resolve(process.env.COLLECTOR_STATE_DIR || path.join(DATA_ROOT, 'state'));
         const dataServiceStateDir = path.resolve(process.env.DATA_SERVICE_STATE_DIR || path.join(DATA_ROOT, 'data-service'));
         report.cleanup = await cleanupLocalCopies({
-          db, bucket: storage, storageDir, storeDir: config.storeDir,
+          db, bucket: remote.storage, storageDir, storeDir: config.storeDir,
           capturesDir: path.resolve(process.env.CAPTURES_DIR || path.join(DATA_ROOT, 'captures')),
           runs: collectorRuns(collectorStateDir),
           status: readJson(path.join(dataServiceStateDir, 'after-collector.json'), { runs: {} }),
           knownShotFolders: config.knownShotFolders,
           dryRun: values['dry-run'],
+          listed: remote.listed,
         });
         if (report.cleanup.errors.length) exitCode = 1;
       } catch (error) {
@@ -170,7 +201,7 @@ try {
         report.cleanup = { error: `${error.name}: ${error.message}` };
         exitCode = 1;
       }
-    } else if (command === 'run') {
+    } else if (command === 'run' && !remoteError) {
       console.error('[data-service] local cleanup skipped: the upload did not succeed');
     }
     console.log(JSON.stringify(report, null, 1));

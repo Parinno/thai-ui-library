@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { inDomainList } from './capture-ingest.mjs';
+import { listingMissesLibrary } from './published-catalog.mjs';
 
 export const PUBLISHED_BY = 'data-service';
 // No tagger runs in the $0 plan, so new Screens get one page type until Flavor tagging exists.
@@ -126,11 +127,28 @@ function writeAtomically(file, text) {
   fs.renameSync(temp, file);
 }
 
-export async function publishLibrary({ db, storeDir, blocklist }) {
+// `remoteKeys` is the one B2 listing (a Map of key -> object), or null when B2 is not configured.
+// `existing`, when the property is passed, is the previous library (local file, or the one GET from B2).
+// Omit it to read library.json from storeDir, which is the staging directory.
+export async function publishLibrary({ db, storeDir, blocklist, remoteKeys = null, ...rest }) {
   const file = path.join(storeDir, 'library.json');
-  const existing = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+  const existing = Object.hasOwn(rest, 'existing') ? rest.existing : (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null);
+  if (remoteKeys && listingMissesLibrary(existing, remoteKeys, storeDir)) {
+    throw new Error('refusing to publish: the Backblaze listing does not contain this library, and the local image files are not here. Nothing was written.');
+  }
+  if (remoteKeys && existing == null && [...remoteKeys.keys()].some((key) => key.startsWith('images/'))) {
+    throw new Error('refusing to publish: Backblaze has images but no library.json to keep, and the staging directory has none. Nothing was written.');
+  }
   const rows = await servableRows(db);
-  const storeHas = (key) => fs.existsSync(path.join(storeDir, key));
+  const storeHas = (key) => Boolean(remoteKeys?.has(key)) || fs.existsSync(path.join(storeDir, key));
+  // A done Version whose files are gone from staging and absent from B2 must not be dropped quietly.
+  // blur_state is already 'done', so a later run will not cut the image again.
+  if (remoteKeys) {
+    const uncovered = rows.filter((row) => !storeHas(row.image_key_blurred) || !storeHas(row.image_key_public));
+    if (uncovered.length) {
+      throw new Error(`refusing to publish: ${uncovered.length} done Version(s) have image files neither in the staging directory nor on B2. Nothing was written.`);
+    }
+  }
   const { sameImageAsExisting, ...library } = buildLibrary(existing, rows, { blocklist, storeHas, icons: await iconsByDomain(db) });
   fs.mkdirSync(storeDir, { recursive: true });
   writeAtomically(file, `${JSON.stringify(library, null, 2)}\n`);

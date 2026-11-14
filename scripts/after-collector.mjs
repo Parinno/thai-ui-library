@@ -47,7 +47,7 @@ if (values.status) {
   process.exit(0);
 }
 if (!process.env.PUBLISHED_STORE) {
-  console.error('[after-collector] set PUBLISHED_STORE to the folder the gallery reads');
+  console.error('[after-collector] set PUBLISHED_STORE to the staging directory new images are written to');
   process.exit(2);
 }
 if (!acquireFileLock(LOCK_FILE)) {

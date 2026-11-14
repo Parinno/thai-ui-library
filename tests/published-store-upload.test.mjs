@@ -44,6 +44,22 @@ test('uploads only missing images, library.json last, and nothing the second tim
   assert.equal(second.libraryUploaded, false);
 });
 
+test('an empty staging directory uploads library.json only, and reuses a listing it was given', async () => {
+  const storeDir = storeWith({});
+  fs.rmSync(path.join(storeDir, 'images'), { recursive: true, force: true });
+  const bucket = fakeBucket({ 'images/full/already.jpg': Buffer.from('keep') });
+  const listed = new Map((await bucket.list()).map((object) => [object.key, object]));
+  let lists = 0;
+  bucket.list = async () => { lists++; return []; };
+  const report = await uploadPublishedStore({ storage: bucket, storeDir, listed });
+  assert.equal(lists, 0);
+  assert.equal(report.imagesUploaded, 0);
+  assert.deepEqual(bucket.puts.map((put) => put.key), ['library.json']);
+  assert.equal(bucket.puts.length, 1);
+  const stillThere = await listed.has('images/full/already.jpg');
+  assert.equal(stillThere, true, 'upload does not drop objects that are not in the staging directory');
+});
+
 test('refuses before sending anything when the bucket would pass the limit', async () => {
   const storeDir = storeWith({ 'images/full/a.jpg': 'aaa' });
   const bucket = fakeBucket({}, 100);

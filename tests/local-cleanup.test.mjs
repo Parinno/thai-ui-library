@@ -47,7 +47,11 @@ test('a raw shot goes only when every Version is done and both images are on B2 
       version('oneoftwo.jpg'),
       version('oneoftwo.jpg', { blur_state: 'failed' }),
     ],
-    localImages: Object.fromEntries(['ok', 'wrongsize', 'notonb2', 'oneoftwo'].flatMap((n) => [[`images/full/${n}.jpg`, 10], [`images/public/${n}.jpg`, 5]])),
+    // notonb2's public file is not staged: a staged file that is absent from B2 refuses the whole cleanup.
+    localImages: Object.fromEntries([
+      ...['ok', 'wrongsize', 'oneoftwo'].flatMap((n) => [[`images/full/${n}.jpg`, 10], [`images/public/${n}.jpg`, 5]]),
+      ['images/full/notonb2.jpg', 10],
+    ]),
     bucketKeys: {
       'images/full/ok.jpg': 10, 'images/public/ok.jpg': 5,
       'images/full/wrongsize.jpg': 11, 'images/public/wrongsize.jpg': 5,
@@ -61,6 +65,37 @@ test('a raw shot goes only when every Version is done and both images are on B2 
   assert.deepEqual(fs.readdirSync(path.join(env.storageDir, 'raw')).sort(), ['norow.jpg', 'notonb2.jpg', 'oneoftwo.jpg', 'pending.jpg', 'wrongsize.jpg']);
   assert.deepEqual(report.raw.kept, { 'a Version is not done': 2, 'image size differs from B2': 1, 'image not on B2': 1, 'no Version in the database': 1 });
   assert.ok(exists(env.storeDir, 'images/full/ok.jpg'), 'published images stay on this Mac');
+});
+
+test('a raw shot goes when the published images are on B2 and the local copies are already gone', async () => {
+  const env = setup({
+    rawShots: ['ok.jpg'],
+    versions: [version('ok.jpg')],
+    localImages: {},
+    bucketKeys: { 'images/full/ok.jpg': 10, 'images/public/ok.jpg': 5 },
+  });
+  let lists = 0;
+  const listing = new Map([
+    ['images/full/ok.jpg', { key: 'images/full/ok.jpg', size: 10 }],
+    ['images/public/ok.jpg', { key: 'images/public/ok.jpg', size: 5 }],
+  ]);
+  env.bucket.list = async () => { lists++; return []; };
+  const report = await clean(env, { listed: listing });
+  assert.equal(lists, 0, 'a listing the caller already has is not fetched again');
+  assert.equal(report.raw.files, 1);
+  assert.equal(exists(env.storageDir, 'raw/ok.jpg'), false);
+});
+
+test('cleanup refuses to delete anything when a staged image is not on B2', async () => {
+  const env = setup({
+    rawShots: ['ok.jpg'],
+    versions: [version('ok.jpg')],
+    localImages: { 'images/full/ok.jpg': 10, 'images/public/ok.jpg': 5, 'images/full/left-behind.jpg': 8 },
+    bucketKeys: { 'images/full/ok.jpg': 10, 'images/public/ok.jpg': 5 },
+  });
+  await assert.rejects(() => clean(env), /refusing cleanup: 1 staged image/);
+  assert.ok(exists(env.storageDir, 'raw/ok.jpg'));
+  assert.ok(exists(env.storeDir, 'images/full/left-behind.jpg'));
 });
 
 test('dry run counts what would go and deletes nothing', async () => {

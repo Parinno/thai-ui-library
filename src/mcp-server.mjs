@@ -2,8 +2,10 @@
 // so the servable rule (blur done, not blocked, not page-chrome, not an error page) lives in one place.
 // There is no membership (ADR 0005): nothing is capped and every image is full resolution. No tool takes an
 // access level, a key or a login. Images are served only through resolveImage: Screen images from images/full
-// and Product icons from images/icons.
+// and Product icons from images/icons. Locally the file must sit inside that folder. From B2 the bytes are
+// fetched from the gallery CDN for the key the query module resolved, one request and no retry.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { McpServer, ResourceTemplate, ResourceNotFoundError } from '@modelcontextprotocol/server';
@@ -28,16 +30,41 @@ export function imageUrlFor(key) {
 
 // The published library, re-read whenever library.json is replaced (the publisher renames a new file in place),
 // so a running server answers from the newest publish. The block and quarantine lists are re-read on every call.
-export function createLibrarySource({ storeDir, libraryQuery, denyListFiles = [] }) {
-  const file = path.join(storeDir, 'library.json');
+function libraryFromText(libraryQuery, text) {
+  if (typeof libraryQuery.parsePublishedLibrary === 'function') {
+    return libraryQuery.parsePublishedLibrary(text, { label: 'b2:published/library.json' });
+  }
+  // The pinned query module (library-query-16397a8) has no parsePublishedLibrary. Its resolveImage
+  // always does path.join(library.dir, key), which throws when dir is null. Give it a real folder
+  // so the join succeeds. Image bytes are still fetched by key; this folder has no image files.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thai-ui-mcp-library-'));
+  fs.writeFileSync(path.join(dir, 'library.json'), text);
+  return libraryQuery.loadPublishedLibrary(dir);
+}
+
+// `remote` is a createRemoteLibrary() handle. Without it, library.json is read from storeDir.
+export function createLibrarySource({ storeDir, libraryQuery, denyListFiles = [], remote = null }) {
   let snapshot = null;
   return function current() {
-    const stat = fs.statSync(file);
-    const stamp = `${stat.ino}:${stat.size}:${stat.mtimeMs}`;
     const denied = loadDomainList(denyListFiles);
-    if (!snapshot || snapshot.stamp !== stamp) {
-      const library = libraryQuery.loadPublishedLibrary(storeDir);
-      snapshot = { stamp, library };
+    if (remote) {
+      const stamp = remote.stamp();
+      if (!snapshot || snapshot.stamp !== stamp) {
+        const text = remote.text();
+        if (!text) throw new Error('The published library is unavailable after a Backblaze error. Try again shortly.');
+        const previous = snapshot?.library?.dir;
+        snapshot = { stamp, library: libraryFromText(libraryQuery, text) };
+        if (previous && previous !== snapshot.library.dir && String(previous).includes(`${path.sep}thai-ui-mcp-library-`)) {
+          fs.rmSync(previous, { recursive: true, force: true });
+        }
+      }
+    } else {
+      const file = path.join(storeDir, 'library.json');
+      const stat = fs.statSync(file);
+      const stamp = `${stat.ino}:${stat.size}:${stat.mtimeMs}`;
+      if (!snapshot || snapshot.stamp !== stamp) {
+        snapshot = { stamp, library: libraryQuery.loadPublishedLibrary(storeDir) };
+      }
     }
     const isBlocked = ({ screen }) => inDomainList(denied, String(screen.productId).toLowerCase());
     return { library: snapshot.library, query: libraryQuery.createLibraryQuery(snapshot.library, { imageUrlFor, isBlocked }) };
@@ -49,7 +76,9 @@ const toolError = (error) => ({ isError: true, content: [{ type: 'text', text: e
 
 // Reads the bytes of one image the query module agrees to serve, or throws ResourceNotFoundError.
 // `folder` is full or icons, and `file` is the name inside it.
-export function readImage({ current, storeDir, folder, file }) {
+const imageUnavailable = (error) => /unavailable|Not retrying/i.test(error?.message ?? '');
+
+export async function readImage({ current, storeDir, folder, file, readRemote = null }) {
   const uri = `${IMAGE_URI_PREFIX}${folder}/${file}`;
   const served = Object.hasOwn(SERVED_IMAGES, folder) ? SERVED_IMAGES[folder] : null;
   if (!served || !served.file.test(file)) throw new ResourceNotFoundError(uri, 'No servable image has that address');
@@ -59,13 +88,18 @@ export function readImage({ current, storeDir, folder, file }) {
   } catch {
     throw new ResourceNotFoundError(uri, 'No servable image has that address');
   }
+  if (readRemote) {
+    const bytes = await readRemote(resolved.key);
+    if (!bytes) throw new ResourceNotFoundError(uri, 'No servable image has that address');
+    return { uri, mimeType: served.mimeType, bytes: Buffer.from(bytes) };
+  }
   const folderDir = fs.realpathSync(path.join(storeDir, 'images', folder));
   const real = fs.realpathSync(resolved.filePath);
   if (path.dirname(real) !== folderDir) throw new ResourceNotFoundError(uri, 'No servable image has that address');
   return { uri, mimeType: served.mimeType, bytes: fs.readFileSync(real) };
 }
 
-export function createMcpServer({ current, storeDir, version }) {
+export function createMcpServer({ current, storeDir = null, readRemote = null, beforeRead = async () => {}, version }) {
   const server = new McpServer(
     { name: 'thai-ui-library', version },
     { instructions: 'Thai web UI reference library. A Screen is one whole page at one size; a Section is one slice of it. Start with list_products (websites, web apps, mobile apps), list_flavors (section kinds, e.g. fund list) or search_sections. list_screens gives the whole pages of a product, in page order, with their Sections. Flows are tasks (e.g. onboarding) across Screens: list_flows, get_flow. Everything is returned, nothing is capped, and images are full resolution. Use get_section_image to see a Section.' },
@@ -74,11 +108,12 @@ export function createMcpServer({ current, storeDir, version }) {
   const kind = z.enum(['website', 'web-app', 'mobile-app']);
   const viewport = z.enum(['desktop', 'mobile']);
   const month = z.string().describe('Capture month in Bangkok time, YYYY-MM');
-  const call = (ask) => {
+  const call = async (ask) => {
     try {
+      await beforeRead();
       return json(ask(current().query));
     } catch (error) {
-      if (error.name === 'LibraryError') return toolError(error);
+      if (error.name === 'LibraryError' || imageUnavailable(error)) return toolError(error);
       throw error;
     }
   };
@@ -138,11 +173,12 @@ export function createMcpServer({ current, storeDir, version }) {
     annotations: readOnly,
   }, async ({ id, version }) => {
     try {
+      await beforeRead();
       const section = current().query.getSection({ access: ACCESS, id });
       const chosen = version === undefined ? section.versions[0] : section.versions.find((candidate) => candidate.id === version);
       if (!chosen) return toolError({ code: 'unknown_version', message: `Section "${id}" has no servable Version "${version}"` });
       const [folder, file] = chosen.imageUrl.slice(IMAGE_URI_PREFIX.length).split('/');
-      const { uri, mimeType, bytes } = readImage({ current, storeDir, folder, file });
+      const { uri, mimeType, bytes } = await readImage({ current, storeDir, folder, file, readRemote });
       return {
         content: [
           { type: 'image', data: bytes.toString('base64'), mimeType },
@@ -150,7 +186,7 @@ export function createMcpServer({ current, storeDir, version }) {
         ],
       };
     } catch (error) {
-      if (error.name === 'LibraryError' || error instanceof ResourceNotFoundError) return toolError(error);
+      if (error.name === 'LibraryError' || error instanceof ResourceNotFoundError || imageUnavailable(error)) return toolError(error);
       throw error;
     }
   });
@@ -201,7 +237,8 @@ export function createMcpServer({ current, storeDir, version }) {
     title: 'Section image or product icon',
     description: 'A full-resolution Section image or a product icon, by the imageUrl or iconUrl a tool returned.',
   }, async (_uri, { folder, file }) => {
-    const { uri, mimeType, bytes } = readImage({ current, storeDir, folder: String(folder), file: String(file) });
+    await beforeRead();
+    const { uri, mimeType, bytes } = await readImage({ current, storeDir, folder: String(folder), file: String(file), readRemote });
     return { contents: [{ uri, mimeType, blob: bytes.toString('base64') }] };
   });
 
