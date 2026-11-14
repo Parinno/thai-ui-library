@@ -28,4 +28,4 @@ Hosted, `library.json` (about 4.7 MB) is gzipped and stored in the Vercel Runtim
 
 Pages are organised by Product Kind: `/website`, `/web-app`, `/mobile-app`. Only Website has Screens in the sample store; the others show an empty state until the store has them.
 
-Images are served by `/img/<variant>/<file>`, which asks the query service whether that file may be shown. Anything else is a 404. Lists, grids and thumbnails use the 720 px public file (`/img/public/...`), and fall back to the full file when a screen has no public variant. The Screen viewer uses the full file (`/img/full/...`). Grids and panes still ask Next's image optimiser for a size that fits.
+Images are served by `/img/<variant>/<file>`, which asks the query service whether that file may be shown. Anything else is a 404. Lists, grids and thumbnails use the 720 px public file (`/img/public/...`), and fall back to the full file when a screen has no public variant. The Screen viewer uses the full file (`/img/full/...`). next/image does not rewrite those URLs (`images.unoptimized`): Vercel image optimization returns 402 once the Hobby quota is used.

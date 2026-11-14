@@ -76,7 +76,7 @@ Tone scale, darkest to lightest, all neutrals leaning cool (hue 260):
 - Images sit in a `--color-raised` frame with a 12 px radius; no border, no shadows, no drawn browser or phone chrome. In a Product pane the phone frame is 256 by 554 and a desktop frame 480 wide at 16:10, 16 px apart.
 - One card per captured page; its sections are counted on the card and shown in order on the Screen page.
 - Captures that show a block or blank page are never featured and say what they are.
-- Images are full resolution and face-blurred (ADR 0008). Grids and panes load them through Next's optimiser at the size they show, with explicit width and height so nothing shifts; the Screen viewer loads the full file.
+- Images are full resolution (ADR 0008). Grids and panes load the 720 px public file through next/image with explicit width and height so nothing shifts; the URL is `/img/...` directly, not Vercel's optimizer. The Screen viewer loads the full file.
 
 ## Space
 4 pt scale: `--space-2xs` 4 · `--space-xs` 8 · `--space-sm` 12 · `--space-md` 16 · `--space-lg` 24 ·
