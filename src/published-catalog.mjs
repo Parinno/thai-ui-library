@@ -19,15 +19,38 @@ export function imageKeysOf(library) {
   return keys;
 }
 
-// True when publishing from this listing would drop a library whose files are not local and
-// whose keys are not in the listing (wrong prefix, empty bucket, or a failed partial view).
-export function listingMissesLibrary(library, listed, storeDir) {
-  const keys = imageKeysOf(library);
-  if (keys.length === 0 || !listed) return false;
+// Keys from the current library that are neither in the listing nor in the staging directory.
+// One missing key is enough to refuse a publish: a partial listing must not shrink library.json.
+export function keysMissingFromStore(library, listed, storeDir) {
   const local = (key) => fs.existsSync(path.join(storeDir, key));
-  if (keys.every(local)) return false;
-  if (keys.some((key) => listed.has(key))) return false;
-  return true;
+  return imageKeysOf(library).filter((key) => !listed?.has(key) && !local(key));
+}
+
+// True when publishing from this listing would drop any key the current library already names,
+// unless that file is still in the staging directory (a publish that has not uploaded yet).
+export function listingMissesLibrary(library, listed, storeDir) {
+  if (!listed || imageKeysOf(library).length === 0) return false;
+  return keysMissingFromStore(library, listed, storeDir).length > 0;
+}
+
+// Image keys currently in the staging directory, relative to it (images/full/<sha>.jpg).
+export function stagedImageKeys(storeDir) {
+  const root = path.join(storeDir, 'images');
+  if (!fs.existsSync(root)) return [];
+  const found = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(file);
+      else if (entry.isFile() && !entry.name.startsWith('.')) found.push(path.relative(storeDir, file).split(path.sep).join('/'));
+    }
+  };
+  walk(root);
+  return found;
+}
+
+export function stagedKeysMissingFromListing(storeDir, listed) {
+  return stagedImageKeys(storeDir).filter((key) => !listed.has(key));
 }
 
 export async function loadPublishedCatalog(storage) {
@@ -45,16 +68,16 @@ export function readLocalLibrary(storeDir) {
 // Otherwise one GET, and only when the listing contains the key. Null when there is no library.
 export async function readExistingLibrary({ storeDir, storage = null, listed = null }) {
   const local = readLocalLibrary(storeDir);
-  if (local) return local;
-  if (!listed || !storage || !listed.has('library.json')) return null;
+  if (local) return { library: local, source: 'staging' };
+  if (!listed || !storage || !listed.has('library.json')) return { library: null, source: 'none' };
   const bytes = await storage.get('library.json');
-  return JSON.parse(Buffer.from(bytes).toString('utf8'));
+  return { library: JSON.parse(Buffer.from(bytes).toString('utf8')), source: 'b2' };
 }
 
 export async function openPublishedRead({ storage, storeDir }) {
   const listed = await loadPublishedCatalog(storage);
-  const existing = await readExistingLibrary({ storeDir, storage, listed });
-  return { listed, existing };
+  const { library: existing, source: librarySource } = await readExistingLibrary({ storeDir, storage, listed });
+  return { listed, existing, librarySource };
 }
 
 // Icon files already on B2 count as present. A missing key still falls through to the local file,

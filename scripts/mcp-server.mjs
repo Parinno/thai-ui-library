@@ -5,7 +5,10 @@
 //   B2_BUCKET, B2_ENDPOINT, B2_REGION, B2_KEY_ID, B2_APPLICATION_KEY
 //                          when all five are set, library.json is read from Backblaze (prefix B2_PREFIX or
 //                          PUBLISHED_STORE_B2_PREFIX, default published/) and images from the public gallery CDN.
-//                          PUBLISHED_STORE is ignored in that mode. DATA_SERVICE_ENV_FILE loads them without printing it.
+//                          PUBLISHED_STORE is ignored in that mode. Use the read-only key
+//                          (thai-ui-library-vercel-ro), not the Mac write key in the data-service .env.
+//                          DATA_SERVICE_ENV_FILE is loaded only when you point it at a file that holds the
+//                          read-only key. The data-service file holds the write key; do not use it here.
 //   PUBLISHED_STORE        local folder, only when B2 is not configured [~/thai-ui-library-data/published-sample]
 //   GALLERY_ORIGIN         CDN origin for images [https://thai-ui-library.vercel.app]
 //   LIBRARY_QUERY_MODULE   gallery-ia src/library-query.mjs, pinned [~/thai-ui-library-data/tooling/library-query-16397a8bf233/src/library-query.mjs]

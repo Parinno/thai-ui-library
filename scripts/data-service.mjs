@@ -136,6 +136,7 @@ try {
       try {
         const storage = createB2Storage({ ...b2Config, prefix: process.env.B2_PREFIX || 'published/' });
         remote = { storage, ...(await openPublishedRead({ storage, storeDir: config.storeDir })) };
+        report.published = { listRequests: 1, objects: remote.listed.size, library: remote.librarySource };
       } catch (error) {
         remoteError = error;
         const message = `${error.name}: ${error.message}`;

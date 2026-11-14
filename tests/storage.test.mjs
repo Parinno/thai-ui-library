@@ -6,11 +6,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { b2ConfigFromEnv, createB2Storage, createLocalFolderStorage } from '../src/storage.mjs';
 
-// The B2 run reads the real credentials file, but only in this test process (node --test gives each file its own).
+// Real B2 is opt-in. A developer shell, or ~/thai-ui-library-data/.env, must not spend the $0 cap during tests.
+const liveB2 = process.env.B2_STORAGE_TEST === '1';
 const credentialsFile = path.join(os.homedir(), 'thai-ui-library-data/.env');
-if (!process.env.B2_BUCKET && fs.existsSync(credentialsFile)) process.loadEnvFile(credentialsFile);
-const b2Config = b2ConfigFromEnv();
-const b2Skip = b2Config ? false : 'Backblaze B2 storage tests skipped: B2_BUCKET, B2_ENDPOINT, B2_REGION, B2_KEY_ID and B2_APPLICATION_KEY are not set';
+if (liveB2 && !process.env.B2_BUCKET && fs.existsSync(credentialsFile)) process.loadEnvFile(credentialsFile);
+const b2Config = liveB2 ? b2ConfigFromEnv() : null;
+const b2Skip = b2Config ? false : 'Backblaze B2 storage tests are opt-in: set B2_STORAGE_TEST=1 and the B2_* settings';
 
 const testPrefix = `storage-test-${Date.now()}-${crypto.randomUUID()}/`;
 const implementations = [

@@ -2,9 +2,11 @@
 // The stand-in for B2 records every call. Image bytes are not fetched per key.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { B2CapExceededError, md5Of } from '../src/storage.mjs';
 import { publishLibrary, PUBLISHED_BY } from '../src/library-publish.mjs';
 import { fillProductIcons } from '../src/product-icons.mjs';
@@ -14,7 +16,7 @@ import { uploadPublishedStore } from '../src/published-store-upload.mjs';
 import { cleanupLocalCopies } from '../src/local-cleanup.mjs';
 import { readCdnImage } from '../src/cdn-image.mjs';
 import { createRemoteLibrary } from '../src/remote-published.mjs';
-import { readImage } from '../src/mcp-server.mjs';
+import { createLibrarySource, readImage } from '../src/mcp-server.mjs';
 
 const sha = (char) => char.repeat(64);
 const keyFull = `images/full/${sha('a')}.jpg`;
@@ -121,6 +123,7 @@ test('publish, icons, upload and cleanup work after the local published folder i
   });
   const opened = await openPublishedRead({ storage, storeDir: staging });
   assert.deepEqual(storage.calls, ['list', 'get:library.json']);
+  assert.equal(opened.librarySource, 'b2');
   assert.equal(opened.existing.screens[0].id, 'old.test__home__desktop__t0');
   assert.equal(listingMissesLibrary(opened.existing, opened.listed, staging), false);
 
@@ -274,4 +277,95 @@ test('MCP image reads use the remote bytes after the local folder is renamed awa
   assert.equal(fetches, 1);
   assert.equal(image.bytes.toString(), 'from-cdn');
   fs.rmSync(gone, { recursive: true, force: true });
+});
+
+test('a partial listing refuses publish instead of writing a smaller library', async () => {
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'stage-'));
+  const listed = new Map([[sampleFull, { key: sampleFull, size: 4 }], ['library.json', { key: 'library.json', size: 2 }]]);
+  assert.equal(listingMissesLibrary(prior, listed, staging), true);
+  await assert.rejects(
+    () => publishLibrary({ db: fakeDb(), storeDir: staging, blocklist: new Set(), remoteKeys: listed, existing: prior }),
+    /Nothing was written/,
+  );
+  assert.equal(fs.existsSync(path.join(staging, 'library.json')), false);
+  fs.rmSync(staging, { recursive: true, force: true });
+});
+
+test('publish refuses when a done Version is neither staged nor on B2', async () => {
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'stage-'));
+  for (const key of [sampleFull, samplePublic, iconKey]) {
+    fs.mkdirSync(path.dirname(path.join(staging, key)), { recursive: true });
+    fs.writeFileSync(path.join(staging, key), 'kept');
+  }
+  const listed = new Map([sampleFull, samplePublic, iconKey].map((key) => [key, { key, size: 4 }]));
+  await assert.rejects(
+    () => publishLibrary({ db: fakeDb(), storeDir: staging, blocklist: new Set(), remoteKeys: listed, existing: prior }),
+    /done Version/,
+  );
+  assert.equal(fs.existsSync(path.join(staging, 'library.json')), false);
+  fs.rmSync(staging, { recursive: true, force: true });
+});
+
+test('a same-etag HEAD does not change the library stamp', async () => {
+  let time = 1_000;
+  const storage = {
+    async getObject() { return { bytes: Buffer.from('{"products":[],"flavors":[],"screens":[]}'), etag: 'e1' }; },
+    async head() { return { etag: 'e1' }; },
+  };
+  const remote = createRemoteLibrary({ storage, now: () => time, revalidateMs: 5_000 });
+  await remote.load();
+  const stamp = remote.stamp();
+  let parses = 0;
+  const current = createLibrarySource({
+    remote,
+    libraryQuery: {
+      parsePublishedLibrary(text) {
+        parses += 1;
+        return { dir: null, sample: false, sampleNote: null, generatedAt: null, products: [], flavors: [], screens: [], flows: [], text };
+      },
+      createLibraryQuery(library) { return { library }; },
+    },
+  });
+  current();
+  time = 7_000;
+  await remote.refreshIfDue();
+  current();
+  assert.equal(remote.stamp(), stamp);
+  assert.equal(parses, 1);
+});
+
+test('MCP serves an image through the pinned query module, which joins library.dir', async () => {
+  const pinDir = fs.mkdtempSync(path.join(os.tmpdir(), 'query-pin-'));
+  const source = execFileSync('git', ['show', '16397a8bf233:src/library-query.mjs'], { encoding: 'utf8' });
+  fs.writeFileSync(path.join(pinDir, 'library-query.mjs'), source);
+  const libraryQuery = await import(pathToFileURL(path.join(pinDir, 'library-query.mjs')).href);
+  assert.equal(libraryQuery.parsePublishedLibrary, undefined);
+
+  const file = `${sha('9')}.jpg`;
+  const full = `images/full/${file}`;
+  const text = JSON.stringify({
+    products: [{ id: 'old.test', name: 'Old', domain: 'old.test', category: null }],
+    flavors: [{ id: 'fund-list', name: 'fund list', nameTh: null }],
+    screens: [{
+      id: 'old.test__home__desktop__t0', productId: 'old.test', flavor: 'fund-list', viewport: 'desktop',
+      pageUrl: 'https://old.test/', pageTitle: null, tileIndex: 0,
+      versions: [{
+        id: 'v', capturedAt: '2026-11-06T00:00:00Z', blurState: 'done', thaiRatio: 0.5,
+        imageKeyFull: full, imageKeyPublic: `images/public/${sha('8')}.jpg`, width: 2, height: 2,
+      }],
+    }],
+  });
+  const remote = { text: () => text, stamp: () => 'pin' };
+  const current = createLibrarySource({ libraryQuery, remote });
+  assert.equal(typeof current().library.dir, 'string');
+  assert.equal(fs.existsSync(path.join(current().library.dir, full)), false);
+  const image = await readImage({
+    current, folder: 'full', file, readRemote: async (key) => {
+      assert.equal(key, full);
+      return Buffer.from('pinned-cdn');
+    },
+  });
+  assert.equal(image.bytes.toString(), 'pinned-cdn');
+  fs.rmSync(pinDir, { recursive: true, force: true });
+  fs.rmSync(current().library.dir, { recursive: true, force: true });
 });

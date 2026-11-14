@@ -97,7 +97,8 @@ flowchart TD
 ### Publish
 
 - `library.json` is rebuilt from every Version in state `done`. A Screen is included when its full and public images are in the staging directory or already in the one `ListObjects` of `published/` (`storeHas` in `library-publish.mjs`). There is no per-file HEAD. Icons use that same listing.
-- If the listing fails, publish writes nothing and upload does not run. Publish also writes nothing when the listing shares no key with the current library while those files are not in the staging directory, or when B2 has image objects but neither side has a `library.json`. A B2 cap or a wrong prefix cannot drop Screens from prod.
+- If the listing fails, publish writes nothing and upload does not run. Publish also writes nothing when any key named by the current library is neither in the listing nor in the staging directory (a partial listing must not shrink `library.json`), when a done Version's images are in neither place (those bytes would not be cut again), or when B2 has image objects but neither side has a `library.json`. A B2 cap or a wrong prefix cannot drop Screens from prod.
+- Upload finishes only when every staged image key is in the listing. Cleanup refuses, and deletes nothing, while any staged image is missing from that listing. A failed upload or the 9 GB guard leaves the staged files in place.
 - When the staging directory has no `library.json`, publish reads the current one from B2 with one GET. When the file is already there, that GET is skipped. The local file wins if both exist, because it may be a publish that has not uploaded yet.
 - Image keys are content hashes (`images/<variant>/<sha256>.jpg`), so the same image is never stored twice. The staging directory only has to hold files written in this run. Images already on B2 stay there; upload never deletes an object.
 

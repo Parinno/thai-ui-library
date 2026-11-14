@@ -31,8 +31,10 @@ export function createRemoteLibrary({ storage, origin = DEFAULT_GALLERY_ORIGIN, 
     text() {
       return text;
     },
+    // The etag only. A HEAD that finds the same etag must not look like a new library:
+    // checkedAt moves, and a stamp that included it would re-parse the whole file.
     stamp() {
-      return `${etag}:${checkedAt}`;
+      return etag;
     },
     async refreshIfDue() {
       const time = now();

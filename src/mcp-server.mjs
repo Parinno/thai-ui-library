@@ -5,12 +5,12 @@
 // and Product icons from images/icons. Locally the file must sit inside that folder. From B2 the bytes are
 // fetched from the gallery CDN for the key the query module resolved, one request and no retry.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { McpServer, ResourceTemplate, ResourceNotFoundError } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import { inDomainList, loadDomainList } from './capture-ingest.mjs';
-import { parsePublishedLibrary } from './library-query.mjs';
 
 // The query module still checks an access argument, but both of its values answer the same (ADR 0005).
 const ACCESS = 'public';
@@ -34,7 +34,12 @@ function libraryFromText(libraryQuery, text) {
   if (typeof libraryQuery.parsePublishedLibrary === 'function') {
     return libraryQuery.parsePublishedLibrary(text, { label: 'b2:published/library.json' });
   }
-  return parsePublishedLibrary(text, { label: 'b2:published/library.json' });
+  // The pinned query module (library-query-16397a8) has no parsePublishedLibrary. Its resolveImage
+  // always does path.join(library.dir, key), which throws when dir is null. Give it a real folder
+  // so the join succeeds. Image bytes are still fetched by key; this folder has no image files.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'thai-ui-mcp-library-'));
+  fs.writeFileSync(path.join(dir, 'library.json'), text);
+  return libraryQuery.loadPublishedLibrary(dir);
 }
 
 // `remote` is a createRemoteLibrary() handle. Without it, library.json is read from storeDir.
@@ -47,7 +52,11 @@ export function createLibrarySource({ storeDir, libraryQuery, denyListFiles = []
       if (!snapshot || snapshot.stamp !== stamp) {
         const text = remote.text();
         if (!text) throw new Error('The published library is unavailable after a Backblaze error. Try again shortly.');
+        const previous = snapshot?.library?.dir;
         snapshot = { stamp, library: libraryFromText(libraryQuery, text) };
+        if (previous && previous !== snapshot.library.dir && String(previous).includes(`${path.sep}thai-ui-mcp-library-`)) {
+          fs.rmSync(previous, { recursive: true, force: true });
+        }
       }
     } else {
       const file = path.join(storeDir, 'library.json');

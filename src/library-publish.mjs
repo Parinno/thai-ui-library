@@ -141,6 +141,14 @@ export async function publishLibrary({ db, storeDir, blocklist, remoteKeys = nul
   }
   const rows = await servableRows(db);
   const storeHas = (key) => Boolean(remoteKeys?.has(key)) || fs.existsSync(path.join(storeDir, key));
+  // A done Version whose files are gone from staging and absent from B2 must not be dropped quietly.
+  // blur_state is already 'done', so a later run will not cut the image again.
+  if (remoteKeys) {
+    const uncovered = rows.filter((row) => !storeHas(row.image_key_blurred) || !storeHas(row.image_key_public));
+    if (uncovered.length) {
+      throw new Error(`refusing to publish: ${uncovered.length} done Version(s) have image files neither in the staging directory nor on B2. Nothing was written.`);
+    }
+  }
   const { sameImageAsExisting, ...library } = buildLibrary(existing, rows, { blocklist, storeHas, icons: await iconsByDomain(db) });
   fs.mkdirSync(storeDir, { recursive: true });
   writeAtomically(file, `${JSON.stringify(library, null, 2)}\n`);

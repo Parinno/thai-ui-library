@@ -62,6 +62,12 @@ export async function uploadPublishedStore({ storage, storeDir, limitBytes = FRE
     there.set('library.json', { key: 'library.json', size: library.length, md5: md5Of(library) });
   }
 
+  const stillMissing = local.filter((image) => !there.has(image.key));
+  if (stillMissing.length) {
+    const sample = stillMissing.slice(0, 3).map((image) => image.key).join(', ');
+    throw new Error(`refusing to finish the upload: ${stillMissing.length} staged image(s) are not on B2 (${sample}). Cleanup will not run.`);
+  }
+
   return {
     imagesInStore: local.length,
     imagesUploaded: missing.length,
