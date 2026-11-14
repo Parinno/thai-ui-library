@@ -4,13 +4,15 @@ The interface between the blur publisher (#19 slice), the library query service 
 
 ## Published store
 
-A folder, default `~/thai-ui-library-data/published-sample/`, overridable with `PUBLISHED_STORE`. Only the blur publisher writes it. Nothing unblurred is ever written here.
+Readers use the private Backblaze B2 bucket under the prefix `published/` (ADR 0010). The local folder (`PUBLISHED_STORE`, historically `~/thai-ui-library-data/published-sample/`) is the staging directory the publisher writes before upload: new images and the rewritten `library.json`. It does not have to hold images that are already on B2. Only the publisher writes it. Nothing unblurred is ever written here.
+
+Logical layout, both under `published/` in the bucket and inside the staging directory:
 
 ```
-published-sample/
-  library.json
-  images/full/<sha256>.jpg     blurred, full resolution
-  images/public/<sha256>.jpg   blurred, low-res (max 720 px wide), nothing drawn on it (ADR 0006). Gallery lists and thumbnails serve it; a query result's imageUrl stays the full image.
+library.json
+images/full/<sha256>.jpg     full resolution
+images/public/<sha256>.jpg   low-res (max 720 px wide). Gallery lists and thumbnails serve it; a query result's imageUrl stays the full image.
+images/icons/<sha256>.png    Product icon, or the Product's iconKey is null
 ```
 
 Image keys are content-addressed: `<sha256>` is the hash of the file's own bytes.

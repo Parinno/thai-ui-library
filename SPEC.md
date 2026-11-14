@@ -10,7 +10,7 @@ Every day, without anyone at the keyboard, capture new Thai sites and fill in mi
 
 In scope: the daily capture jobs, the after-collector data service, the B2 upload, the gallery's read path, and the health check.
 
-Out of scope: tagging and Flavors (ADR 0002), the MCP server (ADR 0005), Mobile App capture, and deleting the published store's `images/` from the Mac (see Open questions).
+Out of scope: tagging and Flavors (ADR 0002), Mobile App capture. The MCP server's read path is in scope here (ADR 0005, ADR 0010); its tool list is not.
 
 ## Flow
 
@@ -48,11 +48,12 @@ flowchart TD
 
   run --> ingest
   captures --> ingest
-  publish --> store[("published-sample/<br/>library.json + images/")]
-  store --> upload
+  publish --> stage[("staging directory<br/>PUBLISHED_STORE<br/>new files + library.json")]
+  stage --> upload
   upload --> b2[("Backblaze B2<br/>thai-ui-library-parin/published/")]
+  b2 -->|"one ListObjects<br/>per run"| publish
 
-  b2 -->|"read-only key<br/>library.json HEAD every 5 min<br/>each image about once"| gallery["Gallery on Vercel<br/>thai-ui-library.vercel.app"]
+  b2 -->|"read-only key<br/>library.json HEAD every 5 min<br/>image bytes on a CDN miss"| gallery["Gallery on Vercel<br/>thai-ui-library.vercel.app"]
 
   sweep -.deletes.-> captures
   sweep -.deletes.-> raw[("storage/raw")]
@@ -95,22 +96,27 @@ flowchart TD
 
 ### Publish
 
-- `library.json` is rebuilt from every Version in state `done`. A Screen is only included if its full and public images exist in the local `published-sample/images/` (`storeHas` in `library-publish.mjs`).
-- Image keys are content hashes (`images/<variant>/<sha256>.jpg`), so the same image is never stored twice.
+- `library.json` is rebuilt from every Version in state `done`. A Screen is included when its full and public images are in the staging directory or already in the one `ListObjects` of `published/` (`storeHas` in `library-publish.mjs`). There is no per-file HEAD. Icons use that same listing.
+- If the listing fails, publish writes nothing and upload does not run. Publish also writes nothing when the listing shares no key with the current library while those files are not in the staging directory, or when B2 has image objects but neither side has a `library.json`. A B2 cap or a wrong prefix cannot drop Screens from prod.
+- When the staging directory has no `library.json`, publish reads the current one from B2 with one GET. When the file is already there, that GET is skipped. The local file wins if both exist, because it may be a publish that has not uploaded yet.
+- Image keys are content hashes (`images/<variant>/<sha256>.jpg`), so the same image is never stored twice. The staging directory only has to hold files written in this run. Images already on B2 stay there; upload never deletes an object.
 
 ### Upload and serve
 
 - Credentials come from `~/thai-ui-library-data/.env`, loaded through `DATA_SERVICE_ENV_FILE` in the after-collector plist. The Mac uses the `thai-ui-library-mac` key (read and write on the bucket). Vercel uses `thai-ui-library-vercel-ro` (read only, `published/` only). The master key is never used by code.
 - Only images the bucket does not have are sent. `library.json` goes last, so the gallery never points at an image that is not there yet.
 - Before sending, the upload checks bucket size plus new bytes against 9 GB (the free tier is 10 GB and the account cap is $0). Over the limit, nothing is sent and the error is in the run report.
+- One data-service run that has B2 configured makes one `ListObjects` of `published/` (one request per 1000 keys; the live store is a few hundred objects, so one request) and the existing whole-bucket listing that enforces the 9 GB guard. It does not HEAD or GET image objects. It GETs `library.json` (about 4.7 MB) only when the staging copy is missing. The S3 client uses one attempt, so a cap error is not repeated.
 - The gallery does not list the bucket. `library.json` is about 4.7 MB. It is gzipped and stored in the Vercel Runtime Cache under keys that include its etag and a sha256 of the stored bytes, each piece under 2 MB. A warm process rechecks with `HeadObject` every five minutes and does not read or rewrite that cache entry when the etag matches. The body is downloaded only when the etag changed, or when the stored bytes do not match the hash. Copies of this module share one timer. A failed check keeps the previous text, or the hash-verified cached copy when this process has none, and waits five minutes. A new publish shows up on the next request after that interval, about five minutes. Lists, grids and thumbnails read the 720 px public image (`images/public/`); the Screen page reads the full image (`images/full/`). A successful image response is immutable and cached for a year at the browser and on Vercel's CDN (`Cache-Control`, `CDN-Cache-Control`, `Vercel-CDN-Cache-Control`). Image bytes are not stored in the Runtime Cache. A screen with no public file falls back to the full image. A B2 cap error is `no-store`, and this process pauses every image fetch for a minute. A missing image is remembered in the process for a minute; the HTTP response stays `no-store`.
+- A gallery process that is not on Vercel (local `npm run dev` with `PUBLISHED_STORE_B2_PREFIX`) reads `library.json` from B2 the same way, and fetches each image once from `https://thai-ui-library.vercel.app/img/...` instead of from B2. A CDN hit does not spend B2. A 403 or 503 is returned once and not retried.
+- The MCP server, when the five `B2_*` settings are set, GETs `library.json` once at startup and HEADs it on the next tool call after five minutes, not on a timer. It does not download image bytes from B2. `get_section_image` fetches that same CDN URL, one request, and a failure is an error to the client with no retry. `PUBLISHED_STORE` is ignored in that mode. Without B2 settings it still reads a local folder.
 
 ### Local cleanup
 
 - At the end of `data-service run`, and only when the upload in that same run succeeded (not skipped, refused or failed), the run sweeps everything eligible, not just its own files. If anything cannot be confirmed the file is kept and counted under its reason.
-- `storage/raw/<sha256>.jpg`: deleted when every Version cut from it is `done` and its full and public images are on B2 with the same size as the local copy. A pending or failed Version keeps the raw shot.
-- `captures/<date>/shots/*.jpg`: deleted for a date before today (Asia/Bangkok) when every collector run that captured shots into that folder is `done` in the after-collector status. A run that captured nothing does not block deletion: after-collector state `nothing_to_do`, or `counts.captured` 0 on a run that has ended (`endedAt` set and status is not `running`). A live run starts at captured 0 and still blocks. A positive `captured` count still has to be `done`, even if the status says `nothing_to_do`. A folder with no run record at all keeps its shots. `results.json` and other small files stay. `captures/dry-run-20261106` (`KNOWN_SHOTS`) is never touched. `published-sample/` is not a capture folder and is never deleted.
-- `published-sample/images/` stays on the Mac on purpose: the local gallery, the local MCP server and the Product icon step read it. `library.json` stays too.
+- `storage/raw/<sha256>.jpg`: deleted when every Version cut from it is `done` and its full and public images are on B2. When the staging file is still present, its size must match the listed object. When it is already gone, the content-addressed key being listed is enough. A pending or failed Version keeps the raw shot.
+- `captures/<date>/shots/*.jpg`: deleted for a date before today (Asia/Bangkok) when every collector run that captured shots into that folder is `done` in the after-collector status. A run that captured nothing does not block deletion: after-collector state `nothing_to_do`, or `counts.captured` 0 on a run that has ended (`endedAt` set and status is not `running`). A live run starts at captured 0 and still blocks. A positive `captured` count still has to be `done`, even if the status says `nothing_to_do`. A folder with no run record at all keeps its shots. `results.json` and other small files stay. `captures/dry-run-20261106` (`KNOWN_SHOTS`) is never touched. The staging directory is not a capture folder and cleanup does not delete it.
+- A raw shot whose full and public keys are listed on B2 is deleted even when those files are already gone from the staging directory. When a local copy is still there, its size must still match the listed object. Cleanup reuses the run's listing and does not list the prefix again.
 - The count of files and bytes freed is in the run report (`report.cleanup`) and the after-collector summary. `node scripts/data-service.mjs cleanup --dry-run` (or `run --dry-run`) reports what would go and deletes nothing.
 
 ## Guards
@@ -137,7 +143,7 @@ Known false alarm: "not picked up after 30 min" fires while a backfill still hol
 
 ## Open questions
 
-- `published-sample/images` stays on the Mac on purpose. Deleting it would also need publish to count keys already on B2 as present (`storeHas` in `library-publish.mjs`, otherwise the next upload removes those Screens from prod), the local gallery to read from B2, the local MCP server to learn a B2 mode, and the icon step to check B2 instead of the local files.
+- The staging directory (`PUBLISHED_STORE`, today `~/thai-ui-library-data/published-sample`) can be deleted after the launchd job is pinned to a build that reads presence from B2 (ADR 0010). The previous pin treats a missing local file as unpublished and the next upload would remove those Screens. The path in the plist can stay: the next run recreates it and writes only new files plus `library.json`.
 - A capture day whose run captured shots and never reaches `done` (failed, retrying, or gave up) keeps its shots until that run is `done`. A run that captured nothing does not keep them.
 - The health check should not count a finished run as stuck while the capture lock is held.
 

@@ -74,6 +74,8 @@ before(async () => {
     PUBLISHER_DIR: canBlur ? publisherWithoutFaceDetection(path.join(scratch, 'publisher-without-faces')) : PUBLISHER_DIR,
     ...(PUBLISHER_PYTHON ? { PUBLISHER_PYTHON } : {}),
   };
+  // Publish must stay on the scratch folder. A developer shell that has B2 set would otherwise list the real bucket.
+  for (const name of ['B2_BUCKET', 'B2_ENDPOINT', 'B2_REGION', 'B2_KEY_ID', 'B2_APPLICATION_KEY', 'B2_PREFIX', 'DATA_SERVICE_ENV_FILE']) delete env[name];
 });
 
 after(async () => {

@@ -50,6 +50,8 @@ before(async () => {
     DATA_SERVICE_STATE_DIR: path.join(scratch, 'data-service'),
     B2_BUCKET: 'unreachable', B2_ENDPOINT: 'http://127.0.0.1:9', B2_REGION: 'test', B2_KEY_ID: 'test', B2_APPLICATION_KEY: 'test',
   };
+  delete env.DATA_SERVICE_ENV_FILE;
+  delete env.B2_PREFIX;
 });
 
 after(async () => {

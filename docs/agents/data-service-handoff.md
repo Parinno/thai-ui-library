@@ -1,5 +1,9 @@
 # Data service handoff
 
+> **2026-11-14.** `published-sample` is no longer the copy readers use. `PUBLISHED_STORE` is the staging directory the publisher writes before upload. The gallery, the MCP server, `storeHas` and the icon step read Backblaze B2 `published/`. See `SPEC.md` and ADR 0010. The sections below are the 2026-11-07 handoff and still describe the old local folder.
+
+
+
 2026-11-07. Branch `Parinno/data-service` (from main `19d8ea4`), local commits only. Nothing merged, pushed, deployed or signed up.
 
 ## Face blur removed (2026-11-07, Parin's decision, ADR 0004)

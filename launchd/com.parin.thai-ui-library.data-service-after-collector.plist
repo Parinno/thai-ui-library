@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- One after-collector tick every 10 minutes, from a pinned copy of this repo (see docs/agents/data-service-handoff.md).
-     Reads the collector's state folder; never starts a capture. -->
+     Reads the collector's state folder; never starts a capture.
+     PUBLISHED_STORE is the staging directory (new images and library.json). Published bytes are read from B2 prefix published/ (ADR 0010). -->
 <plist version="1.0">
 <dict>
     <key>Label</key>

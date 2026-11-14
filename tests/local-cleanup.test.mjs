@@ -63,6 +63,25 @@ test('a raw shot goes only when every Version is done and both images are on B2 
   assert.ok(exists(env.storeDir, 'images/full/ok.jpg'), 'published images stay on this Mac');
 });
 
+test('a raw shot goes when the published images are on B2 and the local copies are already gone', async () => {
+  const env = setup({
+    rawShots: ['ok.jpg'],
+    versions: [version('ok.jpg')],
+    localImages: {},
+    bucketKeys: { 'images/full/ok.jpg': 10, 'images/public/ok.jpg': 5 },
+  });
+  let lists = 0;
+  const listing = new Map([
+    ['images/full/ok.jpg', { key: 'images/full/ok.jpg', size: 10 }],
+    ['images/public/ok.jpg', { key: 'images/public/ok.jpg', size: 5 }],
+  ]);
+  env.bucket.list = async () => { lists++; return []; };
+  const report = await clean(env, { listed: listing });
+  assert.equal(lists, 0, 'a listing the caller already has is not fetched again');
+  assert.equal(report.raw.files, 1);
+  assert.equal(exists(env.storageDir, 'raw/ok.jpg'), false);
+});
+
 test('dry run counts what would go and deletes nothing', async () => {
   const env = setup({ rawShots: ['ok.jpg'], versions: [version('ok.jpg')], localImages: { 'images/full/ok.jpg': 10, 'images/public/ok.jpg': 5 }, bucketKeys: { 'images/full/ok.jpg': 10, 'images/public/ok.jpg': 5 } });
   const report = await clean(env, { dryRun: true });
