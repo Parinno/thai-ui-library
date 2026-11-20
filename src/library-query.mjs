@@ -70,8 +70,14 @@ function kindOf(screen) {
 }
 
 // The page a Section was cut from, the same at every size: a short hash of its address, so it fits in a URL.
+const pageIds = new Map();
 function pageIdOf(section) {
-  return crypto.createHash('sha1').update(section.pageUrl).digest('hex').slice(0, 8);
+  let id = pageIds.get(section.pageUrl);
+  if (id === undefined) {
+    id = crypto.createHash('sha1').update(section.pageUrl).digest('hex').slice(0, 8);
+    pageIds.set(section.pageUrl, id);
+  }
+  return id;
 }
 
 export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBlocked = () => false } = {}) {
@@ -119,10 +125,24 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
       .sort((a, b) => b.capturedAt.localeCompare(a.capturedAt));
   }
 
+  // A query answers over one library that does not change, so what it works out once it keeps.
+  // Pages ask many questions per request; without this each one re-sorted every Screen.
+  const servableByMonth = new Map();
+  const productsByFilter = new Map();
+
   // Every Screen that has at least one servable Version, newest first.
   // With a month ("2026-11"), each Screen is taken as it looked at the end of that month: Versions
   // captured later are left out, and a Screen first captured later is left out.
   function servableScreens({ month } = {}) {
+    let screens = servableByMonth.get(month);
+    if (!screens) {
+      screens = Object.freeze(computeServableScreens(month));
+      servableByMonth.set(month, screens);
+    }
+    return screens;
+  }
+
+  function computeServableScreens(month) {
     return library.screens
       .map((screen) => ({
         screen,
@@ -190,14 +210,29 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
   function listProducts({ access, kind, category }) {
     checkAccess(access);
     checkKind(kind);
-    const entries = servableScreens();
-    const counts = countBy(entries.filter(({ screen }) => kind === undefined || kindOf(screen) === kind), ({ screen }) => screen.productId);
+    const key = `${kind}|${category}`;
+    if (!productsByFilter.has(key)) productsByFilter.set(key, computeProducts(kind, category));
+    return productsByFilter.get(key).map((product) => ({ ...product, kinds: [...product.kinds] }));
+  }
+
+  function computeProducts(kind, category) {
+    const kindsByProduct = new Map();
+    const counts = new Map();
+    const pagesByProduct = new Map();
+    for (const { screen } of servableScreens()) {
+      const id = screen.productId;
+      if (!kindsByProduct.has(id)) kindsByProduct.set(id, new Set());
+      kindsByProduct.get(id).add(kindOf(screen));
+      if (kind !== undefined && kindOf(screen) !== kind) continue;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+      if (!pagesByProduct.has(id)) pagesByProduct.set(id, new Set());
+      pagesByProduct.get(id).add(pageIdOf(screen));
+    }
     return library.products
       .filter((product) => counts.has(product.id) && (category === undefined || product.category === category))
       .map((product) => {
-        const kinds = KINDS.filter((candidate) => entries.some(({ screen }) => screen.productId === product.id && kindOf(screen) === candidate));
-        const pages = new Set(entries.filter(({ screen }) => screen.productId === product.id && (kind === undefined || kindOf(screen) === kind)).map(({ screen }) => pageIdOf(screen)));
-        return productView(product, counts.get(product.id), pages.size, kinds);
+        const kinds = KINDS.filter((candidate) => kindsByProduct.get(product.id).has(candidate));
+        return productView(product, counts.get(product.id), pagesByProduct.get(product.id).size, kinds);
       });
   }
 
