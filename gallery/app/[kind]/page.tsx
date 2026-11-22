@@ -53,7 +53,7 @@ export default async function KindPage({ params, searchParams }: Props) {
                   ...categories.map((name) => ({
                     label: categoryName(name) ?? name,
                     count: all.filter((product) => product.category === name).length,
-                    href: kindHref(kind, name),
+                    href: kindHref(kind, { category: name }),
                     isCurrent: category === name,
                   })),
                 ]}

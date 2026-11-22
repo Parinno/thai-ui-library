@@ -4,7 +4,8 @@
   "scripts": {
     "dev": "next dev --port 3140",
     "build": "next build",
-    "start": "next start --port 3140"
+    "start": "next start --port 3140",
+    "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1164.0",

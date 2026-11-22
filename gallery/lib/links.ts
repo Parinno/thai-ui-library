@@ -9,8 +9,12 @@ function inProduct(productKind: Kind, href: string, device: Device) {
   return productKind === 'website' ? withDevice(href, device) : href;
 }
 
-export function kindHref(productKind: Kind, category?: string) {
-  return `/${productKind}${category ? `?category=${encodeURIComponent(category)}` : ''}`;
+export type KindFilters = { category?: string };
+
+// Query values go in a named object: a Device is a string too, and a bare string argument once took one
+// as the category (/ redirected to /website?category=desktop).
+export function kindHref(productKind: Kind, filters: KindFilters = {}) {
+  return `/${productKind}${filters.category ? `?category=${encodeURIComponent(filters.category)}` : ''}`;
 }
 
 export function patternsHref(productKind: Kind) {

@@ -36,7 +36,7 @@ Run `node .claude/skills/verify/scripts/run-journey.mjs .claude/skills/verify/jo
 
 ## Gotchas
 
-- Known failure (2026-11-22): `/` redirects to `/website?category=desktop`. `gallery/app/page.tsx` passes the device mode as `kindHref`'s second argument, which is the category. The list still shows every Product because an unknown category matches nothing to filter out, so only the URL check catches it. The journey's `browse-landing` check fails until this is fixed.
+- An unknown `?category=` is ignored and every Product is listed, so a wrong filter in the address only shows in the URL. `browse-landing` checks the URL for that reason: `/` once redirected to `/website?category=desktop`.
 - The fixture holds 4 Products, but Website lists 2. `example-hidden.test` has no `done` Version. `example-gov.test` has only a Mobile Section, and the Products list counts Desktop Screens only: it uses the default device and ignores `?device`. The device switch lives on the Product page.
 - The URL changes before the list re-renders. After `waitForURL`, wait for the Product that should leave to detach before counting links.
 - A Product link's `textContent` runs name, domain and category together (`Example Shopexample-shop.testShopping`). Match the domain without a `\b` after it.
