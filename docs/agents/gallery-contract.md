@@ -4,7 +4,7 @@ The interface between the blur publisher (#19 slice), the library query service 
 
 ## Published store
 
-Readers use the private Backblaze B2 bucket under the prefix `published/` (ADR 0010). The local folder (`PUBLISHED_STORE`, historically `~/thai-ui-library-data/published-sample/`) is the staging directory the publisher writes before upload: new images and the rewritten `library.json`. It does not have to hold images that are already on B2. Only the publisher writes it. Nothing unblurred is ever written here.
+Readers use the private Backblaze B2 bucket under the prefix `published/` (ADR 0010). The local folder (`PUBLISHED_STORE`, historically `~/thai-ui-library-data/published-sample/`) is the staging directory the publisher writes before upload: new images and the rewritten `library.json`. It does not have to hold images that are already on B2. Only the publisher writes it.
 
 Logical layout, both under `published/` in the bucket and inside the staging directory:
 
