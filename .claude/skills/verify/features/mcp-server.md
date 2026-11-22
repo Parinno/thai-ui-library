@@ -35,5 +35,5 @@ Preconditions:
 - The server has two modes (ADR 0010). With the five `B2_*` settings it reads `library.json` from B2 and images from the prod CDN. Without them it reads `PUBLISHED_STORE`. `mcp-call.mjs` passes no `B2_*` settings, so it always drives the local-folder mode. A B2-mode change needs its own check with the read-only key (`thai-ui-library-vercel-ro`), never the data service's write key.
 - `mcp-call.mjs` loads this checkout's `src/library-query.mjs`. Production's launchd setup loads the pinned copy in `~/thai-ui-library-data/tooling/library-query-<sha>/`. A change to the query service only reaches agents after that pin moves.
 - The evidence path is printed on stderr. Use `2>/dev/null | jq`, or jq fails to parse the merged output.
-- `scripts/mcp-smoke.mjs` only works on `live`: it hard-codes a settrade.com Section id.
+- `scripts/mcp-smoke.mjs` runs on the fixture (command in `SKILL.md`). On `live` it crashes reading an image the staging folder no longer has.
 - Deny lists come from the repo's `data/blocklist.txt` and `data/quarantine.txt`. The production server also reads the main checkout's lists and `~/thai-ui-library-data/state/quarantine.txt`, so a host can be hidden in production and still shown here.

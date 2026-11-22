@@ -1,6 +1,8 @@
 // Smoke test of the MCP server through a real MCP client (SDK v2, stdio subprocess) against a published store.
 // Read only: it never writes the store. Prints one JSON evidence report.
 //   node scripts/mcp-smoke.mjs
+// Sample ids and the temporary deny lists are picked from the store, so the test fixture works:
+//   PUBLISHED_STORE=tests/fixtures/library LIBRARY_QUERY_MODULE=src/library-query.mjs node scripts/mcp-smoke.mjs
 // Env: PUBLISHED_STORE (a local folder; this smoke compares bytes on disk and does not use B2),
 // LIBRARY_QUERY_MODULE, STORAGE_DIR (only to try a private raw shot's hash as an image address)
 // [~/thai-ui-library-data/storage]. The MCP server itself reads B2 when the B2_* settings are set.
@@ -91,7 +93,9 @@ report.storeHolds = {
 const flavors = data(await call('list_flavors')).flavors;
 const products = data(await call('list_products')).products;
 const searchAll = data(await call('search_sections', { limit: 100000 }));
-const untagged = data(await call('search_sections', { flavor: 'untagged', limit: 100000 }));
+// A store without the untagged Flavor (the test fixture) answers with an error; report that instead.
+const untaggedResult = await call('search_sections', { flavor: 'untagged', limit: 100000 });
+const untagged = data(untaggedResult) ?? { total: errorText(untaggedResult), returned: 0 };
 const screens = data(await call('list_screens'));
 const flows = data(await call('list_flows')).flows;
 report.queries = {
@@ -115,8 +119,12 @@ report.queries = {
 // One Screen end to end, then one new Section and one original Section: metadata, tool image, resource image.
 const sampleScreen = screens.screens.find((screen) => screen.sectionCount > 1) ?? screens.screens[0];
 report.screen = { ...data(await call('get_screen', { id: sampleScreen.id })), sections: undefined, sectionIds: sampleScreen.sections.map((section) => section.id) };
-const sampleSectionId = library.screens.find((section) => section.publishedBy !== 'data-service' && section.flavor !== 'page-chrome').id;
-const newSectionId = 'settrade.com__fund-da8eb8e4__mobile__t0';
+// Sample ids come from what the server says it serves, so this runs on any store, the test fixture included.
+const servable = searchAll.results.map((result) => library.screens.find((section) => section.id === result.id));
+const newSectionId = (servable.find((section) => section.publishedBy === 'data-service') ?? servable[0]).id;
+const sampleSectionId = (servable.find((section) => section.publishedBy !== 'data-service' && section.id !== newSectionId) ?? servable.find((section) => section.id !== newSectionId)).id;
+const blockedHost = library.screens.find((section) => section.id === newSectionId).productId;
+const quarantinedHost = products.map((product) => product.id).find((id) => id !== blockedHost);
 report.sections = [];
 for (const id of [newSectionId, sampleSectionId]) {
   const section = data(await call('get_section', { id }));
@@ -193,14 +201,14 @@ report.serverExitedAfterClose = await exited(transport.pid);
 
 // The same live store with a temporary blocklist: a blocked host disappears from every answer, nothing is written.
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'thai-ui-mcp-smoke-'));
-fs.writeFileSync(path.join(scratch, 'blocklist.txt'), 'settrade.com\n');
-fs.writeFileSync(path.join(scratch, 'quarantine.txt'), 'set.or.th\n');
+fs.writeFileSync(path.join(scratch, 'blocklist.txt'), `${blockedHost}\n`);
+fs.writeFileSync(path.join(scratch, 'quarantine.txt'), `${quarantinedHost}\n`);
 const blocked = await connect({ BLOCKLIST: path.join(scratch, 'blocklist.txt'), QUARANTINE: path.join(scratch, 'quarantine.txt') });
 const blockedCall = (name, args = {}) => blocked.client.callTool({ name, arguments: args });
 report.withTemporaryBlocklist = {
-  lists: { blocklist: ['settrade.com'], quarantine: ['set.or.th'] },
+  lists: { blocklist: [blockedHost], quarantine: [quarantinedHost] },
   'search_sections total': data(await blockedCall('search_sections', { limit: 100000 })).total,
-  'untagged total': data(await blockedCall('search_sections', { flavor: 'untagged' })).total,
+  'untagged total': await blockedCall('search_sections', { flavor: 'untagged' }).then((result) => data(result)?.total ?? errorText(result)),
   products: data(await blockedCall('list_products')).products.map((product) => product.id),
   [`get_section ${newSectionId}`]: (await blockedCall('get_section', { id: newSectionId })).content[0].text.slice(0, 60),
   [`resource of ${newSectionId}`]: await blocked.client.readResource({ uri: report.sections[0].imageUrl }).then(() => 'SERVED (unexpected)', (error) => `refused ${error.code}`),

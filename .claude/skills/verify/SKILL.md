@@ -19,7 +19,7 @@ All commands run from the repo root. Helpers are in `.claude/skills/verify/scrip
 | `--store` | Folder | Use |
 |---|---|---|
 | `fixture` (default) | `tests/fixtures/library` | Committed, 7 Sections, 4 Products. Every journey and id in the feature map assumes it. |
-| `live` (MCP only) | `~/thai-ui-library-data/published-sample` | The local copy of the real store, about 7k Sections, which the MCP server reads by default. It is the user's data: never write to it. It may be deleted (SPEC.md, Open questions). Ids differ from the fixture. |
+| `live` (MCP only) | `~/thai-ui-library-data/published-sample` | The publisher's staging folder (ADR 0010): the real `library.json`, but images already on B2 are deleted from it, so most image calls answer `ENOENT`. Good for catalog and search checks only. It is the user's data: never write to it. Ids differ from the fixture. |
 | a path | any folder with `library.json` | A store you built for the check. |
 
 For real data in the gallery, drive prod read-only: `run-journey.mjs ... --base https://thai-ui-library.vercel.app`. The local gallery reads real data only from B2 with a key (`gallery/README.md`), and this skill does not set that up.
@@ -115,7 +115,7 @@ node .claude/skills/verify/scripts/mcp-call.mjs --store live list_products '{"ki
 
 It prints one JSON record on stdout: `request`, `serverLog`, `failed`, `result`. The evidence path goes to stderr, so pipe stdout only (`2>/dev/null | jq`). Images come back as `{ savedAs, bytes, sha256 }`. The file is in the evidence folder, and its sha256 must equal the file name in its `images/full/` address. Exit 1 when the tool or resource answers with an error. That is the expected result for a refusal check, so read `result` either way.
 
-`scripts/mcp-smoke.mjs` is the broader read-only audit, but it hard-codes a live-store Section id (`settrade.com__fund-da8eb8e4__mobile__t0`) and crashes on the fixture. Run it only against `live`.
+`scripts/mcp-smoke.mjs` is the broader read-only audit (handshake, every tool, image bytes, refusals, a temporary blocklist). Run it on the fixture: `PUBLISHED_STORE=$PWD/tests/fixtures/library LIBRARY_QUERY_MODULE=$PWD/src/library-query.mjs node scripts/mcp-smoke.mjs`. On `live` it stops at the first missing image (see above).
 
 ## Evidence
 
