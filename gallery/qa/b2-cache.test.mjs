@@ -58,7 +58,7 @@ test('a served image is cached for a year and a B2 failure is not cached at all'
   assert.equal(cacheHeader(failed, 'Cache-Control').includes('31536000'), false);
 
   const missing = await servePublishedImage({
-    variant: 'public', file: 'nope.jpg', resolve: () => { const error = new Error('No servable image has that key'); error.code = 'unknown_image'; throw error; },
+    variant: 'public', file: 'nope.jpg', resolve: (key) => createLibraryQuery(loadPublishedLibrary(fixtureDir)).resolveImage({ access: 'public', key }),
     source: 'b2', readLocal: async () => bytes, readRemote: async () => { throw new Error('should not read B2'); },
   });
   assert.equal(missing.status, 404);

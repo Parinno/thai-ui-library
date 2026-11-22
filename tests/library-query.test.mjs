@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
-import { createLibraryQuery, loadPublishedLibrary, parsePublishedLibrary, monthOf, LibraryError } from '../src/library-query.mjs';
+import { createLibraryQuery, loadPublishedLibrary, parsePublishedLibrary, monthOf, libraryErrorCode } from '../src/library-query.mjs';
 
 const fixtureDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'library');
 const library = loadPublishedLibrary(fixtureDir);
@@ -32,7 +32,7 @@ test('page-chrome, pending and failed versions never appear in any answer', () =
 
 test('a screen whose only versions are not servable is unknown', () => {
   for (const id of ['example-bank.test__home__desktop__t0', 'example-shop.test__pay__desktop__t1', 'example-hidden.test__a__desktop__t0']) {
-    assert.throws(() => query.getSection({ access: 'member', id }), (error) => error instanceof LibraryError && error.code === 'unknown_section');
+    assert.throws(() => query.getSection({ access: 'member', id }), (error) => libraryErrorCode(error) === 'unknown_section');
   }
 });
 
@@ -104,7 +104,7 @@ test('flavors and products list only what has servable screens, with counts', ()
 });
 
 test('unknown ids give a typed error', () => {
-  const failsWith = (code) => (error) => error instanceof LibraryError && error.code === code;
+  const failsWith = (code) => (error) => libraryErrorCode(error) === code;
   assert.throws(() => query.getSection({ access: 'public', id: 'nope' }), failsWith('unknown_section'));
   assert.throws(() => query.getFlavor({ access: 'public', id: 'nope' }), failsWith('unknown_flavor'));
   assert.throws(() => query.getFlavor({ access: 'public', id: 'page-chrome' }), failsWith('unknown_flavor'));
@@ -117,15 +117,23 @@ test('unknown ids give a typed error', () => {
   assert.throws(() => query.listFlavors({}), failsWith('invalid_access'));
 });
 
+test('libraryErrorCode reads errors thrown by another copy of the module', async () => {
+  // The gallery bundles this module twice (server start and routes); a query string loads a second copy.
+  const copy = await import(`../src/library-query.mjs?copy=${Date.now()}`);
+  const other = copy.createLibraryQuery(copy.loadPublishedLibrary(fixtureDir));
+  assert.throws(() => other.getSection({ access: 'public', id: 'nope' }), (error) => libraryErrorCode(error) === 'unknown_section');
+  assert.equal(libraryErrorCode(new Error('plain')), null);
+});
+
 test('a blocked version is treated like one that was never published', () => {
   const blocking = createLibraryQuery(library, { isBlocked: ({ version }) => version.id === 'example-shop.test__pay__desktop__t0@2026-11-04' });
-  assert.throws(() => blocking.getSection({ access: 'member', id: 'example-shop.test__pay__desktop__t0' }), LibraryError);
+  assert.throws(() => blocking.getSection({ access: 'member', id: 'example-shop.test__pay__desktop__t0' }), (error) => libraryErrorCode(error) === 'unknown_section');
   assert.equal(blocking.searchSections({ access: 'member' }).total, 3);
 });
 
 test('image keys resolve only for servable variants, to everyone', () => {
   const { imageKeyFull: fullKey, imageKeyPublic: publicVariantKey } = library.screens.find((s) => s.id === 'example-shop.test__pay__desktop__t0').versions[0];
-  const failsWith = (error) => error instanceof LibraryError && error.code === 'unknown_image';
+  const failsWith = (error) => libraryErrorCode(error) === 'unknown_image';
 
   assert.equal(query.resolveImage({ access: 'public', key: publicVariantKey }).filePath, path.join(fixtureDir, publicVariantKey));
   assert.equal(query.resolveImage({ access: 'member', key: fullKey }).filePath, path.join(fixtureDir, fullKey));
@@ -147,7 +155,7 @@ test('a product with an icon gives its url and size, and one without gives null'
 });
 
 test('an icon resolves only for a product that has a servable screen, and never by path', () => {
-  const failsWith = (error) => error instanceof LibraryError && error.code === 'unknown_image';
+  const failsWith = (error) => libraryErrorCode(error) === 'unknown_image';
   const bankIcon = library.products.find((p) => p.id === 'example-bank.test').iconKey;
   assert.equal(query.resolveImage({ access: 'public', key: bankIcon }).filePath, path.join(fixtureDir, bankIcon));
   // example-hidden.test has the same icon file but no servable screen; its own key is the same file here, so use a made-up one.

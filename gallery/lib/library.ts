@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { createLibraryQuery, loadPublishedLibrary, parsePublishedLibrary, LibraryError, type LibraryQuery, type PublishedLibrary } from '../../src/library-query.mjs';
+import { createLibraryQuery, loadPublishedLibrary, parsePublishedLibrary, libraryErrorCode, type LibraryQuery, type PublishedLibrary } from '../../src/library-query.mjs';
 import { LIBRARY_REVALIDATE_SECONDS } from './cache-policy.ts';
 import { imageUrlFor, listImageUrlFromScreens, type StoredScreen } from './list-image.ts';
 import { libraryFetchDue, libraryStoredAt, readLibraryText } from './published-read.ts';
@@ -109,10 +109,8 @@ export const query: LibraryQuery = {
   resolveImage: (options) => current().query.resolveImage(options),
 };
 
-// Checked by name, not instanceof: hosted, the query is built in the instrumentation bundle, whose copy of
-// LibraryError is a different class from the one the pages import.
 function isUnknownIdError(error: unknown) {
-  return error instanceof Error && error.name === 'LibraryError' && String((error as LibraryError).code).startsWith('unknown_');
+  return libraryErrorCode(error)?.startsWith('unknown_') ?? false;
 }
 
 // An id in the address that the library does not have is a missing page, not a crash.

@@ -67,9 +67,10 @@ export const BLOCK_PAGE: string;
 export const KINDS: Kind[];
 export function monthOf(capturedAt: string): string;
 
-export class LibraryError extends Error {
-  code: 'unknown_section' | 'unknown_screen' | 'unknown_flavor' | 'unknown_product' | 'unknown_flow' | 'unknown_image' | 'invalid_access' | 'invalid_argument';
-}
+export type LibraryErrorCode = 'unknown_section' | 'unknown_screen' | 'unknown_flavor' | 'unknown_product' | 'unknown_flow' | 'unknown_image' | 'invalid_access' | 'invalid_argument';
+
+// The class is not exported: instanceof misses errors from another bundled copy of this module.
+export function libraryErrorCode(error: unknown): LibraryErrorCode | null;
 
 export function loadPublishedLibrary(dir: string): PublishedLibrary;
 export function parsePublishedLibrary(text: string, options?: { dir?: string | null; label?: string }): PublishedLibrary;

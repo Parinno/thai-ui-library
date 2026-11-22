@@ -14,12 +14,20 @@ const ACCESS_LEVELS = ['public', 'member'];
 const DEFAULT_LIMIT = 20;
 
 // code is one of: unknown_screen, unknown_section, unknown_flavor, unknown_product, unknown_flow, unknown_image, invalid_access, invalid_argument
-export class LibraryError extends Error {
+// Not exported: the gallery bundles this module more than once (server start and routes), so instanceof
+// against one copy misses errors thrown by another. Callers use libraryErrorCode instead.
+class LibraryError extends Error {
   constructor(code, message) {
     super(message);
     this.name = 'LibraryError';
     this.code = code;
   }
+}
+
+// The code of an error this module threw ("unknown_section", "invalid_argument", ...), or null for any
+// other error. Works across bundled copies of the module.
+export function libraryErrorCode(error) {
+  return error instanceof Error && error.name === 'LibraryError' && typeof error.code === 'string' ? error.code : null;
 }
 
 export function loadPublishedLibrary(dir) {

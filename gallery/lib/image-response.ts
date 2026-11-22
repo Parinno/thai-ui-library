@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { libraryErrorCode } from '../../src/library-query.mjs';
 import { errorCacheHeaders, imageSuccessHeaders } from './cache-policy.ts';
 
 const contentTypes: Record<string, string> = {
@@ -34,7 +35,7 @@ export async function servePublishedImage({
   try {
     resolved = resolve(key);
   } catch (error) {
-    if ((error as { code?: string }).code === 'unknown_image') return textResponse(404, 'Not found');
+    if (libraryErrorCode(error) === 'unknown_image') return textResponse(404, 'Not found');
     console.error('Could not resolve an image against the published library:', (error as Error).message);
     return textResponse(503, 'The image store is unavailable');
   }
