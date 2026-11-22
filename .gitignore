@@ -25,3 +25,6 @@ gallery/qa/visual-redesign/**/*.webm
 gallery/qa/visual-redesign/wip/
 .vercel
 .env*
+
+# Verification skill: server state, logs and evidence (.claude/skills/verify)
+.verify/
