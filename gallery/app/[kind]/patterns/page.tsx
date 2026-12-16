@@ -32,7 +32,7 @@ export default async function PageTypesPage({ params, searchParams }: Props) {
     <div className="wrap page">
       {flavors.length === 0 ? (
         <>
-          <header className="page-head"><h1>Patterns</h1></header>
+          <header className="page-head catalogue-head"><h1>Patterns</h1></header>
           <p className="empty">No patterns yet</p>
         </>
       ) : (

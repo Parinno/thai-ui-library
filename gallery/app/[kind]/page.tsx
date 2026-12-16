@@ -35,7 +35,7 @@ export default async function KindPage({ params, searchParams }: Props) {
 
   return (
     <div className="wrap page">
-      <header className="page-head">
+      <header className="page-head catalogue-head">
         <h1>{kindLabel[kind]}</h1>
         {all.length > 0 ? <p className="page-lead data">{count(all.length)} {all.length === 1 ? 'Product' : 'Products'}</p> : null}
       </header>

@@ -26,7 +26,7 @@ export default async function FlowsPage({ params }: Props) {
 
   return (
     <div className="wrap page">
-      <header className="page-head">
+      <header className="page-head catalogue-head">
         <h1>Flows</h1>
         {names.length > 0 ? <p className="page-lead data">{flowsLabel(names.reduce((sum, name) => sum + name.flowCount, 0))}</p> : null}
       </header>

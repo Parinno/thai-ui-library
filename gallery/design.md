@@ -4,9 +4,8 @@ The design system for every gallery page. Read it before changing a page; amend 
 system needs to grow, rather than overriding it on one page. Tokens live in `app/globals.css` `:root`.
 
 ## Genre
-Dark, modern-minimal, a utilitarian reference workbench. The captured Screens are the only imagery;
-the interface around them is a neutral dark scale and areas are told apart by tone, not by lines. The
-layout follows ui-pocket.com's app page (rail, top bar, sidebar tree, pane); its brand does not.
+A printed coastal catalogue. The sunset mark and illustrated catalogue headings carry the colour
+and grain. Product and Screen pages use a quiet paper background. Never tint captured images.
 
 ## Audience and job
 UX designers looking for how Thai products handle a kind of page: find it, compare examples side by
@@ -14,7 +13,7 @@ side, then inspect one closely.
 
 ## Product Kind and width
 The gallery is organised by Product Kind first (ADR 0007): Website, Web App, Mobile App, as a rail of
-icon-and-label buttons down the left edge (a bar along the bottom on phones). Inside a Kind a second row holds Products, Patterns and Flows. A Kind with no Products,
+icon-and-label buttons in the header (a bar along the bottom on phones). Inside a Kind a second row holds Products, Patterns and Flows. A Kind with no Products,
 patterns or Flows shows one plain line.
 
 Desktop or Mobile is a Website Product's choice and nothing else. It is a segmented control (a radio
@@ -28,7 +27,7 @@ there is no "All". A Product with nothing at the chosen size says so and offers 
 ## Page shapes
 - Kind home (/website): Catalogue of Products. Heading with the Product count, a Category filter when
   there is more than one category, then equal cards (a Screen, name, domain, category, Screen count) in
-  the width's frame. No hero, no Screen rail repeating the Products.
+  the width's frame. Two to four columns, with the count in the illustrated heading.
 - Product (/website/[product]/[YYYY-MM], then /patterns and /flows): Two columns under a header, with the tabs Pages, Patterns and Flows. Pages is the default: the sidebar lists the product's pages (title, one line) and the pane shows the selected page as one long image of its Sections stacked, 960 px wide at Desktop and 390 px at Mobile; both sizes list the same pages. The header counts pages. Patterns and Flows follow the tree and pane below. Header: a square Screen image, a
   category tag, the name, the domain when it differs, the Screen count. Then one row: the month (a menu
   when there is more than one), a rule, the Patterns and Flows tabs. Left, a sidebar tree (pattern
@@ -56,24 +55,19 @@ there is no "All". A Product with nothing at the chosen size says so and offers 
   zoom; a facts rail sits beside it; the page's other sections sit under it in order. A Screen outside
   Website carries `?kind=` so the header stays in its Kind.
 
-## Colour (OKLCH, tokens only, dark only: `color-scheme: dark`)
-Tone scale, darkest to lightest, all neutrals leaning cool (hue 260):
-- `--color-bg` 20.5% page, header, rail. `--color-surface-1` 22% sidebar. `--color-surface-2` 23.5% the main panel.
-- `--color-raised` 27% cards, inputs, chips, the segmented track. `--color-raised-2` 30% hover, the selected row, the segmented thumb.
-- `--color-hairline` 31%: the only lines left are the one under the month and tabs row and the tree connectors.
-- Text: `--color-ink` 98% (15.7:1 on the panel), `--color-ink-2` 74% (7.2:1), `--color-ink-3` 66% (5.4:1, counts only; use ink-2 on a raised-2 selection, 4.4:1 otherwise). `--color-on-ink` is for ink-filled buttons.
-- `--color-accent` cobalt lightened for dark (74% 0.14 263, 7.1:1 on the panel): links, focus, the current tab underline, the monogram. `--color-accent-wash` 32% for current filters and the month in its menu.
-- Contrast is checked against WCAG AA for every text pairing above.
+## Colour
+Use the light theme tokens in `app/globals.css`. Cream paper, dark brown ink and muted teal details.
+Brick red marks current links, selected filters and keyboard focus. Pale blue-green marks tree selections.
 
 ## Type
-- `--font-body`: IBM Plex Sans Thai (Latin and Thai; source titles stay in the site's language). The only family: counts and meta use it with tabular numbers, in muted colour.
-- Scale: 13 / 14 / 16 / 20 / 25 / 31 px (`--text-xs` … `--text-xl`) plus 15 for tabs and 28 for a Product's name. Product name 28/700; meta 14/400 muted; tabs 15/500 (current: full ink and an underline); pane title 20/600; tree group 14/500 ink, pattern 14/400 muted (selected: tone and full ink, weight unchanged); counts 13/400 muted. Metadata never below 13 px.
+Georgia with a serif fallback for the wordmark and display headings. IBM Plex Sans Thai for controls,
+captions and source titles in the pane. Keep metadata at least 13 px and counts tabular.
 
 ## Images
 - One frame per device: desktop 16:10, mobile 9:16; pattern and Product previews 3:4 when mobile, 16:10 when desktop. Cards in one grid share a
   frame and a scale. A Screen taller than its frame is cropped where its pattern starts
   (`lib/representative-crops.ts`), not at random.
-- Images sit in a `--color-raised` frame with a 12 px radius; no border, no shadows, no drawn browser or phone chrome. In a Product pane the phone frame is 256 by 554 and a desktop frame 480 wide at 16:10, 16 px apart.
+- Images sit in a `--color-raised` frame with a 6 px radius and an inset hairline, no drawn browser or phone chrome. In a Product pane the phone frame is 256 by 554 and a desktop frame 480 wide at 16:10, 16 px apart.
 - One card per captured page; its sections are counted on the card and shown in order on the Screen page.
 - Captures that show a block or blank page are never featured and say what they are.
 - Images are full resolution (ADR 0008). Grids and panes load the 720 px public file through next/image with explicit width and height so nothing shifts; the URL is `/img/...` directly, not Vercel's optimizer. The Screen viewer loads the full file.
@@ -83,14 +77,12 @@ Tone scale, darkest to lightest, all neutrals leaning cool (hue 260):
 `--space-xl` 40 · `--space-2xl` 64. Page gutter 16 px on phones, 32 px from 900 px.
 
 ## Controls
-12 px radius on cards, inputs and the segmented control; 6 px on buttons, chips and rows. No control has a
-border: it is a raised tone. Primary button: ink fill. Quiet button: raised tone. Every control has at
-least a 44 px hit area. Focus: 2 px accent ring, offset 2, never animated.
+6 px radius on image frames, fields and the segmented control, 4 px on buttons and rows.
+Search fields have an ink outline. Primary buttons use an ink fill. Focus uses a 2 px accent ring.
 Desktop/Mobile is a segmented control (see Product Kind and width): a borderless track on `--color-raised`
-about 34 px tall, the chosen option a `--color-raised-2` thumb with a soft shadow, one weight (500) in
+about 34 px tall, the chosen option a light thumb with a soft shadow, one weight (500) in
 both states, 44 px to hit, vertically centred in the month and tabs row.
-A Product's monogram tile is 122 px with a 28 px radius, the first letter in accent on `--color-accent-wash`,
-until real app icons are captured (the capture data holds no favicon or og:image).
+Product logos use 84 px tiles in the header and 28 px in lists. Missing logos show the initial.
 
 ## Motion
 Built on React `<ViewTransition>` and CSS; no animation library.
@@ -106,10 +98,8 @@ Built on React `<ViewTransition>` and CSS; no animation library.
 English only for gallery text; labels, not explanations. Counts are exact and come from the data.
 
 ## Navigation and footer
-- Frame: the rail, header row and content sit in one centred frame, 88 px rail plus the 1360 px page
-  width, so the wordmark lines up with the rail's left edge and About with the content's right edge.
-- Nav: wordmark, a pattern search field in the middle (hidden on a Kind's patterns, which has its own)
-  and About. Phones: two rows (wordmark and About; search); About moves to the footer only below 360 px. Filters on phones are one
-  row that scrolls sideways.
+- The header and content share a centred 1400 px frame. From 900 px, the header holds the wordmark,
+  Product Kinds, About and pattern search. Smaller screens move Product Kinds to the bottom and search
+  to a second row. Patterns has its own search. Below 360 px About is in the footer only.
 - Previous/Next replace the history entry, so the browser's Back returns to the list in one press.
 - Footer: one line, independence statement plus About and Request removal.

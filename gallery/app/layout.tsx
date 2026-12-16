@@ -1,8 +1,6 @@
 import type { Metadata } from 'next';
 import { IBM_Plex_Sans_Thai } from 'next/font/google';
 import SiteHeader from '@/components/site-header';
-import { Suspense } from 'react';
-import AppRail, { StaticAppRail } from '@/components/app-rail';
 import SiteFooter from '@/components/site-footer';
 import RowFocus from '@/components/row-focus';
 import './globals.css';
@@ -30,11 +28,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <a className="skip-link" href="#main">Skip to content</a>
         <SiteHeader />
         <div className="app-shell">
-          <Suspense fallback={<StaticAppRail />}><AppRail /></Suspense>
-          <div className="app-main">
-            <main id="main" className="panel">{children}</main>
-            <SiteFooter />
-          </div>
+          <main id="main" className="panel">{children}</main>
+          <SiteFooter />
         </div>
         <RowFocus />
       </body>

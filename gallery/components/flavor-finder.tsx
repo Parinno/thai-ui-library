@@ -48,7 +48,7 @@ export default function FlavorFinder({ title, productKind, flavors, cards, initi
 
   return (
     <>
-      <header className="page-head finder-head">
+      <header className="page-head catalogue-head">
         <h1>{title}</h1>
         <p id={statusId} className="finder-status data" aria-live="polite">
           {text.trim()
