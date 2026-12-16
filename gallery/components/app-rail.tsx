@@ -5,7 +5,7 @@ import { KINDS, kindLabel } from '@/lib/product-kinds';
 import { KindIcon } from './icons';
 import { useCurrentKind } from './kind-nav';
 
-// The global rail: one icon and label per Product Kind, down the left edge on wide screens and as a bar
+// The global rail: one icon and label per Product Kind, in the header on wide screens and as a bar
 // along the bottom on phones.
 export default function AppRail() {
   const current = useCurrentKind();
