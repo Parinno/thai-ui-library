@@ -35,6 +35,8 @@ flowchart TD
   busy -->|no, finished runs waiting| run["data-service run"]
   busy -->|no, nothing new| idle["exit"]
 
+  colima["Colima VM<br/>brew services, starts at login"] -->|"restart: unless-stopped"| pg[("Postgres<br/>127.0.0.1:54329")]
+
   subgraph mac["data-service run (on the Mac)"]
     direction TB
     ingest["ingest<br/>shots → Postgres + storage/raw"] --> cut["blur step<br/>cut Screens, write full + public JPEGs"]
@@ -47,6 +49,7 @@ flowchart TD
   end
 
   run --> ingest
+  ingest --> pg
   captures --> ingest
   publish --> stage[("staging directory<br/>PUBLISHED_STORE<br/>new files + library.json")]
   stage --> upload
@@ -74,7 +77,7 @@ flowchart TD
 | After-collector | Mac, launchd `com.parin.thai-ui-library.data-service-after-collector` | Every 600 s, and at load | `scripts/after-collector.mjs`, pinned copy in `~/thai-ui-library-data/tooling/data-service-<sha>` |
 | Data service | Mac, started by the after-collector | Per finished run | `scripts/data-service.mjs` |
 | Publisher | Mac, Python, called by the data service | Per finished run | `publisher/`, pinned copy in `~/thai-ui-library-data/tooling/publisher-<sha>` |
-| Postgres | Mac, `docker-compose.yml` | Always on | `db/` |
+| Postgres | Mac, Docker in Colima, `docker-compose.yml` service `db` | Always on: Colima starts at login, the container restarts with Docker | `db/` |
 | Image and library store | Backblaze B2, private bucket `thai-ui-library-parin` | Written by upload | `src/storage.mjs` |
 | Gallery | Vercel project `thai-ui-library` | Per page request | `gallery/`, `src/library-query.mjs` |
 | Health check | Mac, Orca automation precheck | Orca schedule | `scripts/capture-health.mjs` |
@@ -86,6 +89,13 @@ flowchart TD
 - A site is its home page plus up to 11 more pages (one per page kind), at Desktop and Mobile.
 - Only one collector holds `state/capture-batch.lock` at a time. Backfill waits up to 4 h for the 06:00 run to finish.
 - Every run writes a record to `state/runs/<runId>.json` with its status (`success`, `partial`, or a failure), counts, heartbeat, and free disk. Exit 2 means `partial` and is a normal outcome.
+
+### Postgres
+
+- Docker runs in a Colima VM (profile `default`: 2 CPU, 2 GiB, settings in `~/.colima/default/colima.yaml`). `brew services start colima` registers the launchd agent `sh.brew.colima`, which runs `colima start -f` at login and starts it again if it exits.
+- The `db` service has `restart: unless-stopped`, so it comes back whenever Docker starts. A `docker compose stop` stays stopped until `npm run db:up`.
+- The port is bound to `127.0.0.1:54329` only. Data is in the volume `thai-ui-library_pgdata`. The compose project is named `thai-ui-library`, so every checkout and worktree shares this one container.
+- If Postgres is down, ingest fails and the after-collector backs off, reaching `gave_up` after about 5.5 h; fix it, then `--retry <runId>`.
 
 ### After-collector
 
