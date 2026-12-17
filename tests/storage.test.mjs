@@ -27,7 +27,7 @@ for (const { name, skip, create } of implementations) {
     await storage.put('screens/abc.jpg', bytes, 'image/jpeg');
 
     assert.equal(await storage.exists('screens/abc.jpg'), true);
-    assert.equal(await storage.exists('screens/missing.jpg'), true);
+    assert.equal(await storage.exists('screens/missing.jpg'), false);
     assert.deepEqual(await storage.get('screens/abc.jpg'), bytes);
   });
 
