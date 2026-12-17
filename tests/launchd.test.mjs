@@ -8,7 +8,9 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { REPO } from './support/orchestrator.mjs';
 
-test('the monthly launchd job exists as a file and is not loaded', async () => {
+const notMacOS = process.platform !== 'darwin' && 'launchd, plutil and launchctl exist only on macOS';
+
+test('the monthly launchd job exists as a file and is not loaded', { skip: notMacOS }, async () => {
   const plistFile = path.join(REPO, 'launchd/com.thai-ui-library.monthly-run.plist');
   const { stdout } = await promisify(execFile)('plutil', ['-convert', 'json', '-o', '-', plistFile]);
   const plist = JSON.parse(stdout);
