@@ -11,6 +11,7 @@
 // Env: COLLECTOR_STATE_DIR (default ~/thai-ui-library-data/state)
 //      DATA_SERVICE_STATE_DIR (default ~/thai-ui-library-data/data-service)
 //      WINDOW_HOURS (default 24)
+//      LAUNCHD_LABEL_PREFIX (default com.parin.thai-ui-library.), so tests can point launchctl at fake jobs
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,7 +24,13 @@ const WINDOW_MS = Number(process.env.WINDOW_HOURS || 24) * 3600_000;
 const STUCK_MS = 30 * 60_000;
 const MAX_FAILED_SHARE = 0.3;
 const MIN_FREE_GB = 30;
-const JOBS = ['collector', 'collector-backfill', 'data-service-after-collector', 'seed-refresh'];
+const LABEL_PREFIX = process.env.LAUNCHD_LABEL_PREFIX || 'com.parin.thai-ui-library.';
+const OK_EXIT_CODES = {
+  collector: ['0', '2'],
+  'collector-backfill': ['0', '2', '3'],
+  'data-service-after-collector': ['0'],
+  'seed-refresh': ['0'],
+};
 
 const now = Date.now();
 const problems = [];
@@ -47,7 +54,8 @@ for (const run of runs) {
     if (now - Date.parse(run.heartbeatAt || run.startedAt) > STUCK_MS) problems.push(`${id}: no heartbeat for over 30 min and never ended`);
     continue;
   }
-  if (!['success', 'partial'].includes(run.status)) problems.push(`${id}: ended ${run.status}${run.stopReason ? ` (${run.stopReason})` : ''}`);
+  const backfillHadNothingToDo = run.mode === 'backfill' && run.status === 'empty';
+  if (!['success', 'partial'].includes(run.status) && !backfillHadNothingToDo) problems.push(`${id}: ended ${run.status}${run.stopReason ? ` (${run.stopReason})` : ''}`);
   const c = run.counts || {};
   const tried = c.selected || 0;
   const bad = (c.failed || 0) + (c.denied || 0);
@@ -74,11 +82,11 @@ for (const run of runs) {
 
 // launchd's view: a job that is loaded but last exited badly.
 // The collector's exit 2 means a partial run, which the run records above already judge.
-for (const job of JOBS) {
+// Exit 3 means an empty run: normal for backfill once the backlog is drained, a problem for new.
+for (const [job, okCodes] of Object.entries(OK_EXIT_CODES)) {
   let out;
-  try { out = execFileSync('launchctl', ['print', `gui/${process.getuid()}/com.parin.thai-ui-library.${job}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { continue; }
+  try { out = execFileSync('launchctl', ['print', `gui/${process.getuid()}/${LABEL_PREFIX}${job}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { continue; }
   const code = out.match(/last exit code = (\d+)/)?.[1];
-  const okCodes = job.startsWith('collector') ? ['0', '2'] : ['0'];
   if (code && !okCodes.includes(code)) problems.push(`launchd ${job}: last exit code ${code}`);
 }
 

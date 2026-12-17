@@ -135,10 +135,10 @@ flowchart TD
 `scripts/capture-health.mjs` prints one line per problem in the last 24 h and exits 0 when something needs attention (Orca wakes the agent only on exit 0). It flags:
 
 - no collector run in the window, or a run with no heartbeat for over 30 min
-- a run that ended in failure, or more than 30% of its sites failed or denied
+- a run that ended in failure, or more than 30% of its sites failed or denied. A backfill run that ended `empty` (no host needed backfilling) is healthy; a new run that ended `empty` (the queue ran out) is flagged
 - under 30 GB free
 - a missing after-collector status file, a finished run not picked up after 30 min, a run not `done` after 2 h, ingest errors, or failed cuts
-- a launchd job whose last exit code is bad (0 and 2 are fine for the collectors, 0 for the rest)
+- a launchd job whose last exit code is bad (0 and 2 are fine for `collector`, 0, 2 and 3 for `collector-backfill`, 0 for the rest). `LAUNCHD_LABEL_PREFIX` (default `com.parin.thai-ui-library.`) sets the labels it asks `launchctl` about, so tests can use fake jobs
 
 Known false alarm: "not picked up after 30 min" fires while a backfill still holds the lock and the after-collector is waiting on purpose.
 
