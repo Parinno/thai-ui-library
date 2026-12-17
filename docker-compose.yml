@@ -2,12 +2,13 @@ name: thai-ui-library
 services:
   db:
     image: pgvector/pgvector:pg17
+    restart: unless-stopped
     environment:
       POSTGRES_USER: thai_ui
       POSTGRES_PASSWORD: thai_ui
       POSTGRES_DB: thai_ui
     ports:
-      - "54329:5432"
+      - "127.0.0.1:54329:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
