@@ -1,2 +1,9 @@
 # One domain per line (no scheme). Skipped by capture-batch.
 # Filled by takedown form / manual ops. See docs/adr/0004-blur-takedown-blocklist.md.
+# Adult and gambling sites that reached the public site (checked by page title and screenshot, 2026-12-19).
+18-porns.com
+autobetlike6.com
+genzbet.me
+ltchampp.com
+ngp88.net
+sabaibet168vip.net
