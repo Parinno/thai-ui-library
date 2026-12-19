@@ -14,6 +14,8 @@
 //                                                            then delete local raw shots and old capture shots that B2 and the
 //                                                            database confirm are safe to lose (src/local-cleanup.mjs).
 //                                                            run --dry-run only reports what that cleanup would delete.
+//                                                            run --no-upload stops after publish: library.json stays in staging
+//                                                            and nothing local is deleted (scripts/cloud-run.mjs uploads).
 // Env (names only; defaults in brackets):
 //   DATABASE_URL       Postgres [docker-compose database]
 //   STORAGE_DIR        private storage for the whole-page shots [~/thai-ui-library-data/storage]
@@ -59,7 +61,7 @@ const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
 const LOCK_KEY = 'thai-ui-library data-service';
 
 loadEnvFileFromEnv();
-const { positionals, values } = parseArgs({ allowPositionals: true, options: { limit: { type: 'string', default: '500' }, name: { type: 'string' }, refresh: { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false } } });
+const { positionals, values } = parseArgs({ allowPositionals: true, options: { limit: { type: 'string', default: '500' }, name: { type: 'string' }, refresh: { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false }, 'no-upload': { type: 'boolean', default: false } } });
 const [command, ...captureDirs] = positionals;
 if (!['ingest', 'blur', 'icons', 'publish', 'upload', 'cleanup', 'run'].includes(command) || (['ingest', 'run'].includes(command) && captureDirs.length === 0)) {
   console.error('usage: node scripts/data-service.mjs ingest|run <capture folder>… | blur [--limit N] | icons [--refresh] | publish | upload | cleanup --dry-run');
@@ -170,7 +172,9 @@ try {
       }
     }
     if ((command === 'upload' || command === 'run') && !remoteError) {
-      if (!b2Config) {
+      if (values['no-upload']) {
+        report.upload = { skipped: '--no-upload' };
+      } else if (!b2Config) {
         console.error('[data-service] upload skipped: no B2 environment variables set');
         report.upload = { skipped: 'no B2 environment variables set' };
       } else {
@@ -204,7 +208,7 @@ try {
         report.cleanup = { error: `${error.name}: ${error.message}` };
         exitCode = 1;
       }
-    } else if (command === 'run' && !remoteError) {
+    } else if (command === 'run' && !remoteError && !values['no-upload']) {
       console.error('[data-service] local cleanup skipped: the upload did not succeed');
     }
     console.log(JSON.stringify(report, null, 1));

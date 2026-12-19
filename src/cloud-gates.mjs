@@ -1,0 +1,66 @@
+// The limits a scheduled run checks before it spends minutes or storage, when it raises the alarm, and how it
+// points the collector at its state.
+import path from 'node:path';
+import { FREE_TIER_LIMIT_BYTES } from './published-store-upload.mjs';
+
+export const SKIP_IF_PUBLISHED_WITHIN_HOURS = 18;
+// A private repository on a Free plan includes 2,000 Linux minutes a month, shared with CI.
+export const MONTHLY_MINUTE_LIMIT = 1600;
+export const ALERT_AFTER_HOURS = 48;
+export const ALERT_REPEAT_HOURS = 24;
+export const ALERT_MARKER = '<!-- capture-alert -->';
+const HOUR = 3_600_000;
+const BANGKOK = 7 * HOUR;
+
+export const hoursSince = (iso, now) => (now - Date.parse(iso)) / HOUR;
+
+// GitHub bills each job rounded up to a whole minute; the capture workflow is one job per run.
+export function minutesOfRuns(runs, { currentRunId = null } = {}) {
+  return runs
+    .filter((run) => String(run.id) !== String(currentRunId) && run.status === 'completed' && run.run_started_at)
+    .reduce((sum, run) => sum + Math.max(1, Math.ceil((Date.parse(run.updated_at) - Date.parse(run.run_started_at)) / 60_000)), 0);
+}
+
+// Why this run should do nothing, or null. `force` is a person asking for a run now; it does not lift the cost limits.
+export function skipReason({ pointer, minutes, bucketBytes, now, force = false }) {
+  if (!pointer) return 'no state has been handed over yet';
+  if (minutes >= MONTHLY_MINUTE_LIMIT) return `${minutes} workflow minutes used this month (limit ${MONTHLY_MINUTE_LIMIT})`;
+  if (bucketBytes >= FREE_TIER_LIMIT_BYTES) return `the bucket holds ${bucketBytes} bytes (limit ${FREE_TIER_LIMIT_BYTES})`;
+  if (!force && hoursSince(pointer.publishedAt, now) < SKIP_IF_PUBLISHED_WITHIN_HOURS) {
+    return `new entries were published ${hoursSince(pointer.publishedAt, now).toFixed(1)} hours ago`;
+  }
+  return null;
+}
+
+// Once per week, on the first run at or after Monday 00:00 in Bangkok.
+export function seedRefreshDue(lastIso, now) {
+  if (!lastIso) return true;
+  const local = new Date(now.getTime() + BANGKOK);
+  const daysSinceMonday = (local.getUTCDay() + 6) % 7;
+  const monday = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - daysSinceMonday) - BANGKOK;
+  return Date.parse(lastIso) < monday;
+}
+
+export function alertDue({ publishedAt, comments, now, afterHours = ALERT_AFTER_HOURS }) {
+  if (publishedAt && hoursSince(publishedAt, now) < afterHours) return false;
+  return !comments.some((comment) => comment.body.includes(ALERT_MARKER) && hoursSince(comment.created_at, now) < ALERT_REPEAT_HOURS);
+}
+
+// A site that refuses the runner may still answer from Thailand, so it goes on its own list instead of the
+// permanent quarantine: the collector appends to the Thai-connection list and only reads the others.
+export function collectorEnv({ repo, work, out, mode, limit, watchdogMin }) {
+  const stateDir = path.join(work, 'state');
+  return {
+    MODE: mode,
+    LIMIT: String(limit),
+    WATCHDOG_MIN: String(watchdogMin),
+    LOCK_WAIT_MIN: '0',
+    MIN_FREE_GB: '5',
+    CAPTURE_OUT: out,
+    CAPTURE_STATE_DIR: stateDir,
+    QUEUE_FILE: path.join(work, 'seed/queue.jsonl'),
+    BLOCKLIST: [path.join(repo, 'data/blocklist.txt'), path.join(repo, 'data/quarantine.txt'), path.join(stateDir, 'quarantine.txt')].join(':'),
+    QUARANTINE: path.join(stateDir, 'needs-thai-connection.txt'),
+    PLAYWRIGHT_DIR: repo,
+  };
+}

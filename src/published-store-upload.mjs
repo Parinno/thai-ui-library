@@ -37,7 +37,7 @@ async function inParallel(items, work) {
 // `storage` is a B2 storage already scoped to the prefix. Throws before uploading anything if the bucket would pass the limit.
 // `listed` is the prefix listing from this run. Pass it to avoid a second ListObjects; newly uploaded keys are added to it
 // so a later cleanup sees them. Nothing already in the bucket is deleted.
-export async function uploadPublishedStore({ storage, storeDir, limitBytes = FREE_TIER_LIMIT_BYTES, listed = null }) {
+export async function uploadPublishedStore({ storage, storeDir, limitBytes = FREE_TIER_LIMIT_BYTES, listed = null, beforeLibrary = null }) {
   const libraryFile = path.join(storeDir, 'library.json');
   if (!fs.existsSync(libraryFile)) throw new Error(`no library.json in ${storeDir}; publish first`);
   const library = fs.readFileSync(libraryFile);
@@ -57,6 +57,8 @@ export async function uploadPublishedStore({ storage, storeDir, limitBytes = FRE
     await storage.put(image.key, fs.readFileSync(image.file), CONTENT_TYPES[path.extname(image.key)] ?? 'application/octet-stream', { cacheControl: IMAGE_CACHE_CONTROL });
     there.set(image.key, { key: image.key, size: image.size, md5: there.get(image.key)?.md5 ?? '' });
   });
+  // Runs once every image is up and before readers can see the new library.
+  await beforeLibrary?.();
   if (libraryChanged) {
     await storage.put('library.json', library, 'application/json', { cacheControl: LIBRARY_CACHE_CONTROL });
     there.set('library.json', { key: 'library.json', size: library.length, md5: md5Of(library) });
