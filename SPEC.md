@@ -39,7 +39,9 @@ flowchart TD
 
   subgraph mac["data-service run (on the Mac)"]
     direction TB
-    ingest["ingest<br/>shots → Postgres + storage/raw"] --> cut["blur step<br/>cut Screens, write full + public JPEGs"]
+    check["exclusion check<br/>domain + home page"] -->|"adult, gambling, piracy"| skipped["skipped<br/>no Screen is cut"]
+    check --> ingest["ingest<br/>shots → Postgres + storage/raw"]
+    ingest --> cut["blur step<br/>cut Screens, write full + public JPEGs"]
     cut --> icons["icons<br/>fetch Product icons"]
     icons --> publish["publish<br/>rewrite library.json"]
     publish --> cap{"bucket + new bytes<br/>> 9 GB?"}
@@ -48,9 +50,9 @@ flowchart TD
     upload -->|upload ok| sweep["cleanup<br/>delete local raw shots and old capture shots<br/>that B2 and the database confirm"]
   end
 
-  run --> ingest
+  run --> check
   ingest --> pg
-  captures --> ingest
+  captures --> check
   publish --> stage[("staging directory<br/>PUBLISHED_STORE<br/>new files + library.json")]
   stage --> upload
   upload --> b2[("Backblaze B2<br/>thai-ui-library-parin/published/")]
@@ -88,7 +90,15 @@ flowchart TD
 
 - A site is its home page plus up to 11 more pages (one per page kind), at Desktop and Mobile.
 - Only one collector holds `state/capture-batch.lock` at a time. Backfill waits up to 4 h for the 06:00 run to finish.
+- A `robots.txt` that answers 5xx, times out or cannot be reached closes the site: no page is loaded. It counts as a transient hard fail (a strike), not a denial; a backfill host gets no strike. A missing `robots.txt` (4xx) allows everything.
+- The collector keeps each home page's title, description and first 6,000 characters of text in `results.json`, for the exclusion check.
 - Every run writes a record to `state/runs/<runId>.json` with its status (`success`, `partial`, or a failure), counts, heartbeat, and free disk. Exit 2 means `partial` and is a normal outcome.
+
+### Exclusion check
+
+- Before any shot is recorded or cut, ingest judges each site on its domain and home page (`excludedReason` in `src/category-rules.mjs`) and skips every page of an adult, gambling or piracy site, with `excluded: <why>` in the run report. A capture folder without the home page text is judged on domain and title.
+- A line in `data/seed/category-overrides.txt` decides instead of the rule: `excluded` drops the site, a category lets it in.
+- The rule reads what the page says about itself. A site whose home page says nothing (a bare sign-in or forum page) is stopped only by `data/blocklist.txt`. The seed list builder applies the same rule to names.
 
 ### Postgres
 
@@ -137,6 +147,8 @@ flowchart TD
 | Disk | Collector refuses to start, or stops early, under `MIN_FREE_GB` (20) |
 | Lock | One collector at a time; one after-collector tick at a time; one data-service command at a time |
 | Bad host | 3 hard fails puts a host in `data/quarantine.txt` |
+| Unwanted content | Adult, gambling and piracy sites are skipped before cutting (the exclusion check) |
+| Refusal unknown | An unreadable `robots.txt` closes the site |
 | Takedown | `data/blocklist.txt` hosts are never captured or published |
 | Storage cost | Upload refuses to take the bucket past 9 GB |
 

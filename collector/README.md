@@ -54,7 +54,7 @@ Each run writes `<state>/runs/<runId>.json` (plus `<runId>.log`), updates `<stat
 
 If a run is killed with no chance to clean up, its record stays `running`. The next run that gets the lock marks it `failure` with reason `abandoned`.
 
-Denied (401, 403, 407, 429, 451, a block or challenge page, or robots.txt disallowing the home page): the collector stops that site, takes no retry, and quarantines the host. Transient (network error, timeout, 5xx): it retries at most twice, after 10 s and then 30 s, then records a strike. A host is quarantined on its third strike.
+Denied (401, 403, 407, 429, 451, a block or challenge page, or robots.txt disallowing the home page): the collector stops that site, takes no retry, and quarantines the host. A `robots.txt` that answers 5xx or does not answer closes the site too, but counts as a transient strike, not a denial. Transient (network error, timeout, 5xx): it retries at most twice, after 10 s and then 30 s, then records a strike. A host is quarantined on its third strike.
 
 ## Run by hand
 

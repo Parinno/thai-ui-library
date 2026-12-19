@@ -18,9 +18,13 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const slug = (u) => new URL(u).hostname.replace(/^www\./, '');
 
 // ---------- robots.txt ----------
+// A robots.txt that cannot be read (5xx, timeout, no connection) closes the whole site: we do not know what it forbids.
+// Any other error status means the site has no rules. The returned list carries `unavailable` with the reason.
 export async function loadRobots(origin) {
+  const closed = (why) => Object.assign([{ allow: false, val: '/' }], { unavailable: why });
   try {
     const res = await fetch(origin + '/robots.txt', { headers: { 'User-Agent': DESKTOP_UA }, signal: AbortSignal.timeout(10000) });
+    if (res.status >= 500) return closed(`HTTP ${res.status}`);
     if (!res.ok) return [];
     const lines = (await res.text()).split(/\r?\n/);
     const rules = []; let applies = false; let lastWasAgent = false;
@@ -32,7 +36,7 @@ export async function loadRobots(origin) {
       if (applies && (key === 'disallow' || key === 'allow') && val) rules.push({ allow: key === 'allow', val });
     }
     return rules;
-  } catch { return []; }
+  } catch (e) { return closed(e.name === 'TimeoutError' ? 'timed out' : e.cause?.code ?? e.message); }
 }
 export function robotsAllows(rules, url) {
   const p = new URL(url).pathname + new URL(url).search;
@@ -163,8 +167,13 @@ const PAGE_HELPERS = () => {
         const cs = getComputedStyle(el);
         if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > innerHeight * 1.5 && el.clientHeight >= innerHeight * 0.7) { innerScroller = el.scrollHeight; break; }
       }
+      const meta = (selector) => document.querySelector(selector)?.content || '';
       return {
         title: document.title, lang: document.documentElement.lang, textLen: txt.length,
+        // read for the exclusion rule (src/category-rules.mjs), which runs again before any Screen is cut
+        description: meta('meta[name="description" i]') || meta('meta[property="og:description" i]'),
+        keywords: meta('meta[name="keywords" i]'),
+        textSample: txt.replace(/\s+/g, ' ').slice(0, 6000),
         thaiRatio: thai + latin ? +(thai / (thai + latin)).toFixed(2) : null,
         scrollHeight: Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0),
         innerScroller,

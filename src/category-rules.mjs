@@ -46,7 +46,46 @@ const GAMBLING_DOMAIN = /\.(vip|bet|casino|pub|win|cool)$|^[a-z-]+\d{3,}\.[a-z]+
 // anywhere in the hostname, never in page text. Short ones like ufa (manufacture), bet (alphabet) and
 // slot (timeslot) also occur in normal words, so only longer, distinctive fragments belong here.
 const GAMBLING_AND_ADULT_HOSTNAME_FRAGMENTS = ['ufabet', 'betflik', 'betflix', 'slotxo', 'pgslot', 'bigslot', 'slotgame',
-  'slot88', 'casino', 'baccarat', 'pornhub', 'xvideos', 'xnxx', 'hentai'];
+  'slot88', 'casino', 'baccarat', 'pornhub', 'xvideos', 'xnxx', 'hentai', 'autobet', 'lotto', 'bet168', '168bet', 'porn',
+  'xxx', 'joker'];
+
+// The rules below also run after capture (capture-ingest), where a false match hides a real Product, so each must
+// say what the site itself offers. Meta keywords are left out: news portals stuff them with lottery and film words.
+// Spaces and hyphens are removed before matching, as operators write both แทง-หวย and แทง หวย.
+const EXCLUDED_HEADLINES = ['แทงหวย', 'เว็บหวยออนไลน์', 'เดิมพันออนไลน์', 'เว็บเดิมพัน', 'เว็ปตรง', 'สล็อต', 'บาคาร่า', 'คาสิโน',
+  'แทงบอล', 'ดูบอลฟรี', 'ดูบอลสดฟรี', 'ลิ้งค์ดูบอล', 'ลิงก์ดูบอล', 'คลิปโป๊', 'หนังโป๊', 'เรื่องเสียว', 'สวิงกิ้ง',
+  'แปลไทย18+', 'เกม18+', 'ดูอนิเมะ', 'ดูซีรีส์ออนไลน์', 'ดูซีรีย์ออนไลน์', 'หนังสั้นจีน'];
+const EXCLUDED_HEADLINE_WORDS = ['bet', 'slot', 'casino', 'baccarat', 'pgslot'];
+
+// One of these alone proves nothing (a bank writes ฝากถอน, a newspaper writes คาสิโน), several together do.
+const OPERATOR_TERMS = ['สล็อต', 'บาคาร่า', 'คาสิโน', 'แทงบอล', 'แทงหวย', 'ยี่กี', 'ยิงปลา', 'ฝากถอน'];
+const MIN_OPERATOR_HITS = 5;
+const MIN_OPERATOR_TERMS = 2;
+const ENOUGH_OPERATOR_TERMS = 3;
+
+// Lottery betting odds, "3 ตัว บาทละ 900". No other kind of page prices a digit per baht.
+const LOTTERY_ODDS = /[234]ตัว[^0-9]{0,8}บาทละ/;
+
+const squash = (value) => value.toLowerCase().replace(/[\s\-]+/g, '');
+
+// page: { domain, title?, description?, textSample? } from the home page. Returns why the site is not a Product we
+// want (gambling, adult, piracy), or null.
+export function excludedReason({ domain, title = '', description = '', textSample = '' }) {
+  const host = domain.toLowerCase();
+  if (GAMBLING_DOMAIN.test(host) || GAMBLING_AND_ADULT_HOSTNAME_FRAGMENTS.some((fragment) => host.includes(fragment))) return 'domain';
+  const headline = `${title} ${description}`.toLowerCase();
+  const word = EXCLUDED_HEADLINE_WORDS.find((w) => wordsIn(headline).includes(w))
+    ?? EXCLUDED_HEADLINES.find((w) => squash(headline).includes(w));
+  if (word) return `title or description says ${word}`;
+  const text = squash(textSample);
+  if (LOTTERY_ODDS.test(squash(headline)) || LOTTERY_ODDS.test(text)) return 'page prices lottery bets';
+  // the sign-in page one gambling template serves, titled "<name> - Wallet"
+  if (/-\s*wallet/.test(headline) && text.includes('หน้าหลักสมัครสมาชิกวิธีการใช้งาน')) return 'gambling sign-in template';
+  const counts = OPERATOR_TERMS.map((term) => [term, text.split(term).length - 1]).filter(([, n]) => n > 0);
+  const hits = counts.reduce((sum, [, n]) => sum + n, 0);
+  if (counts.length >= ENOUGH_OPERATOR_TERMS || (hits >= MIN_OPERATOR_HITS && counts.length >= MIN_OPERATOR_TERMS)) return `page text says ${counts.map(([term]) => term).join(', ')}`;
+  return null;
+}
 
 const THAI = /\p{Script=Thai}/u;
 const wordsIn = (value) => value.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -65,7 +104,7 @@ export function assignCategory(page, overrides = {}) {
   const text = [page.title, page.keywords, page.description, page.siteName].filter(Boolean).join(' ').toLowerCase();
   const textWords = wordsIn(text);
   const excluded = KEYWORDS[EXCLUDED].some((word) => hits(word, domainLabels, textWords, text)) || GAMBLING_DOMAIN.test(domain)
-    || GAMBLING_AND_ADULT_HOSTNAME_FRAGMENTS.some((fragment) => domain.includes(fragment));
+    || excludedReason({ ...page, domain }) !== null;
   if (excluded) return EXCLUDED;
 
   for (const [suffix, category] of SUFFIX_RULES) if (domain.endsWith(suffix)) return category;

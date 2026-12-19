@@ -34,6 +34,7 @@
 //   KNOWN_SHOTS        comma-separated shot folders already in the library; byte-identical shots are skipped
 //                      [~/thai-ui-library-data/captures/dry-run-20261106/shots, the sample's source]
 // Exit codes: 0 ok, 1 error or problems reported (an upload failure is in report.upload.error), 2 usage, 4 another data-service command holds the lock.
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +47,7 @@ import { ingestCapture, knownShotHashes, loadDomainList } from '../src/capture-i
 import { blurPending } from '../src/blur-pending.mjs';
 import { createIconFetcher } from '../src/icon-fetcher.mjs';
 import { fillProductIcons } from '../src/product-icons.mjs';
+import { parseCategoryOverrides } from '../src/seed-list-builder.mjs';
 import { publishLibrary } from '../src/library-publish.mjs';
 import { iconStorageWithCatalog, openPublishedRead } from '../src/published-catalog.mjs';
 import { cleanupLocalCopies } from '../src/local-cleanup.mjs';
@@ -83,6 +85,7 @@ const config = {
   python: process.env.PUBLISHER_PYTHON || 'python3',
   blocklist: loadDomainList(listFiles(process.env.BLOCKLIST, path.join(REPO_ROOT, 'data/blocklist.txt'))),
   quarantine: loadDomainList(listFiles(process.env.QUARANTINE, path.join(REPO_ROOT, 'data/quarantine.txt'))),
+  overrides: parseCategoryOverrides(fs.readFileSync(path.join(REPO_ROOT, 'data/seed/category-overrides.txt'), 'utf8')),
   knownShotFolders: listFiles(process.env.KNOWN_SHOTS, path.join(DATA_ROOT, 'captures/dry-run-20261106/shots')),
 };
 if (values.name && captureDirs.length !== 1) {
@@ -118,7 +121,7 @@ try {
       for (const dir of captureDirs) {
         report.ingest.push(await ingestCapture({
           db, storage: config.storage, captureDir: path.resolve(dir), captureName: values.name,
-          blocklist: config.blocklist, quarantine: config.quarantine, knownHashes,
+          blocklist: config.blocklist, quarantine: config.quarantine, overrides: config.overrides, knownHashes,
         }));
       }
       if (report.ingest.some((r) => r.errors.length)) exitCode = 1;

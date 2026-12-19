@@ -1,4 +1,5 @@
-# Category overrides for the seed list builder (scripts/build-seed.mjs). Wins over every rule.
+# Category overrides for the seed list builder (scripts/build-seed.mjs) and the exclusion check the data service
+# runs on captures. Wins over every rule.
 # One per line: <domain> <Category>. Category is one of the 12 in src/category-rules.mjs, or "excluded" to drop the domain.
 kasikornbank.com Banking
 scb.co.th Banking

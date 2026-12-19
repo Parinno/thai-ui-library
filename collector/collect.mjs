@@ -301,6 +301,14 @@ async function captureSite(browser, home, results, entry) {
   const markFailed = () => { if (backfill) site.backfillBlocked = true; else site.hardFail = true; };
   log('==', site.site, backfill ? `(backfill, has ${Object.keys(have).join(',') || 'nothing'})` : '(new)');
 
+  if (rules.unavailable) {
+    // Not a refusal by the site, so a strike (quarantined on the third) and not the immediate quarantine of a denial.
+    markFailed();
+    outcome.outcome = 'failed';
+    outcome.reason = `robots.txt unavailable: ${rules.unavailable}`;
+    if (!backfill) site.hardFailCount = recordHardFail(host, 'transient', outcome.reason);
+    return { site, outcome };
+  }
   if (!robotsAllows(rules, home)) {
     markFailed();
     site.deniedBy = 'robots.txt';
@@ -320,6 +328,8 @@ async function captureSite(browser, home, results, entry) {
   const h = await loadHome(browser, home, results, backfill, outcome, deadline);
   const links = h.links || [];
   delete h.links;
+  // kept on the site so the exclusion rule can read the home page, which a backfill does not add to results
+  site.homeReading = { title: h.title, description: h.description, keywords: h.keywords, textSample: h.textSample };
   if (!backfill) results.push(h);
 
   const kind = classifyBlock(h);
