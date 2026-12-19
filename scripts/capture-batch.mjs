@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { loadRobots, robotsAllows } from '../collector/page-capture.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -223,32 +224,6 @@ const MAX_SHOT_CSS_HEIGHT = { desktop: 30000, mobile: 15000 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const slug = (u) => new URL(u).hostname.replace(/^www\./, '');
 
-// ---------- robots.txt ----------
-async function loadRobots(origin) {
-  try {
-    const res = await fetch(origin + '/robots.txt', { headers: { 'User-Agent': DESKTOP_UA }, signal: AbortSignal.timeout(10000) });
-    if (!res.ok) return [];
-    const lines = (await res.text()).split(/\r?\n/);
-    const rules = []; let applies = false; let lastWasAgent = false;
-    for (const raw of lines) {
-      const line = raw.replace(/#.*/, '').trim(); if (!line) continue;
-      const [k, ...rest] = line.split(':'); const key = k.trim().toLowerCase(); const val = rest.join(':').trim();
-      if (key === 'user-agent') { if (!lastWasAgent) applies = false; applies = applies || val === '*'; lastWasAgent = true; continue; }
-      lastWasAgent = false;
-      if (applies && (key === 'disallow' || key === 'allow') && val) rules.push({ allow: key === 'allow', val });
-    }
-    return rules;
-  } catch { return []; }
-}
-function robotsAllows(rules, url) {
-  const p = new URL(url).pathname + new URL(url).search;
-  let best = null;
-  for (const r of rules) {
-    const re = new RegExp('^' + r.val.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\\\$$/, '$'));
-    if (re.test(p) && (!best || r.val.length > best.val.length)) best = r;
-  }
-  return !best || best.allow;
-}
 
 // ---------- in-page helpers (run in browser) ----------
 const PAGE_HELPERS = () => {
