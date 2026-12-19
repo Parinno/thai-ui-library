@@ -1,5 +1,7 @@
 # Collector
 
+The daily run is on GitHub Actions: `.github/workflows/capture.yml` calls this collector (`SPEC.md`, ADR 0011). The launchd jobs described below are the Mac fallback and stay off while the workflow publishes.
+
 The daily capture runs, fired by launchd on this Mac. Plain Node and Playwright; no bot or model takes part in a run. It grew out of `scripts/capture-batch.mjs` (cap 50, disk floor, lock, ledger, same-day skip, 3-strike quarantine) and adds a run record per run, a watchdog, retries for transient errors only, and immediate quarantine for sites that refuse us. It has no stealth mode: a blocked site gets recorded and skipped.
 
 It only captures. Blur, tagging, embeddings, publishing and gallery refresh happen elsewhere. The weekly seed refresh (`scripts/refresh-seed-queue.mjs`) owns the live queue, `~/thai-ui-library-data/seed/queue.jsonl`, and the collector reads that file as one stable snapshot. The Grok Bot routines are retired (2026-11-07); launchd runs the two daily capture jobs and the weekly seed refresh.
