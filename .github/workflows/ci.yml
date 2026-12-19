@@ -47,15 +47,14 @@ jobs:
       - run: pip install -r requirements.txt
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      # The MCP server and data service run pinned copies of code; on the Mac they live in
-      # ~/thai-ui-library-data/tooling. Here they are rebuilt from the same commits.
-      - name: Pin the query module and publisher from their commits
+      # On the Mac the MCP server runs a pinned query module from ~/thai-ui-library-data/tooling; here it is rebuilt
+      # from the same commit. The publisher is the one in this checkout: it has to match scripts/blur_worker.py.
+      - name: Pin the query module and point at the publisher
         run: |
-          mkdir -p "$RUNNER_TEMP/library-query-16397a8bf233/src" "$RUNNER_TEMP/publisher-e4546fc"
+          mkdir -p "$RUNNER_TEMP/library-query-16397a8bf233/src"
           git show 16397a8bf233:src/library-query.mjs > "$RUNNER_TEMP/library-query-16397a8bf233/src/library-query.mjs"
-          git archive e4546fc publisher | tar -x -C "$RUNNER_TEMP/publisher-e4546fc"
           echo "LIBRARY_QUERY_MODULE=$RUNNER_TEMP/library-query-16397a8bf233/src/library-query.mjs" >> "$GITHUB_ENV"
-          echo "PUBLISHER_DIR=$RUNNER_TEMP/publisher-e4546fc" >> "$GITHUB_ENV"
+          echo "PUBLISHER_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
           echo "PUBLISHER_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
       - run: node db/apply-schema.mjs
       - run: node --test --test-concurrency=1 tests/*.test.mjs

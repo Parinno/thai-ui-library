@@ -3,6 +3,7 @@ import json
 import os
 
 import pytest
+from PIL import Image
 
 from publisher import published_store
 from publisher.publish_sample import publish_sample
@@ -26,6 +27,7 @@ def image_files(store):
     return [os.path.join(folder, name) for folder, _, names in os.walk(os.path.join(store, "images")) for name in names]
 
 
+# Intent (THUL-15): new library images are stored as WebP.
 def test_done_version_has_content_addressed_full_and_public_images(capture_dir, tmp_path, face_finder):
     store, library, report = run(capture_dir, tmp_path, face_finder)
     version = only_version(library)
@@ -33,9 +35,11 @@ def test_done_version_has_content_addressed_full_and_public_images(capture_dir, 
     assert version["blurState"] == "done"
     assert version["facesBlurred"] >= 1
     for key, variant in ((version["imageKeyFull"], "full"), (version["imageKeyPublic"], "public")):
-        assert key.startswith(f"images/{variant}/") and key.endswith(".jpg")
+        assert key.startswith(f"images/{variant}/") and key.endswith(".webp")
         with open(os.path.join(store, key), "rb") as file:
-            assert key == f"images/{variant}/{hashlib.sha256(file.read()).hexdigest()}.jpg"
+            assert key == f"images/{variant}/{hashlib.sha256(file.read()).hexdigest()}.webp"
+        with Image.open(os.path.join(store, key)) as image:
+            assert image.format == "WEBP"
     assert library["sample"] is True
     assert json.load(open(os.path.join(store, "library.json"))) == library
     assert report["done"] == 1

@@ -8,26 +8,16 @@ Answer:   {"blurState", "facesBlurred", "imageKeyFull", "imageKeyPublic", "width
           ("blurState" is "done" when both files are written; "error" is null then.)
 
 No face detection (ADR 0004, 2026-11-07): faces are published as captured, so this needs only Pillow.
-It uses the publisher's tile cutting, 720 px public variant and content-addressed store, unchanged.
+It uses the publisher's tile cutting, 720 px public variant and content-addressed WebP store.
 """
-import io
 import json
 import sys
 
 from PIL import Image
 
 from publisher.public_variant import make_public_variant
-from publisher.published_store import write_image
+from publisher.published_store import write_webp
 from publisher.screen_cutter import cut_into_tiles
-
-FULL_JPEG_QUALITY = 85  # same as publisher.blurred_version, which is not imported because it needs OpenCV
-PUBLIC_JPEG_QUALITY = 80
-
-
-def jpeg_bytes(image, quality):
-    buffer = io.BytesIO()
-    image.save(buffer, format="JPEG", quality=quality)
-    return buffer.getvalue()
 
 
 def publish_one(request, store):
@@ -38,8 +28,8 @@ def publish_one(request, store):
     tile = tiles[request["tileIndex"]][1]
     unpublished = {"facesBlurred": 0, "imageKeyFull": None, "imageKeyPublic": None, "width": tile.width, "height": tile.height}
     try:
-        key_full = write_image(store, "full", jpeg_bytes(tile, FULL_JPEG_QUALITY))
-        key_public = write_image(store, "public", jpeg_bytes(make_public_variant(tile), PUBLIC_JPEG_QUALITY))
+        key_full = write_webp(store, "full", tile)
+        key_public = write_webp(store, "public", make_public_variant(tile))
     except OSError as error:
         return {**unpublished, "blurState": "pending", "error": f"store write failed: {error!r}"}
     return {**unpublished, "blurState": "done", "imageKeyFull": key_full, "imageKeyPublic": key_public, "error": None}

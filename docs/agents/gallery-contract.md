@@ -10,12 +10,12 @@ Logical layout, both under `published/` in the bucket and inside the staging dir
 
 ```
 library.json
-images/full/<sha256>.jpg     full resolution
-images/public/<sha256>.jpg   low-res (max 720 px wide). Gallery lists and thumbnails serve it; a query result's imageUrl stays the full image.
+images/full/<sha256>.webp    full resolution
+images/public/<sha256>.webp  low-res (max 720 px wide). Gallery lists and thumbnails serve it; a query result's imageUrl stays the full image.
 images/icons/<sha256>.png    Product icon, or the Product's iconKey is null
 ```
 
-Image keys are content-addressed: `<sha256>` is the hash of the file's own bytes.
+Image keys are content-addressed: `<sha256>` is the hash of the file's own bytes. Screen images published before they became WebP keep their `.jpg` keys, so a reader takes either.
 
 ## library.json
 
@@ -50,8 +50,8 @@ The `screens` list holds Section records: one slice of a page, cut in reading or
           "httpStatus": 200,            // optional: the HTTP status the page answered with when captured
           "blurState": "done",          // "pending" | "done" | "failed"
           "facesBlurred": 0,
-          "imageKeyFull": "images/full/<sha256>.jpg",     // null unless blurState = done
-          "imageKeyPublic": "images/public/<sha256>.jpg", // null unless blurState = done
+          "imageKeyFull": "images/full/<sha256>.webp",     // null unless blurState = done
+          "imageKeyPublic": "images/public/<sha256>.webp", // null unless blurState = done
           "width": 1440, "height": 900,
           "tileText": "…"
         }

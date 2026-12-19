@@ -7,7 +7,7 @@ import { readStoreSource } from './store-source.ts';
 
 // Backblaze reads that must not happen on every request.
 //
-// library.json (about 4.7 MB) is gzipped and stored in the Vercel Runtime Cache
+// library.json (about 11 MB) is gzipped and stored in the Vercel Runtime Cache
 // under explicit keys. A matching HEAD does not read or rewrite that entry: the
 // body stays paired with the etag it was written with, and a later read checks
 // the sha256 in the meta. Image bytes are not put in the Runtime Cache. Hobby

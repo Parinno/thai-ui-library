@@ -7,12 +7,12 @@
 
 // How long a cached library.json is trusted before we HEAD it again. The body
 // is downloaded only when the etag changes. Five minutes of full downloads
-// would be about 1.35 GB/day for a 4.7 MB file.
+// would be about 3 GB/day for an 11 MB file.
 export const LIBRARY_REVALIDATE_SECONDS = 300;
 
 // Vercel Runtime Cache refuses an item over 2 MB. Values are JSON, so a stored
 // string must stay under that after JSON.stringify. The live library.json is
-// about 4.7 MB, so it is gzipped and, if still too big, split into several keys.
+// about 11 MB, so it is gzipped and, if still too big, split into several keys.
 export const DATA_CACHE_JSON_LIMIT = 1_800_000;
 
 // A missing image is remembered briefly so a hot 404 is not a B2 call per request.

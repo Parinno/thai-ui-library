@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import sharp from 'sharp';
 import { REPO } from './support/orchestrator.mjs';
 
 const QUERY_MODULE = process.env.LIBRARY_QUERY_MODULE
@@ -189,6 +190,33 @@ test('a full-resolution image comes back through the tool and the resource, byte
   assert.equal(image.content[0].data, onDisk);
   const resource = await client.readResource({ uri: imageUrl });
   assert.equal(resource.contents[0].blob, onDisk);
+});
+
+// Intent (THUL-15): images stored before stay .jpg (test above), new ones are .webp, and both open.
+test('a WebP image comes back through the tool and the resource as image/webp', { skip }, async () => {
+  const file = path.join(store, 'library.json');
+  const original = fs.readFileSync(file, 'utf8');
+  const bytes = await sharp(path.join(SHOTS, 'good.fixture.test__home__mobile.jpg')).webp({ quality: 80 }).toBuffer();
+  const name = `${createHash('sha256').update(bytes).digest('hex')}.webp`;
+  fs.writeFileSync(path.join(store, 'images/full', name), bytes);
+  const library = JSON.parse(original);
+  const added = screen('ok.test__webp__desktop__t0', 'ok.test');
+  added.versions[0].imageKeyFull = `images/full/${name}`;
+  library.screens.push(added);
+  fs.writeFileSync(`${file}.part`, JSON.stringify(library));
+  fs.renameSync(`${file}.part`, file);
+  try {
+    const image = await call('get_section_image', { id: added.id });
+    assert.equal(image.content[0].mimeType, 'image/webp', textOf(image));
+    assert.equal(image.content[0].data, bytes.toString('base64'));
+    const resource = await client.readResource({ uri: `${IMAGE}${name}` });
+    assert.equal(resource.contents[0].mimeType, 'image/webp');
+    assert.equal(resource.contents[0].blob, bytes.toString('base64'));
+  } finally {
+    fs.writeFileSync(`${file}.part`, original);
+    fs.renameSync(`${file}.part`, file);
+    fs.rmSync(path.join(store, 'images/full', name));
+  }
 });
 
 test('products carry kinds, page and Section counts and an icon that can be read', { skip }, async () => {

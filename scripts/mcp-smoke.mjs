@@ -9,15 +9,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { jpegSize } from '../src/capture-ingest.mjs';
 import { IMAGE_URI_PREFIX } from '../src/mcp-server.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
 const storeDir = path.resolve(process.env.PUBLISHED_STORE || path.join(DATA_ROOT, 'published-sample'));
 const storageDir = path.resolve(process.env.STORAGE_DIR || path.join(DATA_ROOT, 'storage'));
+const imageSize = async (bytes) => {
+  const { width, height } = await sharp(bytes).metadata();
+  return { width, height };
+};
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const libraryFile = path.join(storeDir, 'library.json');
 const storeFingerprint = () => ({
@@ -124,6 +128,8 @@ for (const id of [newSectionId, sampleSectionId]) {
   const bytes = Buffer.from(image.content[0].data, 'base64');
   const resource = await client.readResource({ uri: section.imageUrl });
   const entry = library.screens.find((candidate) => candidate.id === id).versions[0];
+  const size = await imageSize(bytes);
+  const extension = path.extname(section.imageUrl);
   report.sections.push({
     id,
     fields: Object.keys(section),
@@ -131,7 +137,7 @@ for (const id of [newSectionId, sampleSectionId]) {
     versions: section.versions.length,
     source: section.source,
     size: section.size,
-    image: { mimeType: image.content[0].mimeType, bytes: bytes.length, ...jpegSize(bytes), sha256MatchesAddress: `${sha256(bytes)}.jpg` === section.imageUrl.slice(`${IMAGE_URI_PREFIX}full/`.length), isStoreFullKey: entry.imageKeyFull === `images/full/${sha256(bytes)}.jpg`, matchesStoredSize: entry.width === jpegSize(bytes).width && entry.height === jpegSize(bytes).height },
+    image: { mimeType: image.content[0].mimeType, bytes: bytes.length, ...size, sha256MatchesAddress: `${sha256(bytes)}${extension}` === section.imageUrl.slice(`${IMAGE_URI_PREFIX}full/`.length), isStoreFullKey: entry.imageKeyFull === `images/full/${sha256(bytes)}${extension}`, matchesStoredSize: entry.width === size.width && entry.height === size.height },
     resourceSameBytes: resource.contents[0].blob === image.content[0].data,
   });
 }
@@ -149,7 +155,7 @@ let widest = 0;
 let notFull = 0;
 for (const result of searchAll.results) {
   const image = await call('get_section_image', { id: result.id });
-  const size = jpegSize(Buffer.from(image.content[0].data, 'base64'));
+  const size = await imageSize(Buffer.from(image.content[0].data, 'base64'));
   widest = Math.max(widest, size.width);
   if (!result.imageUrl.startsWith(`${IMAGE_URI_PREFIX}full/`)) notFull++;
 }
