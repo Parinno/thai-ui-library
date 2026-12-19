@@ -3,6 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -76,5 +77,44 @@ test('with B2 off there is no upload and no cleanup', async () => {
   assert.equal(result.code, 0);
   assert.ok(result.report.upload.skipped);
   assert.equal(result.report.cleanup, undefined);
+  assert.ok(fs.existsSync(rawFile()));
+});
+
+// Stands in for the bucket: every listing is empty, and writer.json answers with the next of `writers`.
+async function bucketOf(t, writers) {
+  const puts = [];
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://bucket');
+    req.resume();
+    req.on('end', () => {
+      if (req.method === 'PUT') puts.push(url.pathname);
+      res.setHeader('Content-Type', 'application/xml');
+      if (url.searchParams.has('list-type')) return res.end('<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>');
+      if (url.searchParams.has('versions')) return res.end('<ListVersionsResult><IsTruncated>false</IsTruncated></ListVersionsResult>');
+      if (url.pathname.endsWith('/writer.json')) return res.end(JSON.stringify({ writer: writers.length > 1 ? writers.shift() : writers[0] }));
+      if (req.method === 'PUT') return res.end();
+      res.statusCode = 404;
+      res.end('<Error><Code>NoSuchKey</Code></Error>');
+    });
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  return { puts, env: { B2_BUCKET: 'b', B2_ENDPOINT: `http://127.0.0.1:${server.address().port}` } };
+}
+
+// The approved plan's one-writer rule (ADR 0011): the machine publishes nothing while the workflow is the writer.
+test('nothing is done while the workflow is the writer', async (t) => {
+  const bucket = await bucketOf(t, ['workflow']);
+  const result = await run(bucket.env);
+  assert.equal(result.code, 4);
+  assert.match(result.stderr, /writer is workflow/);
+  assert.deepEqual(bucket.puts, []);
+});
+
+test('library.json is not replaced once the workflow takes over during a run', async (t) => {
+  const bucket = await bucketOf(t, ['machine', 'workflow']);
+  const result = await run(bucket.env);
+  assert.match(result.report.upload.error, /writer is workflow/);
+  assert.deepEqual(bucket.puts.filter((put) => put.endsWith('library.json')), []);
   assert.ok(fs.existsSync(rawFile()));
 });

@@ -5,9 +5,10 @@
 // two leaves a set newer than the pointer whose manifest names the live library, and the next load adopts it.
 // `state` is a storage scoped to state/; `published` is a storage scoped to published/.
 import { inDomainList } from './capture-ingest.mjs';
-import { LIVE_LIMIT_BYTES } from './cloud-gates.mjs';
+import { FREE_TIER_LIMIT_BYTES } from './cloud-gates.mjs';
 import { uploadPublishedStore } from './published-store-upload.mjs';
 import { md5Of } from './storage.mjs';
+import { MACHINE, WORKFLOW, WRITER_KEY, assertWriter } from './writer.mjs';
 
 export const KEPT_SETS = 14;
 export const MAX_LOST_SHARE = 0.02;
@@ -39,7 +40,7 @@ export async function liveLibraryMd5(published) {
 // The set this run must start from, or null before the first handover. Throws when the live library.json was
 // written by someone who did not save state here: publishing from older state would remove their entries.
 // `repair` false leaves a lagging pointer as it is, for a caller that only reads.
-export async function loadState({ state, published, repair = true }) {
+export async function loadState({ state, published, repair = true, unclaimed = MACHINE }) {
   const pointer = await readPointer(state);
   if (!pointer) return null;
   const live = await liveLibraryMd5(published);
@@ -51,7 +52,10 @@ export async function loadState({ state, published, repair = true }) {
     const manifest = JSON.parse(object.bytes.toString('utf8'));
     if (manifest.libraryMd5 !== live) continue;
     const recovered = pointerFor(manifest, pointer);
-    if (repair) await state.put(POINTER, json(recovered), 'application/json');
+    if (repair) {
+      await assertWriter(published, WORKFLOW, unclaimed);
+      await state.put(POINTER, json(recovered), 'application/json');
+    }
     return { pointer: recovered, libraryMd5: live, recovered: true };
   }
   throw new Error(`the saved state goes with library.json ${pointer.libraryMd5}, but the live one is ${live}. Something else published; nothing was written.`);
@@ -82,10 +86,12 @@ export async function movePointer(state, manifest) {
 }
 
 // Writes what a run produced: images, the state set, library.json, the pointer. Nothing is written once the live
-// library.json is no longer `libraryMd5`, the one the run started from. B2 has no conditional write, so the check is
-// repeated right before library.json; only one writer at a time (ADR 0011) closes what is left.
-export async function commitRun({ state, published, libraryMd5, manifest, database = null, files, storeDir = null, limitBytes = LIVE_LIMIT_BYTES }) {
+// library.json is no longer `libraryMd5`, the one the run started from, or `writer` is no longer the side allowed to
+// write (src/writer.mjs). Both are read again right before library.json and the pointer.
+export async function commitRun({ state, published, libraryMd5, manifest, database = null, files, storeDir = null, limitBytes = FREE_TIER_LIMIT_BYTES, writer = WORKFLOW, unclaimed = MACHINE }) {
+  const allowed = () => assertWriter(published, writer, unclaimed);
   const unchanged = async () => {
+    await allowed();
     if ((await liveLibraryMd5(published)) !== libraryMd5) throw new Error('library.json changed while this run was working; it was left as it is');
   };
   const stateBytes = (database?.length ?? 0) + files.length + json(manifest).length + json(pointerFor(manifest, await readPointer(state))).length;
@@ -103,6 +109,7 @@ export async function commitRun({ state, published, libraryMd5, manifest, databa
     if (held + stateBytes > limitBytes) throw new Error(`refusing to save state: bucket holds ${held} bytes, this adds ${stateBytes}, limit is ${limitBytes} bytes`);
     await save();
   }
+  await allowed();
   await movePointer(state, manifest);
   return uploaded;
 }
@@ -123,7 +130,7 @@ export async function pruneSets(state) {
 // trial with no library is emptied.
 export async function clearTrialLeftovers(published, { root, libraryMd5 }) {
   if (root !== 'trial/' || libraryMd5) return 0;
-  const left = await published.list();
+  const left = (await published.list()).filter(({ key }) => key !== WRITER_KEY);
   for (const { key } of left) await published.remove(key);
   return left.length;
 }
@@ -141,7 +148,7 @@ export function lossProblem(live, next, blocklist, maxShare = MAX_LOST_SHARE) {
   if (!live) return null;
   // A Screen can stay while one of its Versions is gone, so Versions are counted on their own.
   const versions = (library) => (library.screens ?? []).flatMap((screen) => (screen.versions ?? [])
-    .map((version) => ({ id: `${screen.id} ${version.imageKeyFull}`, productId: screen.productId })));
+    .map((version) => ({ id: `${screen.id} ${version.id}`, productId: screen.productId })));
   const of = { products: (library) => library.products ?? [], screens: (library) => library.screens ?? [], versions };
   for (const [kind, domainOf] of [['products', (p) => p.domain ?? p.id], ['screens', (s) => s.productId], ['versions', (v) => v.productId]]) {
     const kept = new Set(of[kind](next).map((entry) => entry.id));

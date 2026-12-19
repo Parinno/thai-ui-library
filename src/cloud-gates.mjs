@@ -4,11 +4,12 @@
 import path from 'node:path';
 
 export const FREE_TIER_LIMIT_BYTES = 9 * 1024 ** 3; // the free tier is 10 GB; stop a GB short
-// A trial's key cannot see the rest of the bucket, so it gets a fixed share under trial/ and every live writer
-// (which does see the whole bucket) stops that much earlier. Together they stay under the limit.
+// A trial's key sees only trial/, so it gets a small share of its own. That share is granted only by a key that sees
+// the whole bucket and finds room for twice it, since the live store keeps growing while the grant lasts.
 export const TRIAL_LIMIT_BYTES = 1024 ** 3;
-export const LIVE_LIMIT_BYTES = FREE_TIER_LIMIT_BYTES - TRIAL_LIMIT_BYTES;
-export const limitBytesFor = (root) => (root === 'trial/' ? TRIAL_LIMIT_BYTES : LIVE_LIMIT_BYTES);
+export const TRIAL_ALLOWANCE_DAYS = 3;
+export const limitBytesFor = (root) => (root === 'trial/' ? TRIAL_LIMIT_BYTES : FREE_TIER_LIMIT_BYTES);
+export const hasTrialHeadroom = (bucketBytes) => bucketBytes + 2 * TRIAL_LIMIT_BYTES <= FREE_TIER_LIMIT_BYTES;
 
 export const SKIP_IF_PUBLISHED_WITHIN_HOURS = 18;
 // A private repository on a Free plan includes 2,000 Linux minutes a month, shared with CI.
@@ -37,7 +38,8 @@ export function minutesOfRuns(runs, { currentRunId = null, currentAttempt = 1, n
 }
 
 // Why this run should do nothing, or null. `force` is a person asking for a run now; it does not lift the cost limits.
-export function skipReason({ pointer, minutes, bucketBytes, now, force = false, limitBytes = LIVE_LIMIT_BYTES }) {
+export function skipReason({ pointer, minutes, bucketBytes, now, writer, force = false, limitBytes = FREE_TIER_LIMIT_BYTES }) {
+  if (writer !== 'workflow') return `the library's writer is ${writer}, not the workflow`;
   if (!pointer) return 'no state has been handed over yet';
   if (minutes >= MONTHLY_MINUTE_LIMIT) return `${minutes} workflow minutes used this month (limit ${MONTHLY_MINUTE_LIMIT})`;
   if (bucketBytes >= limitBytes) return `the bucket holds ${bucketBytes} bytes (limit ${limitBytes})`;

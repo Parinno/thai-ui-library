@@ -106,12 +106,12 @@ export function planWork({ runs, status, now, busy, excludedShotFolders = [] }) 
 
 // Pure: what one `data-service run` exit means for the runs it covered.
 //   0                                   -> done
-//   4 (another data-service holds lock) -> try again next tick, not counted as an attempt
+//   4 (lock held, or not the writer)     -> try again next tick, not counted as an attempt
 //   1 with only failed blurs            -> done_with_problems: those Versions stay 'failed' and are never public
 //   anything else                       -> counted attempt, retried with backoff, gave_up after MAX_ATTEMPTS
 export function classifyOutcome({ exitCode, report }) {
   if (exitCode === 0) return { result: 'done' };
-  if (exitCode === 4) return { result: 'later', reason: 'data-service lock held' };
+  if (exitCode === 4) return { result: 'later', reason: 'data-service lock held, or this machine is not the writer' };
   if (exitCode === 1 && report?.upload?.error) return { result: 'retry', reason: `upload failed: ${report.upload.error}` };
   if (exitCode === 1 && report) {
     const ingestErrors = (report.ingest ?? []).reduce((sum, r) => sum + r.errors.length, 0);

@@ -11,8 +11,9 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { clearTrialLeftovers, commitRun, loadState, lossProblem, movePointer, pruneSets, readPointer, saveSet, manifestOf, setIdOf, KEPT_SETS } from '../src/cloud-state.mjs';
-import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, forgetFailedHosts, limitBytesFor, minutesOfRuns, FREE_TIER_LIMIT_BYTES, LIVE_LIMIT_BYTES, seedRefreshDue, skipReason, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, forgetFailedHosts, limitBytesFor, minutesOfRuns, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, hasTrialHeadroom, seedRefreshDue, skipReason, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
 import { createB2Storage, md5Of } from '../src/storage.mjs';
+import { setWriter, writerOf, MACHINE, SWITCHING, WORKFLOW } from '../src/writer.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -43,6 +44,7 @@ async function saved(state, published, day, library) {
   await saveSet(state, manifest, { files: Buffer.from('files') });
   await published.put('library.json', Buffer.from(library));
   await movePointer(state, manifest);
+  await setWriter(published, WORKFLOW);
   return manifest;
 }
 
@@ -58,6 +60,10 @@ test('a run starts from the state that goes with the live library, also after on
   assert.equal((await loadState({ state, published })).pointer.set, first.id, 'the library upload never happened');
   await published.put('library.json', Buffer.from('library two'));
   state.writes.length = 0;
+  await setWriter(published, MACHINE);
+  await assert.rejects(loadState({ state, published }), /writer is machine/);
+  assert.deepEqual(state.writes, []);
+  await setWriter(published, WORKFLOW);
   assert.equal((await loadState({ state, published, repair: false })).pointer.set, second.id);
   assert.deepEqual(state.writes, []);
   const loaded = await loadState({ state, published });
@@ -103,7 +109,8 @@ test('a library that loses more than 2 percent beyond the blocklist is refused',
   assert.equal(lossProblem(live, library(domains.slice(10)), new Set(domains.slice(0, 10))), null);
   const fewerScreens = { products: live.products, screens: live.screens.slice(3) };
   assert.match(lossProblem(live, fewerScreens, new Set()), /3 of 100 screens/);
-  const versioned = (keys) => ({ products: [], screens: [{ id: 's', productId: 'site0.test', versions: keys.map((key) => ({ imageKeyFull: key })) }] });
+  // two Versions of a page that looked the same share one image
+  const versioned = (ids) => ({ products: [], screens: [{ id: 's', productId: 'site0.test', versions: ids.map((id) => ({ id, imageKeyFull: 'same' })) }] });
   assert.match(lossProblem(versioned(['old', 'new']), versioned(['new']), new Set(), 0), /1 of 2 versions/);
 });
 
@@ -162,6 +169,33 @@ test('nothing more is written once someone else publishes during a run, with a l
   assert.deepEqual(quiet.log, []);
 });
 
+test('a switch of writer during a run stops it before the library and before the pointer, with a library or without', async (t) => {
+  // [when the other side takes over, changes to the run, what was written]
+  for (const [when, changes, expected] of [
+    ['before', {}, []],
+    ['manifest.json', {}, ['published/images/full/a.jpg', 'sets']],
+    ['manifest.json', { storeDir: null }, ['sets']],
+    ['library.json', {}, ['published/images/full/a.jpg', 'sets', 'published/library.json']],
+  ]) {
+    for (const other of [MACHINE, SWITCHING]) {
+      const it = await started();
+      t.after(() => fs.rmSync(it.storeDir, { recursive: true, force: true }));
+      const takeOver = () => it.published.objects.set('writer.json', Buffer.from(JSON.stringify({ writer: other })));
+      if (when === 'before') takeOver();
+      for (const store of [it.state, it.published]) {
+        const put = store.put;
+        store.put = async (key, bytes) => { await put(key, bytes); if (key.endsWith(when)) takeOver(); };
+      }
+      await assert.rejects(it.commit(changes), new RegExp(`writer is ${other}`));
+      assert.deepEqual([...new Set(it.log.map((key) => (key.startsWith('state/sets/') ? 'sets' : key)))], expected, `${when} ${other}`);
+    }
+  }
+});
+
+test('a prefix nobody has claimed belongs to the machine', async () => {
+  assert.equal(await writerOf(bucket()), MACHINE);
+});
+
 test('the state set counts toward the storage limit, with a library or without', async (t) => {
   for (const changes of [{}, { storeDir: null }]) {
     const it = await started();
@@ -208,7 +242,7 @@ test('only a trial with no library is emptied of what an unfinished run left', a
 });
 
 // Runs a command of scripts/cloud-run.mjs from `repo` against a stand-in GitHub, with settings that reach no bucket.
-async function command(t, name, { repo = REPO, answer, env = {} }) {
+async function command(t, name, { repo = REPO, answer, env = {}, args = [], node = [] }) {
   const requests = [];
   const server = http.createServer((req, res) => {
     let body = '';
@@ -218,12 +252,12 @@ async function command(t, name, { repo = REPO, answer, env = {} }) {
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   t.after(() => { server.closeAllConnections(); server.close(); });
   const url = `http://127.0.0.1:${server.address().port}`;
-  const result = await promisify(execFile)(process.execPath, [path.join(repo, 'scripts/cloud-run.mjs'), name], {
+  const result = await promisify(execFile)(process.execPath, [...node, path.join(repo, 'scripts/cloud-run.mjs'), name, ...args], {
     env: {
       PATH: process.env.PATH, GITHUB_API_URL: url, GITHUB_REPOSITORY: 'owner/repo', GITHUB_REF: 'refs/heads/main',
       B2_BUCKET: 'b', B2_ENDPOINT: url, B2_REGION: 'r', B2_KEY_ID: 'id', B2_APPLICATION_KEY: 'key', ...env,
     },
-  }).then(() => ({ failed: false, stderr: '' }), (error) => ({ failed: true, stderr: error.stderr }));
+  }).then(({ stdout }) => ({ failed: false, stdout, stderr: '' }), (error) => ({ failed: true, stdout: error.stdout, stderr: error.stderr }));
   return { ...result, requests };
 }
 
@@ -236,20 +270,70 @@ test('a run that cannot count this month\'s minutes does not go ahead', async (t
   assert.equal(fs.existsSync(output), false);
 });
 
-test('a re-run of last month\'s run counts against this month', async (t) => {
-  const output = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-gate-')), 'output');
-  t.after(() => fs.rmSync(path.dirname(output), { recursive: true, force: true }));
+// Stands in for the bucket: `objects` by key, and the size of every stored version.
+function s3(req, res, { objects = {}, sizes = [] } = {}) {
+  const url = new URL(req.url, 'http://bucket');
+  if (url.searchParams.has('versions')) {
+    res.writeHead(200, { 'Content-Type': 'application/xml' });
+    return res.end(`<ListVersionsResult>${sizes.map((size) => `<Version><Key>k</Key><Size>${size}</Size></Version>`).join('')}<IsTruncated>false</IsTruncated></ListVersionsResult>`);
+  }
+  const key = url.pathname.slice('/b/'.length);
+  if (req.method === 'PUT') objects[key] = '';
+  else if (!(key in objects)) { res.writeHead(404, { 'Content-Type': 'application/xml' }); return res.end('<Error><Code>NoSuchKey</Code></Error>'); }
+  res.writeHead(200, { ETag: '"e"' });
+  res.end(req.method === 'GET' ? objects[key] : '');
+}
+
+// The case a calendar month misses: a run of 31 January re-run on 1 March, across a 28-day February.
+test('a re-run of a run created before last month counts against this month', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-gate-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const clock = path.join(dir, 'clock.mjs');
+  fs.writeFileSync(clock, `const Real = Date; const shift = Real.parse('2027-03-01T05:00:00Z') - Real.now();
+globalThis.Date = class extends Real { constructor(...a) { super(...(a.length ? a : [Real.now() + shift])); } static now() { return Real.now() + shift; } };`);
+  const first = { id: 7, status: 'completed', run_attempt: 1, created_at: '2027-01-31T01:00:00Z', run_started_at: '2027-01-31T01:00:00Z', updated_at: '2027-01-31T02:00:00Z' };
+  const again = { ...first, run_attempt: 2, run_started_at: '2027-03-01T01:00:00Z', updated_at: '2027-03-01T02:30:00Z' };
   const result = await command(t, 'gate', {
-    env: { GITHUB_OUTPUT: output },
+    node: ['--import', clock],
     answer: (req, res) => {
-      if (!req.url.startsWith('/repos/')) { res.writeHead(404, { 'Content-Type': 'application/xml' }); return res.end('<Error><Code>NoSuchKey</Code></Error>'); }
+      if (!req.url.startsWith('/repos/')) return s3(req, res, { objects: { 'state/pointer.json': '{"publishedAt":"2027-02-01T00:00:00Z"}', 'published/writer.json': '{"writer":"workflow"}' } });
+      const since = decodeURIComponent(req.url).match(/created=>=([\d-]+)/)?.[1];
+      const listed = since && again.created_at.slice(0, 10) >= since ? [again] : [];
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ total_count: 0, workflow_runs: [] }));
+      res.end(JSON.stringify(req.url.includes('/attempts/') ? first : { total_count: listed.length, workflow_runs: listed }));
     },
   });
-  const asked = result.requests.find((request) => request.url.includes('/runs?')).url;
-  const lastMonth = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
-  assert.ok(decodeURIComponent(asked).includes(`created=>=${lastMonth}`), asked);
+  assert.match(result.stdout, /running; 90 workflow minutes used/, result.stderr);
+});
+
+test('a trial is allowed to write only after the whole bucket is found to have room', async (t) => {
+  const objects = {};
+  const sizes = [FREE_TIER_LIMIT_BYTES];
+  const ask = (name) => command(t, name, { env: { GITHUB_REF: '', B2_ROOT: 'trial/' }, answer: (req, res) => (req.url.startsWith('/repos/')
+    ? (res.writeHead(200, { 'Content-Type': 'application/json' }), res.end('{"total_count":0,"workflow_runs":[]}'))
+    : s3(req, res, { objects, sizes })) });
+  assert.match((await ask('trial-allowance')).stderr, /no room for a trial/);
+  assert.deepEqual(objects, {});
+  assert.match((await ask('gate')).stdout, /no verified storage headroom/);
+  sizes[0] = 0;
+  assert.equal((await ask('trial-allowance')).failed, false);
+  assert.deepEqual(Object.keys(objects), ['trial/state/allowance.json']);
+});
+
+test('handover and give-back move the writer, and a failed one leaves it where it was', async (t) => {
+  const answer = (req, res) => s3(req, res, {
+    objects: req.url.startsWith('/b/published/writer.json') ? { 'published/writer.json': JSON.stringify({ writer: WORKFLOW }) } : {},
+  });
+  const moves = ({ requests }) => requests.filter((request) => request.method === 'PUT').map((request) => /"writer":"(\w+)"/.exec(request.body)[1]);
+  const handover = await command(t, 'handover', { args: ['--replace'], env: { GITHUB_REF: '' }, answer });
+  assert.match(handover.stderr, /give-back first/);
+  assert.deepEqual(moves(handover), []);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-back-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const back = await command(t, 'give-back', { args: [path.join(dir, 'state')], env: { GITHUB_REF: '' }, answer });
+  assert.match(back.stderr, /no state is saved/);
+  assert.deepEqual(moves(back), [SWITCHING, WORKFLOW]);
 });
 
 test('a drill cannot run against the live data', async (t) => {
@@ -278,17 +362,22 @@ test('the alert is still posted when the packages could not be installed', async
 test('a run is skipped after a publish within 18 hours and at the cost limits, which a person cannot force past', () => {
   const now = new Date('2026-01-10T12:00:00Z');
   const pointer = { publishedAt: '2026-01-09T19:00:00Z' };
-  const ask = (changes) => skipReason({ pointer, minutes: 0, bucketBytes: 0, now, ...changes });
+  const ask = (changes) => skipReason({ pointer, minutes: 0, bucketBytes: 0, now, writer: WORKFLOW, ...changes });
   assert.match(ask({}), /17\.0 hours ago/);
   assert.equal(ask({ force: true }), null);
   assert.equal(ask({ pointer: { publishedAt: '2026-01-09T17:00:00Z' } }), null);
   assert.equal(MONTHLY_MINUTE_LIMIT, 1600);
   assert.match(ask({ force: true, minutes: 1600 }), /1600 workflow minutes/);
-  assert.match(ask({ force: true, bucketBytes: LIVE_LIMIT_BYTES }), /bucket holds/);
+  assert.equal(FREE_TIER_LIMIT_BYTES, 9 * 1024 ** 3);
+  assert.equal(ask({ force: true, bucketBytes: FREE_TIER_LIMIT_BYTES - 1 }), null);
+  assert.match(ask({ force: true, bucketBytes: FREE_TIER_LIMIT_BYTES }), /bucket holds/);
+  assert.match(ask({ force: true, writer: MACHINE }), /writer is machine/);
   assert.match(ask({ force: true, bucketBytes: limitBytesFor('trial/'), limitBytes: limitBytesFor('trial/') }), /bucket holds/);
-  // a trial sees only trial/, so its share and the live writers' stop must add up to no more than the whole limit
-  assert.equal(limitBytesFor(''), LIVE_LIMIT_BYTES);
-  assert.ok(limitBytesFor('trial/') + LIVE_LIMIT_BYTES <= FREE_TIER_LIMIT_BYTES);
+  assert.equal(limitBytesFor(''), FREE_TIER_LIMIT_BYTES);
+  assert.equal(limitBytesFor('trial/'), TRIAL_LIMIT_BYTES);
+  // a trial is granted only with room for twice its share
+  assert.equal(hasTrialHeadroom(FREE_TIER_LIMIT_BYTES - 2 * TRIAL_LIMIT_BYTES), true);
+  assert.equal(hasTrialHeadroom(FREE_TIER_LIMIT_BYTES - 2 * TRIAL_LIMIT_BYTES + 1), false);
   assert.match(ask({ pointer: null, force: true }), /handed over/);
 });
 

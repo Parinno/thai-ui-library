@@ -86,14 +86,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends fonts-thai-tlwg fonts-noto-core
           pip install 'pillow>=11,<13'
       - name: Capture and publish
+        id: capture
         if: steps.gate.outputs.run == 'true' && !startsWith(github.ref_name, 'tmp/capture-skip')
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
           PUBLISHER_PYTHON: python
         run: node scripts/cloud-run.mjs run
       - name: Alert when nothing new has been published
-        # Of the trials only the drill comments, so a stale trial posts nothing by itself.
-        if: always() && (github.ref == 'refs/heads/main' || startsWith(github.ref_name, 'tmp/capture-drill'))
+        # Of the trials only the drill comments, and only once its deliberate failure happened.
+        if: always() && (github.ref == 'refs/heads/main' || (startsWith(github.ref_name, 'tmp/capture-drill') && steps.capture.outcome == 'failure'))
         env:
           RUN_FAILED: ${{ job.status != 'success' && '1' || '0' }}
         run: node scripts/cloud-run.mjs alert

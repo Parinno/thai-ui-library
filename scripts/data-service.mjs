@@ -35,7 +35,7 @@
 //                      status [~/thai-ui-library-data/state, ~/thai-ui-library-data/data-service]
 //   KNOWN_SHOTS        comma-separated shot folders already in the library; byte-identical shots are skipped
 //                      [~/thai-ui-library-data/captures/dry-run-20261106/shots, the sample's source]
-// Exit codes: 0 ok, 1 error or problems reported (an upload failure is in report.upload.error), 2 usage, 4 another data-service command holds the lock.
+// Exit codes: 0 ok, 1 error or problems reported (an upload failure is in report.upload.error), 2 usage, 4 nothing done: another data-service command holds the lock, or this machine is not the library's writer (src/writer.mjs).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -55,6 +55,7 @@ import { iconStorageWithCatalog, openPublishedRead } from '../src/published-cata
 import { cleanupLocalCopies } from '../src/local-cleanup.mjs';
 import { collectorRuns, readJson } from '../src/after-collector.mjs';
 import { uploadPublishedStore } from '../src/published-store-upload.mjs';
+import { MACHINE, assertWriter, writerOf } from '../src/writer.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
@@ -110,10 +111,18 @@ if (['upload', 'cleanup'].includes(command) && !b2Config) {
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL || DEFAULT_DATABASE_URL });
 await db.connect();
 let exitCode = 0;
+const publishedStorage = () => createB2Storage({ ...b2Config, prefix: process.env.B2_PREFIX || 'published/' });
+// While the scheduled workflow is the writer, this machine does no work at all, so its captures wait. A failed read
+// is left to the upload, which checks again right before library.json.
+const uploads = Boolean(b2Config) && ['upload', 'run'].includes(command) && !values['no-upload'];
+const writer = uploads ? await writerOf(publishedStorage()).catch(() => MACHINE) : MACHINE;
 try {
   const { rows: [lock] } = await db.query('SELECT pg_try_advisory_lock(hashtext($1)) AS got', [LOCK_KEY]);
   if (!lock.got) {
     console.error('[data-service] another data-service command holds the lock');
+    exitCode = 4;
+  } else if (writer !== MACHINE) {
+    console.error(`[data-service] the library's writer is ${writer}, not this machine; nothing was done`);
     exitCode = 4;
   } else {
     const report = {};
@@ -139,7 +148,7 @@ try {
     const wantsRemote = Boolean(b2Config) && ['icons', 'publish', 'upload', 'cleanup', 'run'].includes(command);
     if (wantsRemote) {
       try {
-        const storage = createB2Storage({ ...b2Config, prefix: process.env.B2_PREFIX || 'published/' });
+        const storage = publishedStorage();
         remote = { storage, ...(await openPublishedRead({ storage, storeDir: config.storeDir })) };
         report.published = { listRequests: 1, objects: remote.listed.size, library: remote.librarySource };
       } catch (error) {
@@ -179,7 +188,9 @@ try {
         report.upload = { skipped: 'no B2 environment variables set' };
       } else {
         try {
-          report.upload = await uploadPublishedStore({ storage: remote.storage, storeDir: config.storeDir, listed: remote.listed });
+          report.upload = await uploadPublishedStore({
+            storage: remote.storage, storeDir: config.storeDir, listed: remote.listed, beforeLibrary: () => assertWriter(remote.storage, MACHINE),
+          });
         } catch (error) {
           console.error(`[data-service] upload failed: ${error.name}: ${error.message}`);
           report.upload = { error: `${error.name}: ${error.message}` };
