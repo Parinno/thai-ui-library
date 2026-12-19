@@ -8,6 +8,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, ListObjectVersionsCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES } from './cloud-gates.mjs';
 
 export function createLocalFolderStorage(root) {
   const base = path.resolve(root);
@@ -139,17 +140,25 @@ export function createB2Storage({ bucket, endpoint, region, keyId, applicationKe
     async list() {
       return (await listAll(prefix)).map((object) => ({ key: object.Key.slice(prefix.length), size: object.Size, md5: object.ETag.replaceAll('"', '') }));
     },
+    // A measure of the whole bucket also counts the room a trial is allowed to fill, from the one listing: trial files
+    // deleted between two listings could be left out of both counts.
     async bucketBytes() {
       let total = 0;
+      let trial = 0;
+      let reserved = false;
       let KeyMarker;
       let VersionIdMarker;
       let page;
       do {
         page = await send(new ListObjectVersionsCommand({ Bucket: bucket, Prefix: sizePrefix, KeyMarker, VersionIdMarker }));
-        total += (page.Versions ?? []).reduce((sum, version) => sum + version.Size, 0);
+        for (const { Key, Size } of page.Versions ?? []) {
+          total += Size;
+          if (Key.startsWith('trial/')) trial += Size;
+          if (Key === `trial/state/${TRIAL_ALLOWANCE_KEY}`) reserved = true;
+        }
         ({ NextKeyMarker: KeyMarker, NextVersionIdMarker: VersionIdMarker } = page);
       } while (page.IsTruncated);
-      return total;
+      return reserved && !sizePrefix ? total + Math.max(0, TRIAL_LIMIT_BYTES - trial) : total;
     },
   };
 }

@@ -56,7 +56,6 @@ import { cleanupLocalCopies } from '../src/local-cleanup.mjs';
 import { collectorRuns, readJson } from '../src/after-collector.mjs';
 import { uploadPublishedStore } from '../src/published-store-upload.mjs';
 import { MACHINE, MACHINE_LOCK, assertWriter, writerOf } from '../src/writer.mjs';
-import { liveLimitBytes } from '../src/cloud-gates.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
@@ -191,7 +190,6 @@ try {
         try {
           report.upload = await uploadPublishedStore({
             storage: remote.storage, storeDir: config.storeDir, listed: remote.listed, beforeLibrary: () => assertWriter(remote.storage, MACHINE),
-            limitBytes: await liveLimitBytes((prefix) => createB2Storage({ ...b2Config, prefix, sizePrefix: prefix })),
           });
         } catch (error) {
           console.error(`[data-service] upload failed: ${error.name}: ${error.message}`);

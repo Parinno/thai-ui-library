@@ -22,7 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { ALERT_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, liveLimitBytes, hasTrialHeadroom, alertDue, collectorEnv, forgetFailedHosts, hoursSince, minutesOfRuns, seedRefreshDue, skipReason } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, hasTrialHeadroom, alertDue, collectorEnv, forgetFailedHosts, hoursSince, minutesOfRuns, seedRefreshDue, skipReason } from '../src/cloud-gates.mjs';
 import { MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW, assertWriter, setWriter, unclaimedWriter, writerOf } from '../src/writer.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -49,9 +49,9 @@ async function stores() {
   const config = b2ConfigFromEnv();
   if (!config) throw new Error('set the B2_* settings');
   const at = (prefix) => createB2Storage({ ...config, prefix: `${ROOT}${prefix}`, sizePrefix: ROOT });
-  const limitBytes = () => (ROOT ? TRIAL_LIMIT_BYTES
-    : liveLimitBytes((key) => createB2Storage({ ...config, prefix: key, sizePrefix: key })));
-  return { state: at('state/'), published: at('published/'), limitBytes };
+  const state = at('state/');
+  // `allowance` is the one handle that writes without an allowance, for the command that grants it.
+  return { state: whileAllowed(state, state), published: whileAllowed(at('published/'), state), allowance: state, limitBytes: ROOT ? TRIAL_LIMIT_BYTES : FREE_TIER_LIMIT_BYTES };
 }
 
 async function github(route, options = {}) {
@@ -85,7 +85,7 @@ async function minutesThisMonth(now) {
 async function trialAllowed(state, now) {
   if (ROOT !== 'trial/') return true;
   const object = await state.getObject(TRIAL_ALLOWANCE_KEY);
-    return Boolean(object) && Date.parse(JSON.parse(object.bytes.toString('utf8')).until) > now.getTime();
+  return Boolean(object) && Date.parse(JSON.parse(object.bytes.toString('utf8')).until) > now.getTime();
 }
 const NO_ALLOWANCE = 'no verified storage headroom for a trial; run trial-allowance with a key that sees the whole bucket';
 
@@ -108,7 +108,7 @@ async function gate() {
   // No count, no run: a failure here stops the job before it spends anything more.
   const minutes = await minutesThisMonth(now);
   const reason = await trialAllowed(state, now) ? skipReason({
-    pointer: await readPointer(state), minutes, bucketBytes: await published.bucketBytes(), now, force: env.FORCE === '1', limitBytes: await limitBytes(),
+    pointer: await readPointer(state), minutes, bucketBytes: await published.bucketBytes(), now, force: env.FORCE === '1', limitBytes: limitBytes,
     writer: await writerOf(published, UNCLAIMED),
   }) : NO_ALLOWANCE;
   summary(`${reason ? `skipped: ${reason}` : 'running'}; ${minutes} workflow minutes used this month before this run`);
@@ -227,7 +227,7 @@ async function run() {
   fs.mkdirSync(parent, { recursive: true });
   const work = fs.mkdtempSync(path.join(parent, 'capture-'));
   try {
-    await runIn(work, { cloud, loadDomainList, applySchema, state: whileAllowed(state, state), published: whileAllowed(published, state), limitBytes, startedAt });
+    await runIn(work, { cloud, loadDomainList, applySchema, state, published, limitBytes, startedAt });
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
@@ -298,7 +298,7 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
     library: next ?? live,
   });
   const uploaded = await cloud.commitRun({
-    state, published, libraryMd5, manifest, files, limitBytes: await limitBytes(), unclaimed: UNCLAIMED,
+    state, published, libraryMd5, manifest, files, limitBytes: limitBytes, unclaimed: UNCLAIMED,
     database: fs.readFileSync(databaseFile),
     storeDir: next ? path.join(work, 'staging') : null,
   });
@@ -360,7 +360,7 @@ async function handover(options) {
     // Neither side publishes while the state moves.
     await setWriter(published, SWITCHING);
     try {
-      await saveFromMachine(options, { cloud, state: whileAllowed(state, state), published: whileAllowed(published, state), limitBytes });
+      await saveFromMachine(options, { cloud, state, published, limitBytes });
     } catch (error) {
       await setWriter(published, before);
       throw error;
@@ -425,7 +425,7 @@ async function saveFromMachine(options, { cloud, state, published, limitBytes })
     const bytes = database ? fs.readFileSync(database) : null;
     if (options['dry-run']) return log(`dry run: would save ${manifest.id} (database ${bytes?.length ?? 0} bytes, files ${files.length} bytes); nothing was written`);
     await cloud.commitRun({
-      state, published, libraryMd5, manifest, database: bytes, files, limitBytes: await limitBytes(), writer: SWITCHING, unclaimed: UNCLAIMED,
+      state, published, libraryMd5, manifest, database: bytes, files, limitBytes: limitBytes, writer: SWITCHING, unclaimed: UNCLAIMED,
     });
     log(`saved ${manifest.id}: ${manifest.products} products, ${manifest.screens} screens`);
   } finally {
@@ -546,22 +546,26 @@ async function resumeMachine() {
 // write that had already passed its storage check would not leave the trial room, so none may be under way.
 async function grantTrialAllowance() {
   if (ROOT !== 'trial/') throw new Error('trial-allowance needs B2_ROOT=trial/');
-  const { state } = await stores();
+  const { allowance } = await stores();
   const { createB2Storage, b2ConfigFromEnv } = await import('../src/storage.mjs');
-  const allow = (until) => state.put(TRIAL_ALLOWANCE_KEY, Buffer.from(`${JSON.stringify({ until })}\n`), 'application/json');
+  const allow = (until) => allowance.put(TRIAL_ALLOWANCE_KEY, Buffer.from(`${JSON.stringify({ until })}\n`), 'application/json');
   await withMachineLock(async () => {
-    const until = new Date(Date.now() + TRIAL_ALLOWANCE_DAYS * 86_400_000).toISOString();
-    // Written before the checks: a live write that starts after it leaves the room.
-    await allow(until);
+    const first = !await allowance.getObject(TRIAL_ALLOWANCE_KEY);
+    // Ended until the checks pass, so a grant that stops part-way lets no trial write. Its being there already makes
+    // live writes that start from here on leave the room.
+    await allow(new Date(0).toISOString());
     try {
       await assertNoRunUnderWay('');
       const held = await createB2Storage(b2ConfigFromEnv()).bucketBytes();
-      if (!hasTrialHeadroom(held)) throw new Error(`no room for a trial: the bucket holds ${held} bytes`);
+      if (!hasTrialHeadroom(held)) throw new Error(`no room for a trial: the bucket and the trial's share come to ${held} bytes`);
     } catch (error) {
-      await allow(new Date(0).toISOString());
+      // No trial can have written yet, so there is nothing to keep room for.
+      if (first) await allowance.remove(TRIAL_ALLOWANCE_KEY);
       throw error;
     }
-    log(`a trial may write until ${until}`);
+    const until = new Date(Date.now() + TRIAL_ALLOWANCE_DAYS * 86_400_000).toISOString();
+    await allow(until);
+    log(`a trial may write until ${until}; its room stays reserved until every version under trial/ is deleted`);
   }, '');
 }
 

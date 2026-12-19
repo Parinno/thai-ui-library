@@ -11,7 +11,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { clearTrialLeftovers, commitRun, loadState, lossProblem, movePointer, pruneSets, readPointer, saveSet, manifestOf, setIdOf, KEPT_SETS } from '../src/cloud-state.mjs';
-import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, forgetFailedHosts, liveLimitBytes, minutesOfRuns, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, hasTrialHeadroom, seedRefreshDue, skipReason, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, forgetFailedHosts, minutesOfRuns, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, hasTrialHeadroom, seedRefreshDue, skipReason, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
 import { createB2Storage, md5Of } from '../src/storage.mjs';
 import { setWriter, writerOf, MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW } from '../src/writer.mjs';
 import { freshTestStore } from './support/test-store.mjs';
@@ -271,19 +271,38 @@ test('a run that cannot count this month\'s minutes does not go ahead', async (t
   assert.equal(fs.existsSync(output), false);
 });
 
-// Stands in for the bucket: `objects` by key, and the size of every stored version.
+// Stands in for the bucket: `objects` by key, listed as stored versions beside others of the given `sizes`.
 function s3(req, res, { objects = {}, sizes = [] } = {}) {
   const url = new URL(req.url, 'http://bucket');
   if (url.searchParams.has('versions')) {
-    if (typeof sizes === 'function') sizes = sizes(url.searchParams.get('prefix') ?? '');
+    const prefix = url.searchParams.get('prefix') ?? '';
+    const listed = [...sizes.map((size) => ['k', size]), ...Object.entries(objects).filter(([key]) => key.startsWith(prefix)).map(([key, value]) => [key, value.length])];
     res.writeHead(200, { 'Content-Type': 'application/xml' });
-    return res.end(`<ListVersionsResult>${sizes.map((size) => `<Version><Key>k</Key><Size>${size}</Size></Version>`).join('')}<IsTruncated>false</IsTruncated></ListVersionsResult>`);
+    return res.end(`<ListVersionsResult>${listed.map(([key, size]) => `<Version><Key>${key}</Key><VersionId>1</VersionId><Size>${size}</Size></Version>`).join('')}<IsTruncated>false</IsTruncated></ListVersionsResult>`);
   }
   const key = url.pathname.slice('/b/'.length);
+  if (req.method === 'DELETE') { delete objects[key]; res.writeHead(204); return res.end(); }
   if (req.method === 'PUT') objects[key] = /\{.*\}/.exec(req.body)?.[0] ?? '';
   else if (!(key in objects)) { res.writeHead(404, { 'Content-Type': 'application/xml' }); return res.end('<Error><Code>NoSuchKey</Code></Error>'); }
   res.writeHead(200, { ETag: '"e"' });
   res.end(req.method === 'GET' ? objects[key] : '');
+}
+
+// Stands in for GitHub and the bucket of a trial; `running` is how many capture runs are unfinished.
+async function trial(t) {
+  const store = await freshTestStore();
+  t.after(() => store.close());
+  const it = { objects: {}, sizes: [0], running: 0, during: null, store };
+  it.answer = async (req, res) => {
+    if (!req.url.startsWith('/repos/')) return s3(req, res, it);
+    const { during } = it;
+    it.during = null;
+    await during?.();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ total_count: req.url.includes('status=in_progress') ? it.running : 0, workflow_runs: [] }));
+  };
+  it.ask = (name, options = {}) => command(t, name, { env: { GITHUB_REF: '', B2_ROOT: 'trial/', DATABASE_URL: store.databaseUrl }, answer: it.answer, ...options });
+  return it;
 }
 
 // The case a calendar month misses: a run of 31 January re-run on 1 March, across a 28-day February.
@@ -308,59 +327,60 @@ globalThis.Date = class extends Real { constructor(...a) { super(...(a.length ? 
   assert.match(result.stdout, /running; 90 workflow minutes used/, result.stderr);
 });
 
-// The approved 9 GB ceiling: room for a trial is granted only while no live write is under way.
+// The approved 9 GB ceiling: a trial writes only after a grant found room while no live write was under way.
 test('a trial is allowed to write only after the whole bucket is found to have room and no live write is under way', async (t) => {
-  const store = await freshTestStore();
-  t.after(() => store.close());
-  const objects = {};
-  const sizes = [0];
-  let running = 0;
-  const ask = (name) => command(t, name, {
-    env: { GITHUB_REF: '', B2_ROOT: 'trial/', DATABASE_URL: store.databaseUrl },
-    answer: (req, res) => (req.url.startsWith('/repos/')
-      ? (res.writeHead(200, { 'Content-Type': 'application/json' }), res.end(JSON.stringify({ total_count: req.url.includes('status=in_progress') ? running : 0, workflow_runs: [] })))
-      : s3(req, res, { objects, sizes })),
-  });
+  const it = await trial(t);
+  const gate = async () => (await it.ask('gate')).stdout;
   const refused = async (why) => {
-    assert.match((await ask('trial-allowance')).stderr, why);
-    assert.match((await ask('gate')).stdout, /no verified storage headroom/);
+    assert.match((await it.ask('trial-allowance')).stderr, why);
+    assert.match(await gate(), /no verified storage headroom/);
   };
 
   // the machine's data service is uploading
-  await store.db.query('SELECT pg_advisory_lock(hashtext($1))', [MACHINE_LOCK]);
+  await it.store.db.query('SELECT pg_advisory_lock(hashtext($1))', [MACHINE_LOCK]);
   await refused(/running on this machine/);
-  assert.deepEqual(objects, {});
-  await store.db.query('SELECT pg_advisory_unlock_all()');
+  await it.store.db.query('SELECT pg_advisory_unlock_all()');
   // a workflow run is under way
-  running = 1;
+  it.running = 1;
   await refused(/Capture run is in_progress/);
-  running = 0;
-  sizes[0] = FREE_TIER_LIMIT_BYTES;
+  it.running = 0;
+  it.sizes = [FREE_TIER_LIMIT_BYTES];
   await refused(/no room for a trial/);
-  sizes[0] = 0;
-  assert.equal((await ask('trial-allowance')).failed, false);
-  assert.match((await ask('gate')).stdout, /no state has been handed over/);
+  assert.deepEqual(it.objects, {}, 'a refused first grant keeps no room');
+  it.sizes = [0];
+  // a trial that asks while the grant is still checking, or after it stopped there, is refused
+  let meanwhile;
+  it.during = async () => { meanwhile = await gate(); };
+  assert.equal((await it.ask('trial-allowance')).failed, false);
+  assert.match(meanwhile, /no verified storage headroom/);
+  assert.match(await gate(), /no state has been handed over/);
 });
 
-// The approved 9 GB ceiling: the live side stops leaving room when the allowance ends, so the trial must stop writing.
-test('a trial whose allowance ends while it writes writes nothing more', async (t) => {
+// The approved 9 GB ceiling: a write already sent may still land, so a refused renewal keeps the room and ends the writing.
+test('a refused renewal keeps the room of a write still under way, and the trial writes nothing more', async (t) => {
+  const it = await trial(t);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-trial-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const queue = path.join(dir, 'queue.jsonl');
   fs.writeFileSync(queue, 'https://a.test/\n');
-  let asked = 0;
-  const objects = {};
-  const result = await command(t, 'handover', {
-    args: ['--trial-queue', queue], env: { GITHUB_REF: '', B2_ROOT: 'trial/' },
-    // valid when the command starts and at its first write, over from then on
-    answer: (req, res) => {
-      if (req.method === 'GET' && req.url.startsWith('/b/trial/state/allowance.json')) objects['trial/state/allowance.json'] = `{"until":"${++asked <= 2 ? '2999' : '2000'}-01-01T00:00:00Z"}`;
-      return s3(req, res, { objects });
+  assert.equal((await it.ask('trial-allowance')).failed, false);
+  let renewal;
+  const result = await it.ask('handover', {
+    args: ['--trial-queue', queue],
+    answer: async (req, res) => {
+      // the first state file is held until a renewal has been refused
+      if (req.method === 'PUT' && req.url.includes('files.tar.gz')) {
+        it.sizes = [FREE_TIER_LIMIT_BYTES];
+        renewal = await it.ask('trial-allowance');
+      }
+      return it.answer(req, res);
     },
   });
+  assert.match(renewal.stderr, /no room for a trial/);
+  assert.ok('trial/state/allowance.json' in it.objects);
   assert.match(result.stderr, /no verified storage headroom/);
-  const written = result.requests.filter((request) => request.method === 'PUT' && request.url.includes('/state/')).map((request) => request.url.split('?')[0].split('/').at(-1));
-  assert.deepEqual(written, ['files.tar.gz']);
+  const written = result.requests.filter((request) => request.method === 'PUT').map((request) => request.url.split('?')[0].split('/').at(-1));
+  assert.deepEqual(written, ['writer.json', 'files.tar.gz']);
 });
 
 // The approved one-writer rule (ADR 0011). B2 has no conditional write, so authority moves only once the old side has
@@ -431,26 +451,27 @@ test('the writer moves only when the old side has ended, and back to the machine
 });
 
 // The approved 9 GB ceiling covers the live side and a trial together.
-test('a live run leaves room for what an allowed trial has yet to write', async (t) => {
-  const until = (date) => `{"until":"${date}"}`;
-  for (const [allowance, expected] of [[until('2000-01-01T00:00:00Z'), /running; 0 workflow minutes used/], [until('2999-01-01T00:00:00Z'), /skipped: the bucket holds .*; 0 workflow minutes used/]]) {
-    const result = await command(t, 'gate', {
-      answer: (req, res) => (req.url.startsWith('/repos/')
-        ? (res.writeHead(200, { 'Content-Type': 'application/json' }), res.end('{"total_count":0,"workflow_runs":[]}'))
-        : s3(req, res, {
-          objects: { 'state/pointer.json': '{"publishedAt":"2000-01-01T00:00:00Z"}', 'published/writer.json': '{"writer":"workflow"}', 'trial/state/allowance.json': allowance },
-          sizes: (prefix) => (prefix === 'trial/' ? [] : [FREE_TIER_LIMIT_BYTES - 1000]),
-        })),
-    });
-    assert.match(result.stdout, expected, result.stderr);
+test('a measure of the whole bucket counts a trial\'s full share for as long as its allowance exists', async (t) => {
+  const objects = { 'state/pointer.json': '{"publishedAt":"2000-01-01T00:00:00Z"}', 'published/writer.json': '{"writer":"workflow"}' };
+  const answer = (req, res) => (req.url.startsWith('/repos/')
+    ? (res.writeHead(200, { 'Content-Type': 'application/json' }), res.end('{"total_count":0,"workflow_runs":[]}'))
+    : s3(req, res, { objects, sizes: [FREE_TIER_LIMIT_BYTES - 1000] }));
+  assert.match((await command(t, 'gate', { answer })).stdout, /running; 0 workflow minutes used/);
+  // ended long ago, but a write sent under it may not have landed
+  objects['trial/state/allowance.json'] = '{"until":"2000-01-01T00:00:00Z"}';
+  assert.match((await command(t, 'gate', { answer })).stdout, /skipped: the bucket holds /);
+
+  const server = http.createServer((req, res) => s3(req, res, { objects, sizes: [500] }));
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const at = (sizePrefix) => createB2Storage({ bucket: 'b', endpoint: `http://127.0.0.1:${server.address().port}`, region: 'r', keyId: 'id', applicationKey: 'key', sizePrefix });
+  for (const trialBytes of [0, 100]) {
+    objects['trial/published/a.jpg'] = 'x'.repeat(trialBytes);
+    const others = 500 + objects['state/pointer.json'].length + objects['published/writer.json'].length;
+    assert.equal(await at('').bucketBytes(), others + TRIAL_LIMIT_BYTES);
   }
-  // a write the trial started just before the end may still be landing
-  const ended = () => ({ getObject: async () => ({ bytes: Buffer.from(until('2026-01-01T00:00:00Z')) }), bucketBytes: async () => 0 });
-  assert.equal(await liveLimitBytes(ended, new Date('2026-01-01T00:14:00Z')), FREE_TIER_LIMIT_BYTES - TRIAL_LIMIT_BYTES);
-  assert.equal(await liveLimitBytes(ended, new Date('2026-01-01T00:16:00Z')), FREE_TIER_LIMIT_BYTES);
-  // only what the trial has not written yet is held back; what it wrote is already counted in the bucket
-  const at = () => ({ getObject: async () => ({ bytes: Buffer.from(until('2999-01-01T00:00:00Z')) }), bucketBytes: async () => 100 });
-  assert.equal(await liveLimitBytes(at), FREE_TIER_LIMIT_BYTES - TRIAL_LIMIT_BYTES + 100);
+  // the trial's own measure is of what it holds
+  assert.equal(await at('trial/').bucketBytes(), 500 + objects['trial/state/allowance.json'].length + 100);
 });
 
 // The drill's comment must mean the deliberate failure happened (ADR 0011).
@@ -509,8 +530,8 @@ test('a run is skipped after a publish within 18 hours and at the cost limits, w
   assert.match(ask({ force: true, writer: MACHINE }), /writer is machine/);
   assert.match(ask({ force: true, bucketBytes: TRIAL_LIMIT_BYTES, limitBytes: TRIAL_LIMIT_BYTES }), /bucket holds/);
   // a trial is granted only with room for twice its share
-  assert.equal(hasTrialHeadroom(FREE_TIER_LIMIT_BYTES - 2 * TRIAL_LIMIT_BYTES), true);
-  assert.equal(hasTrialHeadroom(FREE_TIER_LIMIT_BYTES - 2 * TRIAL_LIMIT_BYTES + 1), false);
+  assert.equal(hasTrialHeadroom(FREE_TIER_LIMIT_BYTES - TRIAL_LIMIT_BYTES), true);
+  assert.equal(hasTrialHeadroom(FREE_TIER_LIMIT_BYTES - TRIAL_LIMIT_BYTES + 1), false);
   assert.match(ask({ pointer: null, force: true }), /handed over/);
 });
 

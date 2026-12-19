@@ -83,7 +83,7 @@ test('with B2 off there is no upload and no cleanup', async () => {
 });
 
 // Stands in for the bucket: every listing is empty, and writer.json answers with the next of `writers`.
-async function bucketOf(t, writers, { held = 0, allowance = null } = {}) {
+async function bucketOf(t, writers, { held = 0, allowance = false } = {}) {
   const puts = [];
   const gets = [];
   const server = http.createServer((req, res) => {
@@ -95,10 +95,9 @@ async function bucketOf(t, writers, { held = 0, allowance = null } = {}) {
       res.setHeader('Content-Type', 'application/xml');
       if (url.searchParams.has('list-type')) return res.end('<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>');
       if (url.searchParams.has('versions')) {
-        const size = url.searchParams.get('prefix') === 'trial/' ? 0 : held;
-        return res.end(`<ListVersionsResult><Version><Key>k</Key><Size>${size}</Size></Version><IsTruncated>false</IsTruncated></ListVersionsResult>`);
+        const share = allowance ? '<Version><Key>trial/state/allowance.json</Key><Size>1</Size></Version>' : '';
+        return res.end(`<ListVersionsResult><Version><Key>k</Key><Size>${held}</Size></Version>${share}<IsTruncated>false</IsTruncated></ListVersionsResult>`);
       }
-      if (allowance && url.pathname.endsWith('/trial/state/allowance.json')) return res.end(allowance);
       if (url.pathname.endsWith('/writer.json')) return res.end(JSON.stringify({ writer: writers.length > 1 ? writers.shift() : writers[0] }));
       if (req.method === 'PUT') return res.end();
       res.statusCode = 404;
@@ -139,7 +138,7 @@ test('the writer marker is read only while holding the lock', async (t) => {
 
 // The approved 9 GB ceiling covers the live side and a trial together.
 test('the machine leaves room for an allowed trial when it uploads', async (t) => {
-  const bucket = await bucketOf(t, ['machine'], { held: FREE_TIER_LIMIT_BYTES - 1000, allowance: '{"until":"2999-01-01T00:00:00Z"}' });
+  const bucket = await bucketOf(t, ['machine'], { held: FREE_TIER_LIMIT_BYTES - 1000, allowance: true });
   const result = await run(bucket.env);
   assert.match(result.report.upload.error, /refusing to upload/);
   assert.deepEqual(bucket.puts.filter((put) => put.endsWith('library.json')), []);

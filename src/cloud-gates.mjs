@@ -4,22 +4,14 @@
 import path from 'node:path';
 
 export const FREE_TIER_LIMIT_BYTES = 9 * 1024 ** 3; // the free tier is 10 GB; stop a GB short
-// A trial's key sees only trial/, so it gets a small share of its own. That share is granted only by a key that sees
-// the whole bucket while no live write is under way and finds room for twice it, since the live store keeps growing.
+// A trial's key sees only trial/, so it gets a small share of its own. While an allowance object exists, open or not,
+// every whole-bucket measure counts the trial as holding all of it (src/storage.mjs): a write the trial started may
+// land at any later time, so only clearing trial/ gives the room back.
 export const TRIAL_LIMIT_BYTES = 1024 ** 3;
 export const TRIAL_ALLOWANCE_DAYS = 3;
 export const TRIAL_ALLOWANCE_KEY = 'allowance.json'; // under trial/state/
-// A trial starts no write after its allowance ends; this long after, one it had already started has finished.
-export const TRIAL_WRITE_GRACE_MINUTES = 15;
-export const hasTrialHeadroom = (bucketBytes) => bucketBytes + 2 * TRIAL_LIMIT_BYTES <= FREE_TIER_LIMIT_BYTES;
-
-// The live side's limit. While a trial may be writing, it leaves room for what the trial has yet to add, so both stay under
-// the one ceiling. `at(prefix)` is a storage that reads and measures that prefix.
-export async function liveLimitBytes(at, now = new Date()) {
-  const object = await at('trial/state/').getObject(TRIAL_ALLOWANCE_KEY);
-  if (!object || !(Date.parse(JSON.parse(object.bytes.toString('utf8')).until) + TRIAL_WRITE_GRACE_MINUTES * 60_000 > now.getTime())) return FREE_TIER_LIMIT_BYTES;
-  return FREE_TIER_LIMIT_BYTES - Math.max(0, TRIAL_LIMIT_BYTES - await at('trial/').bucketBytes());
-}
+// `bucketBytes` already counts one share for the trial; a second is kept, since the live store keeps growing.
+export const hasTrialHeadroom = (bucketBytes) => bucketBytes + TRIAL_LIMIT_BYTES <= FREE_TIER_LIMIT_BYTES;
 
 export const SKIP_IF_PUBLISHED_WITHIN_HOURS = 18;
 // A private repository on a Free plan includes 2,000 Linux minutes a month, shared with CI.
