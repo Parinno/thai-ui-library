@@ -5,6 +5,7 @@
 // two leaves a set newer than the pointer whose manifest names the live library, and the next load adopts it.
 // `state` is a storage scoped to state/; `published` is a storage scoped to published/.
 import { inDomainList } from './capture-ingest.mjs';
+import { uploadPublishedStore, FREE_TIER_LIMIT_BYTES } from './published-store-upload.mjs';
 import { md5Of } from './storage.mjs';
 
 export const KEPT_SETS = 14;
@@ -78,14 +79,51 @@ export async function movePointer(state, manifest) {
   return pointer;
 }
 
-// Keeps the newest KEPT_SETS sets, and the pointer's own set whatever its age.
+// Writes what a run produced: images, the state set, library.json, the pointer. Nothing is written once the live
+// library.json is no longer `libraryMd5`, the one the run started from. B2 has no conditional write, so the check is
+// repeated right before library.json; only one writer at a time (ADR 0011) closes what is left.
+export async function commitRun({ state, published, libraryMd5, manifest, database = null, files, storeDir = null, limitBytes = FREE_TIER_LIMIT_BYTES }) {
+  const unchanged = async () => {
+    if ((await liveLibraryMd5(published)) !== libraryMd5) throw new Error('library.json changed while this run was working; it was left as it is');
+  };
+  const stateBytes = (database?.length ?? 0) + files.length + json(manifest).length + json(pointerFor(manifest, await readPointer(state))).length;
+  const save = async () => {
+    await unchanged();
+    await saveSet(state, manifest, { database, files });
+    await unchanged();
+  };
+  await unchanged();
+  let uploaded = null;
+  if (storeDir) {
+    uploaded = await uploadPublishedStore({ storage: published, storeDir, limitBytes, extraBytes: stateBytes, beforeLibrary: save });
+  } else {
+    const held = await state.bucketBytes();
+    if (held + stateBytes > limitBytes) throw new Error(`refusing to save state: bucket holds ${held} bytes, this adds ${stateBytes}, limit is ${limitBytes} bytes`);
+    await save();
+  }
+  await movePointer(state, manifest);
+  return uploaded;
+}
+
+// The pointer's history lists only runs that finished, so those sets are kept. Any other set older than the
+// pointer's belongs to a run that stopped part-way and can never be adopted.
 export async function pruneSets(state) {
   const pointer = await readPointer(state);
-  const old = (await setIds(state)).reverse().slice(KEPT_SETS).filter((id) => id !== pointer?.set);
+  if (!pointer) return [];
+  const old = (await setIds(state)).filter((id) => id < pointer.set && !pointer.history.includes(id));
   for (const { key } of await state.list()) {
     if (old.some((id) => key.startsWith(`sets/${id}/`))) await state.remove(key);
   }
   return old;
+}
+
+// A trial that failed before its first library.json leaves images that publishing refuses to start over. Only a
+// trial with no library is emptied.
+export async function clearTrialLeftovers(published, { root, libraryMd5 }) {
+  if (root !== 'trial/' || libraryMd5) return 0;
+  const left = await published.list();
+  for (const { key } of left) await published.remove(key);
+  return left.length;
 }
 
 export const manifestOf = ({ id, libraryMd5, publishedAt, seedRefreshedAt, library }) => ({

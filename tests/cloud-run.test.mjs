@@ -10,10 +10,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { loadState, lossProblem, movePointer, pruneSets, readPointer, saveSet, manifestOf, setIdOf, KEPT_SETS } from '../src/cloud-state.mjs';
-import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, minutesOfRuns, seedRefreshDue, skipReason, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
-import { uploadPublishedStore, FREE_TIER_LIMIT_BYTES } from '../src/published-store-upload.mjs';
-import { md5Of } from '../src/storage.mjs';
+import { clearTrialLeftovers, commitRun, loadState, lossProblem, movePointer, pruneSets, readPointer, saveSet, manifestOf, setIdOf, KEPT_SETS } from '../src/cloud-state.mjs';
+import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, forgetFailedHosts, minutesOfRuns, seedRefreshDue, skipReason, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
+import { FREE_TIER_LIMIT_BYTES } from '../src/published-store-upload.mjs';
+import { createB2Storage, md5Of } from '../src/storage.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -73,15 +73,20 @@ test('a library written without saving state stops the run before anything is wr
   assert.deepEqual(state.writes, []);
 });
 
-test('the newest 14 state sets are kept', async () => {
+test('the newest 14 finished state sets are kept, and unfinished ones take none of their places', async () => {
   const state = bucket();
   const published = bucket();
   const ids = [];
   for (let day = 1; day <= 17; day++) ids.push((await saved(state, published, day, `library ${day}`)).id);
+  // two runs that saved a set and stopped before their pointer, then one that finished
+  for (const hour of [1, 2]) {
+    await saveSet(state, { ...setAt(17, 'never published'), id: setIdOf(new Date(Date.UTC(2026, 0, 17, hour)), 'stopped') }, { files: Buffer.from('files') });
+  }
+  ids.push((await saved(state, published, 18, 'library 18')).id);
   await pruneSets(state);
   const left = [...new Set([...state.objects.keys()].filter((key) => key.startsWith('sets/')).map((key) => key.split('/')[1]))].sort();
   assert.equal(KEPT_SETS, 14);
-  assert.deepEqual(left, ids.slice(3));
+  assert.deepEqual(left, ids.slice(4));
 });
 
 test('a library that loses more than 2 percent beyond the blocklist is refused', () => {
@@ -98,22 +103,151 @@ test('a library that loses more than 2 percent beyond the blocklist is refused',
   assert.match(lossProblem(live, fewerScreens, new Set()), /3 of 100 screens/);
 });
 
-test('the library is written only after the state that goes with it, and not at all when saving that fails', async () => {
+// One log across both prefixes, so the order between them shows.
+function run({ day = 2, library = 'new library' } = {}) {
   const storeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-store-'));
   fs.mkdirSync(path.join(storeDir, 'images/full'), { recursive: true });
   fs.writeFileSync(path.join(storeDir, 'images/full/a.jpg'), 'image');
-  fs.writeFileSync(path.join(storeDir, 'library.json'), 'new library');
+  fs.writeFileSync(path.join(storeDir, 'library.json'), library);
+  const state = bucket();
   const published = bucket();
-  await published.put('library.json', Buffer.from('old library'));
-  published.writes.length = 0;
+  const log = [];
+  for (const [name, store] of [['state', state], ['published', published]]) {
+    const put = store.put;
+    store.put = async (key, bytes) => { log.push(`${name}/${key}`); await put(key, bytes); };
+  }
+  const manifest = setAt(day, library);
+  const commit = (changes) => commitRun({
+    state, published, libraryMd5: md5Of(Buffer.from('old library')), manifest, files: Buffer.from('files'), storeDir, ...changes,
+  });
+  return { state, published, log, manifest, commit, storeDir };
+}
 
-  await assert.rejects(uploadPublishedStore({ storage: published, storeDir, beforeLibrary: async () => { throw new Error('state not saved'); } }), /state not saved/);
-  assert.equal(published.objects.get('library.json').toString(), 'old library');
+async function started(options) {
+  const it = run(options);
+  await saved(it.state, it.published, 1, 'old library');
+  it.log.length = 0;
+  return it;
+}
 
-  published.writes.length = 0;
-  await uploadPublishedStore({ storage: published, storeDir, beforeLibrary: async () => published.writes.push('(state saved)') });
-  assert.deepEqual(published.writes, ['(state saved)', 'library.json']);
-  fs.rmSync(storeDir, { recursive: true, force: true });
+test('images go up first, then the state set, then the library, then the pointer', async (t) => {
+  const { log, manifest, commit, storeDir } = await started();
+  t.after(() => fs.rmSync(storeDir, { recursive: true, force: true }));
+  await commit();
+  assert.deepEqual(log, ['published/images/full/a.jpg', `state/sets/${manifest.id}/files.tar.gz`, `state/sets/${manifest.id}/manifest.json`,
+    'published/library.json', 'state/pointer.json']);
+});
+
+test('nothing more is written once someone else publishes during a run, with a library or without', async (t) => {
+  for (const [when, expected] of [['before', []], ['images', ['published/images/full/a.jpg']], ['state', ['published/images/full/a.jpg', 'sets']]]) {
+    const it = await started();
+    t.after(() => fs.rmSync(it.storeDir, { recursive: true, force: true }));
+    const other = () => it.published.objects.set('library.json', Buffer.from('written by another machine'));
+    if (when === 'before') other();
+    const [store, match] = when === 'images' ? [it.published, 'images/'] : [it.state, 'manifest.json'];
+    const put = store.put;
+    store.put = async (key, bytes) => { await put(key, bytes); if (when !== 'before' && key.includes(match)) other(); };
+    await assert.rejects(it.commit(), /library\.json changed/);
+    assert.equal(it.published.objects.get('library.json').toString(), 'written by another machine');
+    assert.deepEqual([...new Set(it.log.map((key) => (key.startsWith('state/sets/') ? 'sets' : key)))], expected, when);
+  }
+  const quiet = await started();
+  t.after(() => fs.rmSync(quiet.storeDir, { recursive: true, force: true }));
+  quiet.published.objects.set('library.json', Buffer.from('written by another machine'));
+  await assert.rejects(quiet.commit({ storeDir: null }), /library\.json changed/);
+  assert.deepEqual(quiet.log, []);
+});
+
+test('the state set counts toward the storage limit, with a library or without', async (t) => {
+  for (const changes of [{}, { storeDir: null }]) {
+    const it = await started();
+    t.after(() => fs.rmSync(it.storeDir, { recursive: true, force: true }));
+    const held = await it.published.bucketBytes();
+    // room for the image and the library, none for the state
+    const limitBytes = held + Buffer.byteLength('imagenew library') + 20;
+    it.state.bucketBytes = it.published.bucketBytes = async () => held;
+    await assert.rejects(it.commit({ ...changes, limitBytes }), /refusing to (upload|save state)/);
+    assert.deepEqual(it.log, []);
+  }
+});
+
+test('the bucket size counts every stored version on every page', async (t) => {
+  const page = (sizes, more) => `<ListVersionsResult>${sizes.map((size) => `<Version><Key>k</Key><Size>${size}</Size></Version>`).join('')}`
+    + `<IsTruncated>${Boolean(more)}</IsTruncated>${more ? '<NextKeyMarker>k</NextKeyMarker><NextVersionIdMarker>v</NextVersionIdMarker>' : ''}</ListVersionsResult>`;
+  const server = http.createServer((req, res) => {
+    const query = new URL(req.url, 'http://bucket').searchParams;
+    res.writeHead(200, { 'Content-Type': 'application/xml' });
+    if (!query.has('versions')) return res.end('<ListBucketResult><Contents><Key>k</Key><Size>5</Size><ETag>e</ETag></Contents></ListBucketResult>');
+    res.end(query.get('key-marker') === 'k' ? page([300]) : page([5, 70], true));
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const storage = createB2Storage({ bucket: 'b', endpoint: `http://127.0.0.1:${server.address().port}`, region: 'r', keyId: 'id', applicationKey: 'key' });
+  assert.equal(await storage.bucketBytes(), 375);
+});
+
+test('a site with a shot that could not be recorded is left to be captured again', () => {
+  const before = { 'old.test': { kinds: { home: 'h' } } };
+  const after = { 'old.test': { kinds: { home: 'h', fund: 'f' } }, 'new.test': { kinds: { home: 'h' } }, 'fine.test': { kinds: { home: 'h' } } };
+  assert.deepEqual(forgetFailedHosts(after, before, ['old.test__fund__mobile.jpg', 'new.test__home__desktop.jpg']),
+    { 'old.test': before['old.test'], 'fine.test': after['fine.test'] });
+});
+
+test('only a trial with no library is emptied of what an unfinished run left', async () => {
+  const published = bucket();
+  await published.put('images/full/a.jpg', Buffer.from('image'));
+  assert.equal(await clearTrialLeftovers(published, { root: '', libraryMd5: null }), 0);
+  assert.equal(await clearTrialLeftovers(published, { root: 'trial/', libraryMd5: 'abc' }), 0);
+  assert.equal(published.objects.size, 1);
+  assert.equal(await clearTrialLeftovers(published, { root: 'trial/', libraryMd5: null }), 1);
+  assert.equal(published.objects.size, 0);
+});
+
+// Runs a command of scripts/cloud-run.mjs from `repo` against a stand-in GitHub, with settings that reach no bucket.
+async function command(t, name, { repo = REPO, answer, env = {} }) {
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => { requests.push({ method: req.method, url: req.url, body }); answer(req, res); });
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const result = await promisify(execFile)(process.execPath, [path.join(repo, 'scripts/cloud-run.mjs'), name], {
+    env: {
+      PATH: process.env.PATH, GITHUB_API_URL: url, GITHUB_REPOSITORY: 'owner/repo', GITHUB_REF: 'refs/heads/main',
+      B2_BUCKET: 'b', B2_ENDPOINT: url, B2_REGION: 'r', B2_KEY_ID: 'id', B2_APPLICATION_KEY: 'key', ...env,
+    },
+  }).then(() => ({ failed: false, stderr: '' }), (error) => ({ failed: true, stderr: error.stderr }));
+  return { ...result, requests };
+}
+
+test('a run that cannot count this month\'s minutes does not go ahead', async (t) => {
+  const output = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-gate-')), 'output');
+  t.after(() => fs.rmSync(path.dirname(output), { recursive: true, force: true }));
+  const result = await command(t, 'gate', { env: { GITHUB_OUTPUT: output }, answer: (req, res) => { res.writeHead(502); res.end(); } });
+  assert.equal(result.failed, true);
+  assert.match(result.stderr, /GitHub answered 502/);
+  assert.equal(fs.existsSync(output), false);
+});
+
+test('a run of another branch cannot use the live prefixes', async (t) => {
+  const result = await command(t, 'gate', { env: { GITHUB_REF: 'refs/heads/tmp/try' }, answer: (req, res) => res.end('{}') });
+  assert.match(result.stderr, /writes only under trial\//);
+  assert.deepEqual(result.requests, []);
+});
+
+test('the alert is still posted when the packages could not be installed', async (t) => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-bare-'));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  for (const folder of ['scripts', 'src']) fs.cpSync(path.join(REPO, folder), path.join(repo, folder), { recursive: true });
+  const result = await command(t, 'alert', {
+    repo, env: { RUN_FAILED: '1' },
+    answer: (req, res) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(req.method === 'GET' ? '[]' : '{}'); },
+  });
+  assert.equal(result.failed, false, result.stderr);
+  assert.match(result.requests.find((request) => request.method === 'POST').body, /capture-alert/);
 });
 
 test('a run is skipped after a publish within 18 hours and at the cost limits, which a person cannot force past', () => {
@@ -129,11 +263,15 @@ test('a run is skipped after a publish within 18 hours and at the cost limits, w
   assert.match(ask({ pointer: null, force: true }), /handed over/);
 });
 
-test('each finished run counts its minutes rounded up', () => {
+test('each job attempt counts its minutes rounded up, running ones so far', () => {
   const run = (id, from, to, status = 'completed') => ({ id, status, run_started_at: `2026-01-01T${from}Z`, updated_at: `2026-01-01T${to}Z` });
   const runs = [run(1, '00:00:00', '00:30:01'), run(2, '01:00:00', '01:00:20'), run(3, '02:00:00', '02:10:00', 'in_progress')];
-  assert.equal(minutesOfRuns(runs), 32);
-  assert.equal(minutesOfRuns(runs, { currentRunId: 2 }), 31);
+  const now = new Date('2026-01-01T02:04:30Z');
+  assert.equal(minutesOfRuns(runs, { now }), 37);
+  assert.equal(minutesOfRuns(runs, { currentRunId: 3, now }), 32);
+  // a second attempt of run 2 is under way: its first attempt was billed
+  const attempts = [...runs, { ...run(2, '00:00:00', '00:03:00'), run_attempt: 1 }, { ...run(2, '02:00:00', '02:00:00', 'in_progress'), run_attempt: 2 }];
+  assert.equal(minutesOfRuns(attempts, { currentRunId: 2, currentAttempt: 2, now }), 31 + 1 + 3 + 5);
 });
 
 test('new sites are searched once per week, from Monday in Bangkok', () => {

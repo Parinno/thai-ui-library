@@ -5,17 +5,18 @@
 //   node scripts/cloud-run.mjs handover [--dry-run] [--replace]   on the machine that has the capture data: check its
 //                                         database can rebuild the live library, then save its state to the bucket
 //   node scripts/cloud-run.mjs handover --trial-queue <file>      start an empty trial under B2_ROOT=trial/
+//   node scripts/cloud-run.mjs fetch-state <folder>   download the set that goes with the live library, to go back
 // Env: the five B2_* settings (or DATA_SERVICE_ENV_FILE), B2_ROOT ('' for production, 'trial/' for a trial),
 //   PG_CONTAINER (the Postgres container pg_dump and pg_restore run in), DATABASE_URL, CLOUD_WORK (scratch folder),
 //   DATA_ROOT (handover only) [~/thai-ui-library-data], FORCE=1, CAPTURE_LIMIT [15], FAIL_FOR_DRILL=1,
-//   GITHUB_TOKEN, GITHUB_REPOSITORY, ALERT_ISSUE [73], ALERT_AFTER_HOURS [48].
+//   GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL, ALERT_ISSUE [73], ALERT_AFTER_HOURS [48].
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, hoursSince, minutesOfRuns, seedRefreshDue, skipReason } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, forgetFailedHosts, hoursSince, minutesOfRuns, seedRefreshDue, skipReason } from '../src/cloud-gates.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoFile = (name) => path.join(REPO, name);
@@ -35,8 +36,8 @@ async function stores() {
   const { loadEnvFileFromEnv } = await import('../src/env-file.mjs');
   loadEnvFileFromEnv();
   if (ROOT !== '' && ROOT !== 'trial/') throw new Error(`B2_ROOT must be empty or trial/, got ${ROOT}`);
-  // A pushed branch is a trial. It must never reach the live prefixes, whatever its settings say.
-  if (env.GITHUB_EVENT_NAME === 'push' && ROOT !== 'trial/') throw new Error('a run started by a push writes only under trial/');
+  // A run of any other branch is a trial. It must never reach the live prefixes, whatever its settings say.
+  if (env.GITHUB_REF && env.GITHUB_REF !== 'refs/heads/main' && ROOT !== 'trial/') throw new Error('a run of a branch other than main writes only under trial/');
   const config = b2ConfigFromEnv();
   if (!config) throw new Error('set the B2_* settings');
   const at = (prefix) => createB2Storage({ ...config, prefix: `${ROOT}${prefix}`, sizePrefix: ROOT });
@@ -44,7 +45,7 @@ async function stores() {
 }
 
 async function github(route, options = {}) {
-  const response = await fetch(`https://api.github.com/repos/${env.GITHUB_REPOSITORY}${route}`, {
+  const response = await fetch(`${env.GITHUB_API_URL || 'https://api.github.com'}/repos/${env.GITHUB_REPOSITORY}${route}`, {
     ...options,
     headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${env.GITHUB_TOKEN}`, 'User-Agent': 'capture-workflow' },
     signal: AbortSignal.timeout(30_000),
@@ -61,19 +62,20 @@ async function minutesThisMonth(now) {
     runs.push(...body.workflow_runs);
     if (runs.length >= body.total_count || !body.workflow_runs.length) break;
   }
-  return minutesOfRuns(runs, { currentRunId: env.GITHUB_RUN_ID });
+  // The list shows a run's latest attempt; earlier attempts of a re-run were billed too.
+  const earlier = [];
+  for (const run of runs) {
+    for (let attempt = 1; attempt < run.run_attempt; attempt++) earlier.push(await github(`/actions/runs/${run.id}/attempts/${attempt}`));
+  }
+  return minutesOfRuns([...runs, ...earlier], { currentRunId: env.GITHUB_RUN_ID, currentAttempt: Number(env.GITHUB_RUN_ATTEMPT || 1), now });
 }
 
 async function gate() {
   const { readPointer } = await import('../src/cloud-state.mjs');
   const { state, published } = await stores();
   const now = new Date();
-  let minutes = 0;
-  try {
-    minutes = await minutesThisMonth(now);
-  } catch (error) {
-    log(`could not count this month's minutes: ${error.message}`);
-  }
+  // No count, no run: a failure here stops the job before it spends anything more.
+  const minutes = await minutesThisMonth(now);
   const reason = skipReason({
     pointer: await readPointer(state), minutes, bucketBytes: await published.bucketBytes(), now, force: env.FORCE === '1',
   });
@@ -103,10 +105,12 @@ function postgres(args, { input, output }) {
 }
 
 const dumpDatabase = (file) => postgres(['pg_dump', '-U', 'thai_ui', '-d', 'thai_ui', '--format=custom', '--no-owner'], { output: file });
-const restoreDatabase = (file) => postgres(['pg_restore', '-U', 'thai_ui', '-d', 'thai_ui', '--no-owner', '--exit-on-error'], { input: file });
+const restoreDatabase = (file, name = 'thai_ui') => postgres(['pg_restore', '-U', 'thai_ui', '-d', name, '--no-owner', '--exit-on-error'], { input: file });
 
 async function packFiles(from, to) {
-  const wanted = ['seed/queue.jsonl', 'state'].filter((name) => fs.existsSync(path.join(from, name)));
+  const wanted = ['seed/queue.jsonl', 'state'];
+  const missing = wanted.filter((name) => !fs.existsSync(path.join(from, name)));
+  if (missing.length) throw new Error(`${from} has no ${missing.join(' or ')}; the state would be incomplete`);
   await promisify(execFile)('tar', ['-czf', to, '--exclude=*.log', '--exclude=*.lock', '--exclude=*.tmp', '-C', from, ...wanted], {
     env: { ...env, COPYFILE_DISABLE: '1' },
   });
@@ -175,19 +179,27 @@ async function cutAndPublishLocally(work, out) {
 async function run() {
   if (env.FAIL_FOR_DRILL === '1') throw new Error('failing on purpose to check the alert');
   const cloud = await import('../src/cloud-state.mjs');
-  const { uploadPublishedStore } = await import('../src/published-store-upload.mjs');
   const { loadDomainList } = await import('../src/capture-ingest.mjs');
   const { applySchema } = await import('../db/apply-schema.mjs');
   const { state, published } = await stores();
   const startedAt = Date.now();
-  const work = path.resolve(env.CLOUD_WORK || path.join(env.RUNNER_TEMP || os.tmpdir(), 'capture'));
-  fs.rmSync(work, { recursive: true, force: true });
-  fs.mkdirSync(work, { recursive: true });
+  const parent = path.resolve(env.CLOUD_WORK || env.RUNNER_TEMP || os.tmpdir());
+  fs.mkdirSync(parent, { recursive: true });
+  const work = fs.mkdtempSync(path.join(parent, 'capture-'));
+  try {
+    await runIn(work, { cloud, loadDomainList, applySchema, state, published, startedAt });
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
 
+async function runIn(work, { cloud, loadDomainList, applySchema, state, published, startedAt }) {
   const loaded = await cloud.loadState({ state, published });
   if (!loaded) return summary('no state has been handed over yet; nothing to do');
   const { pointer, libraryMd5 } = loaded;
   summary(`loaded state ${pointer.set}${loaded.recovered ? ' (recovered from a run that stopped before moving the pointer)' : ''}`);
+  const leftovers = await cloud.clearTrialLeftovers(published, { root: ROOT, libraryMd5 });
+  if (leftovers) summary(`removed ${leftovers} files an unfinished trial left`);
   const live = libraryMd5 ? JSON.parse((await published.get('library.json')).toString('utf8')) : null;
 
   const filesArchive = path.join(work, 'previous-files.tar.gz');
@@ -215,9 +227,18 @@ async function run() {
     summary(code === 0 ? 'weekly search for new sites done' : `weekly search for new sites failed (exit ${code}); it is tried again next run`);
   }
 
+  const ledgerFile = path.join(work, 'state/captured-hosts.json');
+  const readLedger = () => (fs.existsSync(ledgerFile) ? JSON.parse(fs.readFileSync(ledgerFile, 'utf8')) : {});
+  const ledgerBefore = readLedger();
   const out = await capture(work, startedAt);
   const staged = path.join(work, 'staging/library.json');
   const report = fs.existsSync(path.join(out, 'results.json')) ? await cutAndPublishLocally(work, out) : null;
+
+  const unrecorded = (report?.ingest ?? []).flatMap((part) => part.errors.map((error) => error.file));
+  if (unrecorded.length) {
+    fs.writeFileSync(ledgerFile, `${JSON.stringify(forgetFailedHosts(readLedger(), ledgerBefore, unrecorded), null, 1)}\n`);
+    summary(`${unrecorded.length} shots could not be recorded; their sites are taken again later`);
+  }
 
   const files = await packFiles(work, path.join(work, 'files.tar.gz'));
   const databaseFile = path.join(work, 'database.dump');
@@ -233,26 +254,21 @@ async function run() {
     seedRefreshedAt,
     library: next ?? live,
   });
-  const save = () => cloud.saveSet(state, manifest, { database: fs.readFileSync(databaseFile), files });
-  if (next) {
-    const uploaded = await uploadPublishedStore({
-      storage: published,
-      storeDir: path.join(work, 'staging'),
-      beforeLibrary: async () => {
-        if ((await cloud.liveLibraryMd5(published)) !== libraryMd5) {
-          throw new Error('library.json changed while this run was working; it was left as it is');
-        }
-        await save();
-      },
-    });
-    summary(`uploaded ${uploaded.imagesUploaded} images; the library has ${manifest.products} products and ${manifest.screens} screens`);
-  } else {
-    await save();
-    summary('nothing was captured, so the library was left as it is');
+  const uploaded = await cloud.commitRun({
+    state, published, libraryMd5, manifest, files,
+    database: fs.readFileSync(databaseFile),
+    storeDir: next ? path.join(work, 'staging') : null,
+  });
+  summary(uploaded
+    ? `uploaded ${uploaded.imagesUploaded} images; the library has ${manifest.products} products and ${manifest.screens} screens`
+    : 'nothing was captured, so the library was left as it is');
+  // The run is already published and saved here, so a failed tidy-up must not report it as failed.
+  try {
+    const pruned = await cloud.pruneSets(state);
+    summary(`saved state ${manifest.id}${pruned.length ? `; removed ${pruned.length} old state sets` : ''}`);
+  } catch (error) {
+    summary(`saved state ${manifest.id}; old state sets could not be removed: ${error.message}`);
   }
-  await cloud.movePointer(state, manifest);
-  const pruned = await cloud.pruneSets(state);
-  summary(`saved state ${manifest.id}${pruned.length ? `; removed ${pruned.length} old state sets` : ''}`);
 }
 
 async function alert() {
@@ -278,7 +294,7 @@ async function alert() {
   const runUrl = `https://github.com/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`;
   await github(`/issues/${issue}/comments`, {
     method: 'POST',
-    body: JSON.stringify({ body: `${marker}\n${ROOT ? 'Trial: ' : ''}${age} The library stays as it was. See the [latest capture run](${runUrl}).` }),
+    body: JSON.stringify({ body: `${marker}\n${ROOT ? 'Trial: ' : ''}${age} See the [latest capture run](${runUrl}).` }),
   });
   summary(`commented on issue ${issue}`);
 }
@@ -313,33 +329,52 @@ async function handover(options) {
         const running = LABELS.filter((label) => stdout.split('\n').some((line) => line.endsWith(`\t${label}`)));
         if (running.length) throw new Error(`stop these jobs first, so nothing changes the state afterwards: ${running.join(', ')}`);
       }
-      await checkDatabaseRebuilds({ live, published, scratch });
+      if (!fs.existsSync(path.join(from, 'state/captured-hosts.json'))) {
+        throw new Error(`${from} has no state/captured-hosts.json; the first run would capture every site again`);
+      }
       database = path.join(scratch, 'database.dump');
       await dumpDatabase(database);
+      await checkDumpRebuilds({ database, live, published, scratch });
     }
 
     const files = await packFiles(from, path.join(scratch, 'files.tar.gz'));
     const manifest = cloud.manifestOf({ id: cloud.setIdOf(new Date(), 'handover'), libraryMd5, publishedAt, seedRefreshedAt, library: live });
     const bytes = database ? fs.readFileSync(database) : null;
     if (options['dry-run']) return log(`dry run: would save ${manifest.id} (database ${bytes?.length ?? 0} bytes, files ${files.length} bytes); nothing was written`);
-    await cloud.saveSet(state, manifest, { database: bytes, files });
-    await cloud.movePointer(state, manifest);
+    await cloud.commitRun({ state, published, libraryMd5, manifest, database: bytes, files });
     log(`saved ${manifest.id}: ${manifest.products} products, ${manifest.screens} screens`);
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
 }
 
-// Publishes from this database into a scratch folder, against the live listing, and uploads nothing.
-async function checkDatabaseRebuilds({ live, published, scratch }) {
+// Restores the very dump that is about to be saved into a database of its own, publishes from it into a scratch
+// folder against the live listing, and uploads nothing. DATABASE_URL must name the server inside PG_CONTAINER.
+async function checkDumpRebuilds({ database, live, published, scratch }) {
+  const { applySchema, DEFAULT_DATABASE_URL } = await import('../db/apply-schema.mjs');
+  const name = 'handover_check';
+  const drop = () => postgres(['dropdb', '-U', 'thai_ui', '--if-exists', name], {});
+  await drop();
+  await postgres(['createdb', '-U', 'thai_ui', name], {});
+  try {
+    await restoreDatabase(database, name);
+    const url = new URL(env.DATABASE_URL || DEFAULT_DATABASE_URL);
+    url.pathname = `/${name}`;
+    await applySchema(url.href);
+    await checkDatabaseRebuilds({ url: url.href, live, published, scratch });
+  } finally {
+    await drop();
+  }
+}
+
+async function checkDatabaseRebuilds({ url, live, published, scratch }) {
   const cloud = await import('../src/cloud-state.mjs');
   const { loadDomainList } = await import('../src/capture-ingest.mjs');
   const { publishLibrary } = await import('../src/library-publish.mjs');
   const { loadPublishedCatalog } = await import('../src/published-catalog.mjs');
-  const { DEFAULT_DATABASE_URL } = await import('../db/apply-schema.mjs');
   const { default: pg } = await import('pg');
   const blocklist = loadDomainList([repoFile('data/blocklist.txt')]);
-  const db = new pg.Client({ connectionString: env.DATABASE_URL || DEFAULT_DATABASE_URL });
+  const db = new pg.Client({ connectionString: url });
   await db.connect();
   const storeDir = path.join(scratch, 'store');
   try {
@@ -353,13 +388,27 @@ async function checkDatabaseRebuilds({ live, published, scratch }) {
   if (problem) throw new Error(`this database cannot rebuild the live library: ${problem}`);
 }
 
+// Going back to the machine: what the workflow saved since the handover, for that machine to restore (SPEC.md).
+async function fetchState(folder) {
+  if (!folder) throw new Error('name a folder to download the state into');
+  const cloud = await import('../src/cloud-state.mjs');
+  const loaded = await cloud.loadState(await stores());
+  if (!loaded) throw new Error('no state is saved in the bucket');
+  const { state } = await stores();
+  fs.mkdirSync(folder, { recursive: true });
+  for (const file of [cloud.SET_FILES.database, cloud.SET_FILES.files]) {
+    fs.writeFileSync(path.join(folder, file), await state.get(`sets/${loaded.pointer.set}/${file}`));
+  }
+  log(`downloaded state ${loaded.pointer.set} into ${folder}`);
+}
+
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { 'dry-run': { type: 'boolean', default: false }, replace: { type: 'boolean', default: false }, 'trial-queue': { type: 'string' } },
 });
-const commands = { gate, run, alert, handover: () => handover(values) };
+const commands = { gate, run, alert, handover: () => handover(values), 'fetch-state': () => fetchState(positionals[1]) };
 if (!Object.hasOwn(commands, positionals[0] ?? '')) {
-  console.error('usage: node scripts/cloud-run.mjs gate|run|alert|handover [--dry-run] [--replace] [--trial-queue <file>]');
+  console.error('usage: node scripts/cloud-run.mjs gate|run|alert|handover [--dry-run] [--replace] [--trial-queue <file>] | fetch-state <folder>');
   process.exit(2);
 }
 await commands[positionals[0]]();

@@ -53,7 +53,8 @@ export function b2ConfigFromEnv(env = process.env) {
 
 // Keys live under `prefix` in the bucket. Besides the interface it offers:
 //   list()         -> [{ key, size, md5 }] under the prefix, keys without the prefix
-//   bucketBytes()  -> total bytes of everything under `sizePrefix` (by default the whole bucket), prefix or not
+//   bucketBytes()  -> total bytes of every stored version under `sizePrefix` (by default the whole bucket), prefix or
+//                     not: B2 bills replaced and hidden versions too
 //   remove(key)    -> deletes every stored version of the key, so it stops counting toward storage
 function isMissingObject(error) {
   const status = error?.$metadata?.httpStatusCode;
@@ -139,7 +140,16 @@ export function createB2Storage({ bucket, endpoint, region, keyId, applicationKe
       return (await listAll(prefix)).map((object) => ({ key: object.Key.slice(prefix.length), size: object.Size, md5: object.ETag.replaceAll('"', '') }));
     },
     async bucketBytes() {
-      return (await listAll(sizePrefix)).reduce((sum, object) => sum + object.Size, 0);
+      let total = 0;
+      let KeyMarker;
+      let VersionIdMarker;
+      let page;
+      do {
+        page = await send(new ListObjectVersionsCommand({ Bucket: bucket, Prefix: sizePrefix, KeyMarker, VersionIdMarker }));
+        total += (page.Versions ?? []).reduce((sum, version) => sum + version.Size, 0);
+        ({ NextKeyMarker: KeyMarker, NextVersionIdMarker: VersionIdMarker } = page);
+      } while (page.IsTruncated);
+      return total;
     },
   };
 }

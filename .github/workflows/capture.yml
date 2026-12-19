@@ -27,7 +27,7 @@ on:
 
 # Two writers would lose each other's entries, so one run at a time and none is cancelled.
 concurrency:
-  group: capture-${{ github.event_name == 'push' && 'trial' || 'live' }}
+  group: capture-${{ github.ref != 'refs/heads/main' && 'trial' || 'live' }}
   cancel-in-progress: false
 
 permissions:
@@ -41,18 +41,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      B2_ROOT: ${{ github.event_name == 'push' && 'trial/' || '' }}
+      # Only main reaches the live data: a manual start of another branch is a trial too.
+      B2_ROOT: ${{ github.ref != 'refs/heads/main' && 'trial/' || '' }}
       B2_BUCKET: ${{ secrets.B2_BUCKET }}
       B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
       B2_REGION: ${{ secrets.B2_REGION }}
       # Indexed by name so a missing trial secret stays empty and never falls back to the live key.
-      B2_KEY_ID: ${{ secrets[github.event_name == 'push' && 'B2_TRIAL_KEY_ID' || 'B2_KEY_ID'] }}
-      B2_APPLICATION_KEY: ${{ secrets[github.event_name == 'push' && 'B2_TRIAL_APPLICATION_KEY' || 'B2_APPLICATION_KEY'] }}
+      B2_KEY_ID: ${{ secrets[github.ref != 'refs/heads/main' && 'B2_TRIAL_KEY_ID' || 'B2_KEY_ID'] }}
+      B2_APPLICATION_KEY: ${{ secrets[github.ref != 'refs/heads/main' && 'B2_TRIAL_APPLICATION_KEY' || 'B2_APPLICATION_KEY'] }}
       GITHUB_TOKEN: ${{ github.token }}
       FORCE: ${{ (inputs.force || inputs.drill || startsWith(github.ref_name, 'tmp/capture-trial') || startsWith(github.ref_name, 'tmp/capture-drill')) && '1' || '0' }}
       FAIL_FOR_DRILL: ${{ (inputs.drill || startsWith(github.ref_name, 'tmp/capture-drill')) && '1' || '0' }}
       ALERT_AFTER_HOURS: ${{ (inputs.drill || startsWith(github.ref_name, 'tmp/capture-drill')) && '0' || '48' }}
-      CAPTURE_LIMIT: ${{ github.event_name == 'push' && '20' || '15' }}
+      CAPTURE_LIMIT: ${{ github.ref != 'refs/heads/main' && '20' || '15' }}
       TZ: Asia/Bangkok
     services:
       postgres:

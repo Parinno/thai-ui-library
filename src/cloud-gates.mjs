@@ -1,7 +1,9 @@
 // The limits a scheduled run checks before it spends minutes or storage, when it raises the alarm, and how it
 // points the collector at its state.
+// The alert step imports this after a failed install, so nothing here may need an installed package.
 import path from 'node:path';
-import { FREE_TIER_LIMIT_BYTES } from './published-store-upload.mjs';
+
+export const FREE_TIER_LIMIT_BYTES = 9 * 1024 ** 3; // the free tier is 10 GB; stop a GB short
 
 export const SKIP_IF_PUBLISHED_WITHIN_HOURS = 18;
 // A private repository on a Free plan includes 2,000 Linux minutes a month, shared with CI.
@@ -16,11 +18,16 @@ const BANGKOK = 7 * HOUR;
 
 export const hoursSince = (iso, now) => (now - Date.parse(iso)) / HOUR;
 
-// GitHub bills each job rounded up to a whole minute; the capture workflow is one job per run.
-export function minutesOfRuns(runs, { currentRunId = null } = {}) {
+// GitHub bills each job attempt rounded up to a whole minute; the capture workflow is one job per attempt.
+// `runs` holds one entry per attempt. This attempt is not counted: it has only just started.
+export function minutesOfRuns(runs, { currentRunId = null, currentAttempt = 1, now = new Date() } = {}) {
   return runs
-    .filter((run) => String(run.id) !== String(currentRunId) && run.status === 'completed' && run.run_started_at)
-    .reduce((sum, run) => sum + Math.max(1, Math.ceil((Date.parse(run.updated_at) - Date.parse(run.run_started_at)) / 60_000)), 0);
+    .filter((run) => ['completed', 'in_progress'].includes(run.status) && run.run_started_at
+      && !(String(run.id) === String(currentRunId) && (run.run_attempt ?? 1) === currentAttempt))
+    .reduce((sum, run) => {
+      const end = run.status === 'completed' ? Date.parse(run.updated_at) : now.getTime();
+      return sum + Math.max(1, Math.ceil((end - Date.parse(run.run_started_at)) / 60_000));
+    }, 0);
 }
 
 // Why this run should do nothing, or null. `force` is a person asking for a run now; it does not lift the cost limits.
@@ -46,6 +53,17 @@ export function seedRefreshDue(lastIso, now) {
 export function alertDue({ publishedAt, comments, now, afterHours = ALERT_AFTER_HOURS, marker = ALERT_MARKER }) {
   if (publishedAt && hoursSince(publishedAt, now) < afterHours) return false;
   return !comments.some((comment) => comment.body.includes(marker) && hoursSince(comment.created_at, now) < ALERT_REPEAT_HOURS);
+}
+
+// The collector marks a host as captured before its shots are recorded, and the runner then throws the shots away.
+// A host with a shot that could not be recorded gets its earlier entry back, so a later run takes it again.
+export function forgetFailedHosts(ledger, before, files) {
+  const next = { ...ledger };
+  for (const host of new Set(files.map((file) => file.split('__')[0]))) {
+    if (before[host]) next[host] = before[host];
+    else delete next[host];
+  }
+  return next;
 }
 
 // A site that refuses the runner may still answer from Thailand, so it goes on its own list instead of the
