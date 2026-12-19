@@ -30,6 +30,7 @@ const repoFile = (name) => path.join(REPO, name);
 const env = process.env;
 const ROOT = env.B2_ROOT ?? '';
 const UNCLAIMED = unclaimedWriter(ROOT);
+const RUN_LIMIT_MINUTES = 90; // timeout-minutes of the workflow's job
 const LABELS = ['collector', 'collector-backfill', 'seed-refresh', 'data-service-after-collector'].map((name) => `com.parin.thai-ui-library.${name}`);
 
 const log = (line) => console.log(`[cloud-run] ${line}`);
@@ -85,7 +86,8 @@ async function minutesThisMonth(now) {
 async function trialAllowed(state, now) {
   if (ROOT !== 'trial/') return true;
   const object = await state.getObject(TRIAL_ALLOWANCE_KEY);
-  return Boolean(object) && Date.parse(JSON.parse(object.bytes.toString('utf8')).until) > now.getTime();
+  // The live side stops leaving room at `until`, so a trial starts only if it must have ended by then.
+  return Boolean(object) && Date.parse(JSON.parse(object.bytes.toString('utf8')).until) > now.getTime() + RUN_LIMIT_MINUTES * 60_000;
 }
 const NO_ALLOWANCE = 'no verified storage headroom for a trial; run trial-allowance with a key that sees the whole bucket';
 
@@ -99,7 +101,7 @@ async function gate() {
     pointer: await readPointer(state), minutes, bucketBytes: await published.bucketBytes(), now, force: env.FORCE === '1', limitBytes: await limitBytes(),
     writer: await writerOf(published, UNCLAIMED),
   }) : NO_ALLOWANCE;
-  summary(reason ? `skipped: ${reason}` : `running; ${minutes} workflow minutes used this month before this run`);
+  summary(`${reason ? `skipped: ${reason}` : 'running'}; ${minutes} workflow minutes used this month before this run`);
   if (env.GITHUB_OUTPUT) fs.appendFileSync(env.GITHUB_OUTPUT, `run=${reason ? 'false' : 'true'}\n`);
 }
 
@@ -204,6 +206,8 @@ async function run() {
     if (env.GITHUB_OUTPUT) fs.appendFileSync(env.GITHUB_OUTPUT, 'drill=reached\n');
     throw new Error('failing on purpose to check the alert');
   }
+  // A change of writer waits for the runs GitHub lists, so a live run anywhere else would go unseen.
+  if (ROOT === '' && env.GITHUB_ACTIONS !== 'true') throw new Error('a live run happens only in the Capture workflow');
   const cloud = await import('../src/cloud-state.mjs');
   const { loadDomainList } = await import('../src/capture-ingest.mjs');
   const { applySchema } = await import('../db/apply-schema.mjs');
@@ -341,6 +345,8 @@ async function handover(options) {
     if (ROOT === '' && before === WORKFLOW) {
       throw new Error('the workflow is the writer, so this machine may be behind it; run give-back first');
     }
+    // An interrupted give-back leaves this marker with runs it never waited for.
+    if (before === SWITCHING) await assertNoRunUnderWay();
     // Neither side publishes while the state moves.
     await setWriter(published, SWITCHING);
     try {
@@ -494,9 +500,8 @@ async function giveBack(folder) {
 async function assertNoRunUnderWay() {
   if (ROOT !== '') return;
   for (const status of ['requested', 'waiting', 'pending', 'queued', 'in_progress']) {
-    const { workflow_runs: runs } = await github(`/actions/runs?status=${status}&per_page=100`);
-    const run = runs.find((each) => each.path.startsWith('.github/workflows/capture.yml'));
-    if (run) throw new Error(`Capture run ${run.id} is ${status}; wait until it ends or cancel it, then run give-back again`);
+    const { total_count: count } = await github(`/actions/workflows/capture.yml/runs?status=${status}&per_page=1`);
+    if (count) throw new Error(`a Capture run is ${status}; wait until it ends or cancel it, then try again`);
   }
 }
 
@@ -508,6 +513,8 @@ async function resumeMachine() {
   await withMachineLock(async () => {
     const writer = await writerOf(published, UNCLAIMED);
     if (writer !== SWITCHING) throw new Error(`run give-back first; the writer is ${writer}`);
+    // The marker does not say that give-back got as far as waiting for the runs.
+    await assertNoRunUnderWay();
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'resume-'));
     try {
       const database = path.join(scratch, 'database.dump');

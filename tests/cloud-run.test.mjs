@@ -320,6 +320,11 @@ test('a trial is allowed to write only after the whole bucket is found to have r
   sizes[0] = 0;
   assert.equal((await ask('trial-allowance')).failed, false);
   assert.deepEqual(Object.keys(objects), ['trial/state/allowance.json']);
+  // a run could still be writing when an allowance this close to its end runs out
+  objects['trial/state/allowance.json'] = JSON.stringify({ until: new Date(Date.now() + 60 * 60_000).toISOString() });
+  assert.match((await ask('gate')).stdout, /no verified storage headroom/);
+  objects['trial/state/allowance.json'] = JSON.stringify({ until: new Date(Date.now() + 120 * 60_000).toISOString() });
+  assert.match((await ask('gate')).stdout, /no state has been handed over/);
 });
 
 // The approved one-writer rule (ADR 0011). B2 has no conditional write, so authority moves only once the old side has
@@ -329,14 +334,15 @@ test('the writer moves only when the old side has ended, and back to the machine
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-back-'));
   t.after(async () => { await store.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   let writer = WORKFLOW;
-  let running = [];
+  let running = 0;
   const ask = (name, args = [], env = {}) => command(t, name, {
     args,
     env: { GITHUB_REF: '', DATABASE_URL: store.databaseUrl, PUBLISHED_STORE: dir, ...env },
     answer: (req, res) => {
       if (req.url.startsWith('/repos/')) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ workflow_runs: req.url.includes('status=in_progress') ? running : [] }));
+        const listed = req.url.includes('/workflows/capture.yml/') && req.url.includes('status=in_progress');
+        return res.end(JSON.stringify({ total_count: listed ? running : 0 }));
       }
       return s3(req, res, { objects: {
         'published/writer.json': JSON.stringify({ writer }), 'published/library.json': '{"products":[],"screens":[]}',
@@ -346,7 +352,6 @@ test('the writer moves only when the old side has ended, and back to the machine
   });
   const moves = ({ requests }) => requests.filter((request) => request.method === 'PUT').map((request) => /"writer":"(\w+)"/.exec(request.body)[1]);
   const download = path.join(dir, 'state');
-  const ci = { id: 1, path: '.github/workflows/ci.yml' };
 
   // an upload or another change of writer is under way on this machine
   await store.db.query('SELECT pg_advisory_lock(hashtext($1))', [MACHINE_LOCK]);
@@ -362,19 +367,28 @@ test('the writer moves only when the old side has ended, and back to the machine
   assert.deepEqual(moves(ahead), []);
   assert.match((await ask('resume-machine')).stderr, /run give-back first/);
 
-  running = [ci, { id: 2, path: '.github/workflows/capture.yml' }];
+  running = 1;
   const early = await ask('give-back', [download]);
-  assert.match(early.stderr, /Capture run 2 is in_progress/);
+  assert.match(early.stderr, /Capture run is in_progress/);
   assert.deepEqual(moves(early), [SWITCHING, WORKFLOW]);
   assert.equal(fs.existsSync(download), false);
 
-  running = [ci];
+  running = 0;
   const back = await ask('give-back', [download]);
   assert.equal(back.failed, false, back.stderr);
   assert.deepEqual(moves(back), [SWITCHING]);
 
-  // the restore cannot be checked here, so the machine does not get to write
+  // an interrupted give-back leaves the marker switching with a run that may still write
   writer = SWITCHING;
+  running = 1;
+  for (const [name, args] of [['resume-machine', []], ['handover', ['--replace']]]) {
+    const pending = await ask(name, args);
+    assert.match(pending.stderr, /Capture run is in_progress/, name);
+    assert.equal(pending.requests.some((request) => request.method === 'PUT'), false, name);
+  }
+  running = 0;
+
+  // the restore cannot be checked here, so the machine does not get to write
   const unchecked = await ask('resume-machine');
   assert.match(unchecked.stderr, /set PG_CONTAINER/);
   assert.deepEqual(moves(unchecked), []);
@@ -383,7 +397,7 @@ test('the writer moves only when the old side has ended, and back to the machine
 // The approved 9 GB ceiling covers the live side and a trial together.
 test('a live run leaves room for what an allowed trial has yet to write', async (t) => {
   const until = (date) => `{"until":"${date}"}`;
-  for (const [allowance, expected] of [[until('2000-01-01T00:00:00Z'), /running;/], [until('2999-01-01T00:00:00Z'), /skipped: the bucket holds/]]) {
+  for (const [allowance, expected] of [[until('2000-01-01T00:00:00Z'), /running; 0 workflow minutes used/], [until('2999-01-01T00:00:00Z'), /skipped: the bucket holds .*; 0 workflow minutes used/]]) {
     const result = await command(t, 'gate', {
       answer: (req, res) => (req.url.startsWith('/repos/')
         ? (res.writeHead(200, { 'Content-Type': 'application/json' }), res.end('{"total_count":0,"workflow_runs":[]}'))
@@ -414,6 +428,12 @@ test('a drill says it got to its deliberate failure, and a run that fails settin
 test('a drill cannot run against the live data', async (t) => {
   const result = await command(t, 'run', { env: { FAIL_FOR_DRILL: '1' }, answer: (req, res) => res.end('{}') });
   assert.match(result.stderr, /only under trial\//);
+});
+
+test('a live run started outside the workflow, which a change of writer could not see, is refused', async (t) => {
+  const result = await command(t, 'run', { answer: (req, res) => res.end('{}') });
+  assert.match(result.stderr, /only in the Capture workflow/);
+  assert.deepEqual(result.requests, []);
 });
 
 test('a run of another branch cannot use the live prefixes', async (t) => {

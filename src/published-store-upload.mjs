@@ -3,7 +3,7 @@
 // library.json goes last, so a reader never sees a library that points at missing images.
 import fs from 'node:fs';
 import path from 'node:path';
-import { FREE_TIER_LIMIT_BYTES } from './cloud-gates.mjs';
+import { FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES } from './cloud-gates.mjs';
 import { md5Of } from './storage.mjs';
 
 export const IMAGE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
@@ -47,6 +47,10 @@ export async function uploadPublishedStore({ storage, storeDir, limitBytes = FRE
   const missing = local.filter((image) => !there.has(image.key));
   const libraryChanged = there.get('library.json')?.md5 !== md5Of(library);
   const newBytes = missing.reduce((sum, image) => sum + image.size, 0) + (libraryChanged ? library.length : 0) + extraBytes;
+
+  // A trial is granted room for twice its share. An upload already past this check when that happens must fit in the
+  // half the trial does not use.
+  if (newBytes > TRIAL_LIMIT_BYTES) throw new Error(`refusing to upload: this upload adds ${newBytes} bytes, one upload may add ${TRIAL_LIMIT_BYTES}`);
 
   const bucketBytes = await storage.bucketBytes();
   if (bucketBytes + newBytes > limitBytes) {
