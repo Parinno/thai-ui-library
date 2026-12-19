@@ -11,12 +11,13 @@
 //   DATA_ROOT (handover only) [~/thai-ui-library-data], FORCE=1, CAPTURE_LIMIT [15], FAIL_FOR_DRILL=1,
 //   GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL, ALERT_ISSUE [73], ALERT_AFTER_HOURS [48].
 import { execFile, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, forgetFailedHosts, hoursSince, minutesOfRuns, seedRefreshDue, skipReason } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, forgetFailedHosts, hoursSince, limitBytesFor, minutesOfRuns, seedRefreshDue, skipReason } from '../src/cloud-gates.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoFile = (name) => path.join(REPO, name);
@@ -55,7 +56,9 @@ async function github(route, options = {}) {
 }
 
 async function minutesThisMonth(now) {
-  const since = `${now.toISOString().slice(0, 7)}-01`;
+  const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  // A run can be re-run for 30 days, so last month's runs can still bill attempts this month.
+  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
   const runs = [];
   for (let page = 1; ; page++) {
     const body = await github(`/actions/workflows/capture.yml/runs?created=%3E%3D${since}&per_page=100&page=${page}`);
@@ -67,7 +70,7 @@ async function minutesThisMonth(now) {
   for (const run of runs) {
     for (let attempt = 1; attempt < run.run_attempt; attempt++) earlier.push(await github(`/actions/runs/${run.id}/attempts/${attempt}`));
   }
-  return minutesOfRuns([...runs, ...earlier], { currentRunId: env.GITHUB_RUN_ID, currentAttempt: Number(env.GITHUB_RUN_ATTEMPT || 1), now });
+  return minutesOfRuns([...runs, ...earlier], { currentRunId: env.GITHUB_RUN_ID, currentAttempt: Number(env.GITHUB_RUN_ATTEMPT || 1), now, since: month });
 }
 
 async function gate() {
@@ -77,7 +80,7 @@ async function gate() {
   // No count, no run: a failure here stops the job before it spends anything more.
   const minutes = await minutesThisMonth(now);
   const reason = skipReason({
-    pointer: await readPointer(state), minutes, bucketBytes: await published.bucketBytes(), now, force: env.FORCE === '1',
+    pointer: await readPointer(state), minutes, bucketBytes: await published.bucketBytes(), now, force: env.FORCE === '1', limitBytes: limitBytesFor(ROOT),
   });
   summary(reason ? `skipped: ${reason}` : `running; ${minutes} workflow minutes used this month before this run`);
   if (env.GITHUB_OUTPUT) fs.appendFileSync(env.GITHUB_OUTPUT, `run=${reason ? 'false' : 'true'}\n`);
@@ -177,6 +180,8 @@ async function cutAndPublishLocally(work, out) {
 }
 
 async function run() {
+  // A drill's zero threshold and comment belong to the trial, never to the live alert.
+  if (env.FAIL_FOR_DRILL === '1' && ROOT !== 'trial/') throw new Error('a drill runs only under trial/');
   if (env.FAIL_FOR_DRILL === '1') throw new Error('failing on purpose to check the alert');
   const cloud = await import('../src/cloud-state.mjs');
   const { loadDomainList } = await import('../src/capture-ingest.mjs');
@@ -255,7 +260,7 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
     library: next ?? live,
   });
   const uploaded = await cloud.commitRun({
-    state, published, libraryMd5, manifest, files,
+    state, published, libraryMd5, manifest, files, limitBytes: limitBytesFor(ROOT),
     database: fs.readFileSync(databaseFile),
     storeDir: next ? path.join(work, 'staging') : null,
   });
@@ -341,7 +346,7 @@ async function handover(options) {
     const manifest = cloud.manifestOf({ id: cloud.setIdOf(new Date(), 'handover'), libraryMd5, publishedAt, seedRefreshedAt, library: live });
     const bytes = database ? fs.readFileSync(database) : null;
     if (options['dry-run']) return log(`dry run: would save ${manifest.id} (database ${bytes?.length ?? 0} bytes, files ${files.length} bytes); nothing was written`);
-    await cloud.commitRun({ state, published, libraryMd5, manifest, database: bytes, files });
+    await cloud.commitRun({ state, published, libraryMd5, manifest, database: bytes, files, limitBytes: limitBytesFor(ROOT) });
     log(`saved ${manifest.id}: ${manifest.products} products, ${manifest.screens} screens`);
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
@@ -352,9 +357,8 @@ async function handover(options) {
 // folder against the live listing, and uploads nothing. DATABASE_URL must name the server inside PG_CONTAINER.
 async function checkDumpRebuilds({ database, live, published, scratch }) {
   const { applySchema, DEFAULT_DATABASE_URL } = await import('../db/apply-schema.mjs');
-  const name = 'handover_check';
-  const drop = () => postgres(['dropdb', '-U', 'thai_ui', '--if-exists', name], {});
-  await drop();
+  // createdb fails on a name that exists, so only a database made here is ever dropped.
+  const name = `handover_check_${randomBytes(6).toString('hex')}`;
   await postgres(['createdb', '-U', 'thai_ui', name], {});
   try {
     await restoreDatabase(database, name);
@@ -363,7 +367,7 @@ async function checkDumpRebuilds({ database, live, published, scratch }) {
     await applySchema(url.href);
     await checkDatabaseRebuilds({ url: url.href, live, published, scratch });
   } finally {
-    await drop();
+    await postgres(['dropdb', '-U', 'thai_ui', name], {});
   }
 }
 
@@ -392,7 +396,7 @@ async function checkDatabaseRebuilds({ url, live, published, scratch }) {
 async function fetchState(folder) {
   if (!folder) throw new Error('name a folder to download the state into');
   const cloud = await import('../src/cloud-state.mjs');
-  const loaded = await cloud.loadState(await stores());
+  const loaded = await cloud.loadState({ ...await stores(), repair: false });
   if (!loaded) throw new Error('no state is saved in the bucket');
   const { state } = await stores();
   fs.mkdirSync(folder, { recursive: true });

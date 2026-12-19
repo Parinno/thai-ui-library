@@ -11,8 +11,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { clearTrialLeftovers, commitRun, loadState, lossProblem, movePointer, pruneSets, readPointer, saveSet, manifestOf, setIdOf, KEPT_SETS } from '../src/cloud-state.mjs';
-import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, forgetFailedHosts, minutesOfRuns, seedRefreshDue, skipReason, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
-import { FREE_TIER_LIMIT_BYTES } from '../src/published-store-upload.mjs';
+import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, forgetFailedHosts, limitBytesFor, minutesOfRuns, FREE_TIER_LIMIT_BYTES, LIVE_LIMIT_BYTES, seedRefreshDue, skipReason, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
 import { createB2Storage, md5Of } from '../src/storage.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -58,6 +57,9 @@ test('a run starts from the state that goes with the live library, also after on
   await saveSet(state, second, { files: Buffer.from('files') });
   assert.equal((await loadState({ state, published })).pointer.set, first.id, 'the library upload never happened');
   await published.put('library.json', Buffer.from('library two'));
+  state.writes.length = 0;
+  assert.equal((await loadState({ state, published, repair: false })).pointer.set, second.id);
+  assert.deepEqual(state.writes, []);
   const loaded = await loadState({ state, published });
   assert.equal(loaded.pointer.set, second.id);
   assert.equal((await readPointer(state)).set, second.id);
@@ -101,6 +103,8 @@ test('a library that loses more than 2 percent beyond the blocklist is refused',
   assert.equal(lossProblem(live, library(domains.slice(10)), new Set(domains.slice(0, 10))), null);
   const fewerScreens = { products: live.products, screens: live.screens.slice(3) };
   assert.match(lossProblem(live, fewerScreens, new Set()), /3 of 100 screens/);
+  const versioned = (keys) => ({ products: [], screens: [{ id: 's', productId: 'site0.test', versions: keys.map((key) => ({ imageKeyFull: key })) }] });
+  assert.match(lossProblem(versioned(['old', 'new']), versioned(['new']), new Set(), 0), /1 of 2 versions/);
 });
 
 // One log across both prefixes, so the order between them shows.
@@ -232,6 +236,27 @@ test('a run that cannot count this month\'s minutes does not go ahead', async (t
   assert.equal(fs.existsSync(output), false);
 });
 
+test('a re-run of last month\'s run counts against this month', async (t) => {
+  const output = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-gate-')), 'output');
+  t.after(() => fs.rmSync(path.dirname(output), { recursive: true, force: true }));
+  const result = await command(t, 'gate', {
+    env: { GITHUB_OUTPUT: output },
+    answer: (req, res) => {
+      if (!req.url.startsWith('/repos/')) { res.writeHead(404, { 'Content-Type': 'application/xml' }); return res.end('<Error><Code>NoSuchKey</Code></Error>'); }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ total_count: 0, workflow_runs: [] }));
+    },
+  });
+  const asked = result.requests.find((request) => request.url.includes('/runs?')).url;
+  const lastMonth = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
+  assert.ok(decodeURIComponent(asked).includes(`created=>=${lastMonth}`), asked);
+});
+
+test('a drill cannot run against the live data', async (t) => {
+  const result = await command(t, 'run', { env: { FAIL_FOR_DRILL: '1' }, answer: (req, res) => res.end('{}') });
+  assert.match(result.stderr, /only under trial\//);
+});
+
 test('a run of another branch cannot use the live prefixes', async (t) => {
   const result = await command(t, 'gate', { env: { GITHUB_REF: 'refs/heads/tmp/try' }, answer: (req, res) => res.end('{}') });
   assert.match(result.stderr, /writes only under trial\//);
@@ -259,7 +284,11 @@ test('a run is skipped after a publish within 18 hours and at the cost limits, w
   assert.equal(ask({ pointer: { publishedAt: '2026-01-09T17:00:00Z' } }), null);
   assert.equal(MONTHLY_MINUTE_LIMIT, 1600);
   assert.match(ask({ force: true, minutes: 1600 }), /1600 workflow minutes/);
-  assert.match(ask({ force: true, bucketBytes: FREE_TIER_LIMIT_BYTES }), /bucket holds/);
+  assert.match(ask({ force: true, bucketBytes: LIVE_LIMIT_BYTES }), /bucket holds/);
+  assert.match(ask({ force: true, bucketBytes: limitBytesFor('trial/'), limitBytes: limitBytesFor('trial/') }), /bucket holds/);
+  // a trial sees only trial/, so its share and the live writers' stop must add up to no more than the whole limit
+  assert.equal(limitBytesFor(''), LIVE_LIMIT_BYTES);
+  assert.ok(limitBytesFor('trial/') + LIVE_LIMIT_BYTES <= FREE_TIER_LIMIT_BYTES);
   assert.match(ask({ pointer: null, force: true }), /handed over/);
 });
 
@@ -272,6 +301,10 @@ test('each job attempt counts its minutes rounded up, running ones so far', () =
   // a second attempt of run 2 is under way: its first attempt was billed
   const attempts = [...runs, { ...run(2, '00:00:00', '00:03:00'), run_attempt: 1 }, { ...run(2, '02:00:00', '02:00:00', 'in_progress'), run_attempt: 2 }];
   assert.equal(minutesOfRuns(attempts, { currentRunId: 2, currentAttempt: 2, now }), 31 + 1 + 3 + 5);
+  // last month's run, re-run this month: only the attempt that ran this month is billed to it
+  const rerun = [{ ...run(4, '00:00:00', '00:09:00'), run_started_at: '2025-12-31T23:00:00Z', updated_at: '2025-12-31T23:09:00Z' },
+    { ...run(4, '01:00:00', '01:04:00'), run_attempt: 2 }];
+  assert.equal(minutesOfRuns(rerun, { now, since: new Date('2026-01-01T00:00:00Z') }), 4);
 });
 
 test('new sites are searched once per week, from Monday in Bangkok', () => {

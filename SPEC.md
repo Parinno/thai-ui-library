@@ -16,7 +16,7 @@ Out of scope: tagging and Flavors (ADR 0002), Mobile App capture. The MCP server
 
 ```mermaid
 flowchart TD
-  cron["schedule 06:17 and 14:17 Asia/Bangkok<br/>or a manual start"] --> gate{"gate<br/>published under 18 h ago,<br/>1600 minutes used,<br/>or bucket at 9 GB?"}
+  cron["schedule 06:17 and 14:17 Asia/Bangkok<br/>or a manual start"] --> gate{"gate<br/>published under 18 h ago,<br/>1600 minutes used,<br/>or bucket at 8 GB?"}
   gate -->|"yes, or minutes<br/>cannot be counted"| alert
   gate -->|no| load["load<br/>pointer, then queue, ledger, lists<br/>and database dump from state/"]
   state[("B2 state/<br/>pointer.json + 14 sets")] --> load
@@ -65,7 +65,7 @@ The Mac's launchd jobs (`launchd/`, `collector/launchd/`, `scripts/after-collect
 
 ## The run
 
-- **Gate.** A run does nothing when new entries were published in the last 18 hours (a manual start can force it), when the capture workflow's job attempts this calendar month add up to 1,600 minutes, when the bucket holds 9 GB (every stored version counts), or before any state was handed over. A gate that cannot count the minutes fails the run. One run at a time (`concurrency`), and the job stops at 90 minutes.
+- **Gate.** A run does nothing when new entries were published in the last 18 hours (a manual start can force it), when the capture workflow's job attempts this calendar month add up to 1,600 minutes, when the bucket holds 8 GB (every stored version counts), or before any state was handed over. A gate that cannot count the minutes fails the run. One run at a time (`concurrency`), and the job stops at 90 minutes.
 - **State.** `state/pointer.json` names the set that goes with the live `library.json` (by md5). A set is `database.dump`, `files.tar.gz` (queue, ledger, hard fails, quarantine, Thai-connection list, run records) and `manifest.json`. The sets of the newest 14 finished runs are kept; a set from a run that stopped part-way is removed by a later run.
 - **Upload order.** Images, then the new state set, then `library.json`, then the pointer. A run that dies before `library.json` leaves the old library and the old pointer, and its sites are captured again. A run that dies after it is recovered by the next run, which adopts the newer set whose manifest names the live library.
 - **Refusing to write.** The run stops with no new `library.json` and no new state when the live `library.json` goes with no saved set (something else published), when it changes while the run works (checked before the first upload, around saving the state and right before `library.json`; B2 has no conditional write, so one writer at a time closes what is left), or when more than 2% of products or screens would disappear for a reason other than the blocklist.
@@ -73,7 +73,7 @@ The Mac's launchd jobs (`launchd/`, `collector/launchd/`, `scripts/after-collect
 - **A broken runner.** When the new-sites capture takes nothing from five or more sites, or stops early with nothing, the run fails and saves nothing, so a network fault does not list every site as refusing.
 - **Sites that refuse the runner.** A refusal or a third hard fail on GitHub puts the host in `state/needs-thai-connection.txt`, which later runs skip. It is not the permanent quarantine: those sites may answer a Thai connection. Nothing is done to get around a block.
 - **Alert.** The last step runs even after a failure. When nothing new has been published for 48 hours it comments on issue #73, at most once a day. If GitHub runs nothing at all, nothing alerts.
-- **Trial.** Only `main` reaches the live data. A push to `tmp/capture-trial*`, `tmp/capture-skip*` or `tmp/capture-drill*`, or a manual start of another branch, runs the same steps under `trial/` in the bucket with its own key (`B2_TRIAL_*` secrets), which reaches only that prefix.
+- **Trial.** Only `main` reaches the live data. A push to `tmp/capture-trial*`, `tmp/capture-skip*` or `tmp/capture-drill*`, or a manual start of another branch, runs the same steps under `trial/` in the bucket with its own key (`B2_TRIAL_*` secrets), which reaches only that prefix. A skip branch runs only the gate. Only the drill branch fails on purpose and comments, under the trial's own marker; other trials post no alert.
 
 ## Handover
 
@@ -96,12 +96,13 @@ A run can fail after it replaced `library.json`, so the machine's old database m
 DATA_SERVICE_ENV_FILE=~/thai-ui-library-data/.env node scripts/cloud-run.mjs fetch-state ~/capture-state
 ```
 
-3. Back up the machine's database, then restore the download over it and over the queue and ledger.
+3. Back up the machine's database, queue and collector state, then restore the saved database, and from the saved files only the queue and the ledger. The rest of the collector's state belongs to the runner: its run records point at folders that no longer exist, and its refusals and strikes are not the machine's.
 
 ```bash
 docker exec thai-ui-library-db-1 pg_dump -U thai_ui -d thai_ui --format=custom > ~/capture-state/before.dump
+tar -czf ~/capture-state/before-files.tar.gz -C ~/thai-ui-library-data seed/queue.jsonl state
 docker exec -i thai-ui-library-db-1 pg_restore -U thai_ui -d thai_ui --clean --if-exists --no-owner --exit-on-error < ~/capture-state/database.dump
-tar -xzf ~/capture-state/files.tar.gz -C ~/thai-ui-library-data
+tar -xzf ~/capture-state/files.tar.gz -C ~/thai-ui-library-data seed/queue.jsonl state/captured-hosts.json
 ```
 
 4. Start the machine's jobs.
@@ -129,7 +130,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 - The database is restored from the current state set and dumped into the next one. `pg_dump` and `pg_restore` run inside the service container so their version matches the server.
 - `library.json` is rebuilt from every Version in state `done`. A Screen is included when its full and public images are in the staging directory or already in the one `ListObjects` of `published/` (`storeHas` in `library-publish.mjs`). There is no per-file HEAD. Icons use that same listing.
 - If the listing fails, publish writes nothing and upload does not run. Publish also writes nothing when any key named by the current library is neither in the listing nor in the staging directory (a partial listing must not shrink `library.json`), when a done Version's images are in neither place (those bytes would not be cut again), or when B2 has image objects but neither side has a `library.json`. A B2 cap or a wrong prefix cannot drop Screens from prod.
-- Upload finishes only when every staged image key is in the listing. A failed upload or the 9 GB guard fails the run.
+- Upload finishes only when every staged image key is in the listing. A failed upload or the storage guard fails the run.
 - When the staging directory has no `library.json`, publish reads the current one from B2 with one GET. When the file is already there, that GET is skipped. The local file wins if both exist, because it may be a publish that has not uploaded yet.
 - Image keys are content hashes (`images/<variant>/<sha256>.jpg`), so the same image is never stored twice. The staging directory only has to hold files written in this run. Images already on B2 stay there; upload never deletes an object.
 
@@ -137,8 +138,8 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 
 - Credentials are GitHub Actions secrets: a key limited to this bucket (list, read, write, delete), and for trials a key limited to `trial/`. Vercel uses `thai-ui-library-vercel-ro` (read only, `published/` only). The master key is never used by code and never goes to GitHub.
 - Only images the bucket does not have are sent. `library.json` goes last, so the gallery never points at an image that is not there yet.
-- Before sending, the upload checks bucket size (every stored version) plus new bytes, the state set included, against 9 GB (the free tier is 10 GB and the account cap is $0). Over the limit, nothing is sent and the error is in the run report.
-- Upload never deletes an image. Pruning deletes old state sets, with every stored version of each file. One data-service run that has B2 configured makes one `ListObjects` of `published/` (one request per 1000 keys; the live store is a few hundred objects, so one request) and the existing whole-bucket version listing that enforces the 9 GB guard. It does not HEAD or GET image objects. It GETs `library.json` (about 4.7 MB) only when the staging copy is missing. The S3 client uses one attempt, so a cap error is not repeated.
+- Before sending, the upload checks bucket size (every stored version) plus new bytes, the state set included, against 8 GB, and a trial against 1 GB of its own (9 GB in all; the free tier is 10 GB and the account cap is $0). Over the limit, nothing is sent and the error is in the run report.
+- Upload never deletes an image. Pruning deletes old state sets, with every stored version of each file. One data-service run that has B2 configured makes one `ListObjects` of `published/` (one request per 1000 keys; the live store is a few hundred objects, so one request) and the existing whole-bucket version listing that enforces the storage guard. It does not HEAD or GET image objects. It GETs `library.json` (about 4.7 MB) only when the staging copy is missing. The S3 client uses one attempt, so a cap error is not repeated.
 - The gallery does not list the bucket. `library.json` is about 4.7 MB. It is gzipped and stored in the Vercel Runtime Cache under keys that include its etag and a sha256 of the stored bytes, each piece under 2 MB. A warm process rechecks with `HeadObject` every five minutes and does not read or rewrite that cache entry when the etag matches. The body is downloaded only when the etag changed, or when the stored bytes do not match the hash. Copies of this module share one timer. A failed check keeps the previous text, or the hash-verified cached copy when this process has none, and waits five minutes. A new publish shows up on the next request after that interval, about five minutes. Lists, grids and thumbnails read the 720 px public image (`images/public/`); the Screen page reads the full image (`images/full/`). A successful image response is immutable and cached for a year at the browser and on Vercel's CDN (`Cache-Control`, `CDN-Cache-Control`, `Vercel-CDN-Cache-Control`). Image bytes are not stored in the Runtime Cache. A screen with no public file falls back to the full image. A B2 cap error is `no-store`, and this process pauses every image fetch for a minute. A missing image is remembered in the process for a minute; the HTTP response stays `no-store`.
 - A gallery process that is not on Vercel (local `npm run dev` with `PUBLISHED_STORE_B2_PREFIX`) reads `library.json` from B2 the same way, and fetches each image once from `https://thai-ui-library.vercel.app/img/...` instead of from B2. A CDN hit does not spend B2. A 403 or 503 is returned once and not retried.
 - The MCP server, when the five `B2_*` settings are set, GETs `library.json` once at startup and HEADs it on the next tool call after five minutes, not on a timer. It does not download image bytes from B2. `get_section_image` fetches that same CDN URL, one request, and a failure is an error to the client with no retry. `PUBLISHED_STORE` is ignored in that mode. Without B2 settings it still reads a local folder.
@@ -156,7 +157,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 | Unwanted content | Adult, gambling and piracy sites are skipped before cutting (the exclusion check) |
 | Refusal unknown | An unreadable `robots.txt` closes the site |
 | Takedown | `data/blocklist.txt` hosts are never captured or published |
-| Storage cost | No upload or state save takes the bucket past 9 GB, counting every stored version |
+| Storage cost | 9 GB in all, counting every stored version: live writers stop when the bucket holds 8 GB, a trial when `trial/` holds 1 GB |
 
 ## Monitoring
 
