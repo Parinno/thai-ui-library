@@ -21,15 +21,22 @@ The two jobs share one lock and one state folder. The 07:00 job waits for the lo
 
 ### Ledger
 
-`state/captured-hosts.json`, one entry per host: `capturedOn`, `out`, `runId`, `kinds` (`{ kind: url }` of the pages already captured), `complete`, and after a backfill `backfillRuns` and `lastBackfillOn`.
+`state/captured-hosts.json`, one entry per host: `capturedOn`, `out`, `runId`, `kinds` (`{ kind: url }` of the pages already captured), `addresses` (final addresses already kept, per size), `complete`, and after a backfill `backfillRuns` and `lastBackfillOn`.
 
 - Entries from before kinds existed are migrated on the first run: the kinds are read from the `results.json` of the folder in `out` (a kind counts when any viewport has a good shot). The pages are in `kinds` by URL, so a backfill never captures a page again, even under another kind. An old entry whose folder cannot be read stops the run instead of being guessed.
 - A host is `complete` when every page found on its home page was captured and the site budget did not run out, so a site with few links is not revisited. A host that is still incomplete after 3 backfill runs is marked complete.
 - A backfill reloads the home page only to read its links. It takes no shot and adds no record for it. A backfill that is blocked adds no strike unless the site says no (denied), and never hides the pages the host already has.
 
+## What a capture keeps
+
+- A page that scrolls inside a container, not the document, is grown to the container's height. This happens only when the document does not scroll (at most 1.3 viewports) and the container is on screen, so a slide-out menu parked off screen stays closed.
+- A page whose final address the site already has at that size is not shot (`shot: duplicate`).
+- A shot with a blank Section (at least 97% one colour, at most 0.2% ink) is taken once more after 5 s. If every Section is still blank the file is deleted (`shot: blank`). Partly blank shots are kept; publish leaves their blank Sections out.
+- One page load has 90 s in all, then it is recorded with an error.
+
 ## Timing
 
-Measured on this Mac: 16 to 28 s per page and viewport (load, popups, scroll, shot, 3 s delay). A full site is about 24 captures plus the probe and the links load: 7 to 12 minutes. 15 sites take 2 to 3 hours. `SITE_BUDGET_MS` is 25 minutes per site (twice the slow case) and `WATCHDOG_MIN` is 270, so the 07:00 backfill, which waits at most 240 minutes from 07:00, always gets the lock before the 06:00 run's watchdog could end it (10:30).
+Measured on this Mac: 16 to 28 s per page and viewport (load, popups, scroll, shot, 3 s delay). A full site is about 24 captures plus the links load: 7 to 12 minutes. 15 sites take 2 to 3 hours. `SITE_BUDGET_MS` is 25 minutes per site (twice the slow case) and `WATCHDOG_MIN` is 270, so the 07:00 backfill, which waits at most 240 minutes from 07:00, always gets the lock before the 06:00 run's watchdog could end it (10:30).
 
 ## Files
 

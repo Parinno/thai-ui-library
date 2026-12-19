@@ -32,7 +32,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DELAY_MS, sleep, slug, loadRobots, robotsAllows, capture, isBlocked, classifyBlock, blockReason, pickPages } from './page-capture.mjs';
+import { DELAY_MS, sleep, slug, loadRobots, robotsAllows, capture, isBlocked, classifyBlock, blockReason, pickPages, addressKey } from './page-capture.mjs';
 import { entryAfterCapture, migrateLedger, readResultsFile } from './ledger.mjs';
 import { hostOf, selectSites } from './select-sites.mjs';
 import { ownSideFault } from './own-side-fault.mjs';
@@ -277,6 +277,7 @@ async function strikeIfSiteAtFault(host, kind, reason, unansweredBy, site, outco
 
 // ---------- one site ----------
 const pageWasCaptured = (r) => !isBlocked(r) && ['ok', 'clipped'].includes(r.shot);
+const isDuplicate = (r) => !isBlocked(r) && r.shot === 'duplicate';
 
 // Loads the home page and returns its links. A new site takes the home page's desktop capture here, so its
 // shots are real. A backfill only reads the links: the home page was captured before and is not captured again.
@@ -314,7 +315,7 @@ async function captureSite(browser, home, results, entry) {
   const origin = new URL(home).origin;
   const rules = await loadRobots(origin);
   const site = { site: slug(home), home, mode: MODE, robotsRules: rules.length };
-  const outcome = { host, outcome: null, attempts: 0, reason: null, captured: {}, complete: false };
+  const outcome = { host, outcome: null, attempts: 0, reason: null, captured: {}, addresses: { desktop: [], mobile: [] }, complete: false };
   // A new site that fails is dropped from today's ingest (hardFail). A backfill host already has good pages, so its failure must not hide them.
   const markFailed = () => { if (backfill) site.backfillBlocked = true; else site.hardFail = true; };
   log('==', site.site, backfill ? `(backfill, has ${Object.keys(have).join(',') || 'nothing'})` : '(new)');
@@ -334,13 +335,6 @@ async function captureSite(browser, home, results, entry) {
     outcome.reason = 'robots.txt disallows the home page';
     site.hardFailCount = recordHardFail(host, 'denied', outcome.reason);
     return { site, outcome };
-  }
-
-  if (!backfill) {
-    const probe = await capture(browser, home, 'desktop', 'home', { defaults: true, shotsDir: SHOTS });
-    results.push(probe);
-    site.probeBlocked = isBlocked(probe);
-    await sleep(DELAY_MS);
   }
 
   const h = await loadHome(browser, home, results, backfill, outcome, deadline);
@@ -363,6 +357,19 @@ async function captureSite(browser, home, results, entry) {
     return { site, outcome };
   }
 
+  // Where the site's kept shots ended up, per size. A ledger entry from before addresses were kept has only the
+  // addresses asked for.
+  const known = entry?.addresses ?? { desktop: Object.values(have), mobile: Object.values(have) };
+  const seen = { desktop: new Set(known.desktop.map(addressKey)), mobile: new Set(known.mobile.map(addressKey)) };
+  const keep = (r) => {
+    if (!pageWasCaptured(r)) return;
+    const address = r.finalUrl ?? r.url;
+    if (seen[r.viewport].has(addressKey(address))) return;
+    seen[r.viewport].add(addressKey(address));
+    outcome.addresses[r.viewport].push(address);
+  };
+  if (!backfill) keep(h);
+
   const picks = pickPages(home, links, rules, have);
   site.secondary = picks;
   const pages = [];
@@ -376,12 +383,14 @@ async function captureSite(browser, home, results, entry) {
     for (const vp of p.viewports) {
       if (Date.now() > deadline) { site.truncated = 'site time budget spent'; break; }
       await sleep(DELAY_MS);
-      const r = await capture(browser, p.url, vp, p.kind, { shotsDir: SHOTS });
-      log(`  ${p.kind} ${vp} status=${r.status} h=${r.height} ${r.error || ''}`);
+      const r = await capture(browser, p.url, vp, p.kind, { shotsDir: SHOTS, seen: seen[vp] });
+      log(`  ${p.kind} ${vp} status=${r.status} h=${r.height} shot=${r.shot} ${r.error || ''}`);
       results.push(r);
       shots.push(r);
+      keep(r);
     }
-    if (shots.length === 2 && shots.every(pageWasCaptured)) outcome.captured[p.kind] = p.url;
+    // A duplicate counts as taken: the site already has that page, so a backfill must not ask for it again.
+    if (shots.length === 2 && shots.every((r) => pageWasCaptured(r) || isDuplicate(r))) outcome.captured[p.kind] = p.url;
     else failedPages.push(p.kind);
     if (site.truncated) break;
   }
@@ -469,7 +478,7 @@ async function main() {
     const { site, outcome } = await captureSite(browser, home, results, backfill ? readJson(LEDGER_FILE, {})[host] : undefined);
     sites.push(site);
     writeJson(RESULTS_FILE, { sites, results });
-    const ledgerChange = { today: TODAY, out: OUT, runId: RUN_ID, captured: outcome.captured, complete: outcome.complete, backfill };
+    const ledgerChange = { today: TODAY, out: OUT, runId: RUN_ID, captured: outcome.captured, addresses: outcome.addresses, complete: outcome.complete, backfill };
     if (['captured', 'unchanged'].includes(outcome.outcome) || (backfill && outcome.outcome === 'failed')) {
       // a failed backfill still counts as one of the host's tries
       const ledger = readJson(LEDGER_FILE, {});

@@ -11,7 +11,7 @@ import sharp from 'sharp';
 import { freshTestStore } from './support/test-store.mjs';
 import { REPO } from './support/orchestrator.mjs';
 import { planTiles, usableShots } from '../src/capture-ingest.mjs';
-import { buildLibrary, PUBLISHED_BY } from '../src/library-publish.mjs';
+import { buildLibrary, publishLibrary, PUBLISHED_BY } from '../src/library-publish.mjs';
 
 const CAPTURE = path.join(REPO, 'tests/fixtures/capture/2026-11-08');
 const PUBLISHER_DIR = process.env.PUBLISHER_DIR || REPO;
@@ -164,6 +164,24 @@ test('images are written and listed without face detection running; failed Versi
 
   const again = await run(['publish']);
   assert.equal(again.report.publish.versionsFromDataService, 3, 'publishing twice lists each Version once');
+  const { rows: checks } = await store.db.query('SELECT image_key, blank FROM section_check ORDER BY image_key');
+  assert.deepEqual(checks, screens.map((s) => ({ image_key: s.versions[0].imageKeyPublic, blank: false })).sort((a, b) => a.image_key.localeCompare(b.image_key)),
+    'blur judged every image it wrote');
+
+  await store.db.query('UPDATE section_check SET blank = true WHERE image_key = $1', [screens[0].versions[0].imageKeyPublic]);
+  fs.writeFileSync(path.join(scratch, 'store/library.json'), `${JSON.stringify(BASE_LIBRARY)}\n`); // as before any of them was listed
+  const hidden = await run(['publish']);
+  assert.equal(hidden.report.publish.blankLeftOut, 1);
+  assert.equal(ours(readLibrary()).length, 2);
+  assert.ok(fs.existsSync(path.join(scratch, 'store', screens[0].versions[0].imageKeyPublic)), 'the image file stays');
+
+  // the check before a change of writer (ADR 0011) asks whether the database can still rebuild every entry
+  await publishLibrary({ db: store.db, storeDir: path.join(scratch, 'store'), blocklist: new Set(), hideBlank: false });
+  assert.equal(ours(readLibrary()).length, 3);
+
+  await store.db.query('UPDATE section_check SET blank = false');
+  await run(['publish']);
+  assert.equal(ours(readLibrary()).length, 3, 'setting it back lists it again');
 });
 
 test('buildLibrary skips Versions whose files are not in the store yet', () => {
@@ -172,6 +190,24 @@ test('buildLibrary skips Versions whose files are not in the store yet', () => {
   assert.equal(buildLibrary(null, [row], { storeHas: () => false }).screens.length, 0);
   assert.equal(buildLibrary(null, [row], { storeHas: () => true }).screens.length, 1);
   assert.equal(buildLibrary(null, [row], { blocklist: new Set(['x.test']) }).screens.length, 0);
+});
+
+// Intent: blank Sections already in the library are hidden, without tripping the 2% shrink guard on the published store.
+test('a blank Section is left out, an older Version that drew something shows instead, and one publish hides at most 1.5%', () => {
+  const version = (id, key) => ({ id, capturedAt: '2026-11-06T00:00:00Z', blurState: 'done', imageKeyFull: `images/full/${key}.jpg`, imageKeyPublic: `images/public/${key}.jpg`, width: 1, height: 1 });
+  const screen = (id, versions) => ({ ...BASE_LIBRARY.screens[0], id, versions });
+  const blankKeys = new Set(['images/public/blank.jpg']);
+
+  const twoVersions = { ...BASE_LIBRARY, screens: [screen('s', [version('new', 'blank'), version('old', 'drawn')]), ...Array.from({ length: 98 }, (_, i) => screen(`d${i}`, [version(`d${i}`, `d${i}`)]))] };
+  const older = buildLibrary(twoVersions, [], { blankKeys });
+  assert.deepEqual(older.screens[0].versions.map((v) => v.id), ['old']);
+  assert.equal(older.screens.length, 99);
+
+  const manyBlank = { ...BASE_LIBRARY, screens: Array.from({ length: 200 }, (_, i) => screen(`s${i}`, [version(`v${i}`, i < 10 ? 'blank' : `d${i}`)])) };
+  const first = buildLibrary(manyBlank, [], { blankKeys });
+  assert.deepEqual([first.screens.length, first.blankLeftOut, first.blankStillListed], [197, 3, 7]);
+  const second = buildLibrary(first, [], { blankKeys });
+  assert.deepEqual([second.screens.length, second.blankStillListed], [195, 5]);
 });
 
 test('shots already published or already ingested from another capture are skipped before any write', async () => {

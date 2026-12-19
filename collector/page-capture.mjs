@@ -3,6 +3,9 @@
 // no CAPTCHA or protection bypass. A blocked page is reported as blocked and left alone.
 import fs from 'node:fs';
 import path from 'node:path';
+import sharp from 'sharp';
+import { isBlankMeasure, measureSection } from '../src/blank-section.mjs';
+import { jpegSize, planTiles } from '../src/capture-ingest.mjs';
 
 export const DESKTOP_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
 const MOBILE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
@@ -133,14 +136,25 @@ const PAGE_HELPERS = () => {
       }
       return n;
     },
-    // page scrolls inside a container (e.g. Angular mat-sidenav-content): let it grow so fullPage sees it
+    // page scrolls inside a container (e.g. Angular mat-sidenav-content): let it grow so fullPage sees it.
+    // A slide-out menu is a tall scroller too, and growing one pushes the page down under blank space. So: only when
+    // the document itself does not scroll, and only a scroller that is on screen.
     unwrapInnerScroller() {
+      if (document.scrollingElement.scrollHeight > innerHeight * 1.3) return 0;
+      const onScreen = (el) => {
+        if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+        const r = el.getBoundingClientRect();
+        const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+        if (right <= left || bottom <= top) return false;
+        const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+        return !!hit && el.contains(hit);
+      };
       let best = null;
       for (const el of document.querySelectorAll('body *')) {
         const cs = getComputedStyle(el);
-        if (/(auto|scroll)/.test(cs.overflowY) && el.clientHeight >= innerHeight * 0.7 && el.scrollHeight > innerHeight * 1.5 && (!best || el.scrollHeight > best.scrollHeight)) best = el;
+        if (/(auto|scroll)/.test(cs.overflowY) && el.clientHeight >= innerHeight * 0.7 && el.scrollHeight > innerHeight * 1.5 && (!best || el.scrollHeight > best.scrollHeight) && onScreen(el)) best = el;
       }
-      if (!best || document.documentElement.scrollHeight >= best.scrollHeight) return 0;
+      if (!best) return 0;
       for (let el = best; el && el !== document.documentElement; el = el.parentElement) {
         el.style.setProperty('overflow', 'visible', 'important'); el.style.setProperty('height', 'auto', 'important');
         el.style.setProperty('max-height', 'none', 'important');
@@ -260,59 +274,98 @@ const PAGE_LINKS = () => [...document.querySelectorAll('a[href]')].map((a) => ({
   inNav: !!a.closest('header, nav, footer, [role=navigation], [role=banner], [role=contentinfo]'),
 }));
 
+// Where a page ended up. Two addresses with the same key are the same page to this collector.
+export function addressKey(href) {
+  const u = new URL(href);
+  return u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/$/, '') + u.search;
+}
+
+// The Sections of a whole-page shot (the same tiles the data service cuts) that are blank.
+async function readSections(file, viewport) {
+  const bytes = fs.readFileSync(file);
+  const { width, height } = jpegSize(bytes);
+  const tiles = planTiles(height, viewport);
+  const blank = [];
+  for (const { tileIndex, top, height: tileHeight } of tiles) {
+    const tile = await sharp(bytes, { limitInputPixels: false }).extract({ left: 0, top, width, height: tileHeight }).png().toBuffer();
+    if (isBlankMeasure(await measureSection(tile))) blank.push(tileIndex);
+  }
+  return { sections: tiles.length, blank };
+}
+
+// Longest one page may take at one size, from load to shot. A usual page takes 16 to 30 s.
+export const PAGE_TIME_LIMIT_MS = 90_000;
+const BLANK_RETRY_WAIT_MS = 5000;
+
 // ---------- one capture ----------
-// opts: { defaults, collectLinks, linksOnly, shotsDir }. linksOnly loads the page and reads its links; no shot is taken.
+// opts: { collectLinks, linksOnly, shotsDir, seen, timeLimitMs }. linksOnly loads the page and reads its links; no shot is
+// taken. seen holds the address keys this site already has at this size: a page that ends up on one of them is not shot.
 export async function capture(browser, url, vpName, pageKind, opts = {}) {
-  const ctxOpts = opts.defaults ? { viewport: { width: 1440, height: 900 } } : { ...VIEWPORTS[vpName], ...THAI };
-  const ctx = await browser.newContext(ctxOpts);
+  const ctx = await browser.newContext({ ...VIEWPORTS[vpName], ...THAI });
+  const rec = { site: slug(url), url, viewport: vpName, pageKind };
+  const vendors = new Set();
+  const t0 = Date.now();
+  const limit = opts.timeLimitMs ?? PAGE_TIME_LIMIT_MS;
+  let timer;
+  const overTime = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`page time limit: ${limit / 1000}s`)), limit); });
+  try {
+    await Promise.race([capturePage(ctx, url, vpName, pageKind, opts, rec, vendors), overTime]);
+  } catch (e) { rec.error = e.message.split('\n')[0]; }
+  clearTimeout(timer);
+  // a copy: work abandoned at the time limit may still write to rec until the context is gone
+  const done = { ...rec, vendors: [...vendors], msTotal: Date.now() - t0 };
+  await Promise.race([ctx.close().catch(() => {}), sleep(10000)]);
+  return done;
+}
+
+async function capturePage(ctx, url, vpName, pageKind, opts, rec, vendors) {
   await ctx.addInitScript(PAGE_HELPERS);
   const page = await ctx.newPage();
-  const vendors = new Set();
   page.on('request', (r) => { const m = /onetrust|cookiebot|cookieyes|cookiewow|pdpa\.pro|cookie-script|usercentrics|didomi|trustarc|osano|line\.me|lin\.ee|zwiz|botnoi|zendesk|tawk|intercom|facebook\.com\/plugins|chatwoot|recaptcha|hcaptcha|challenges\.cloudflare/i.exec(r.url()); if (m) vendors.add(m[0].toLowerCase()); });
-  const rec = { site: slug(url), url, viewport: opts.defaults ? 'probe-default' : vpName, pageKind };
-  const t0 = Date.now();
-  try {
-    const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
-    rec.status = res ? res.status() : null;
-    await settle(page);
-    rec.finalUrl = page.url();
-    Object.assign(rec, await page.evaluate(() => __cap.page()));
-    rec.overlaysInitial = await page.evaluate(() => __cap.summary());
-    if (opts.linksOnly) {
-      rec.links = await page.evaluate(PAGE_LINKS);
-    } else if (opts.defaults) {
-      await page.screenshot({ path: path.join(opts.shotsDir, `${rec.site}__probe.jpg`), type: 'jpeg', quality: 70 });
-    } else {
-      const base = path.join(opts.shotsDir, `${rec.site}__${pageKind}__${vpName}`);
-      rec.popupLog = []; await removePopups(page, rec.popupLog);
-      rec.imgNoScroll = await page.evaluate(() => __cap.images());
-      const h0 = (await page.evaluate(() => __cap.page())).scrollHeight;
-      rec.heightNoScroll = h0;
-      const tNs = Date.now();
-      rec.shotNoScroll = await shot(page, base + '__noscroll.jpg', h0, MAX_SHOT_CSS_HEIGHT[vpName]);
-      rec.msShotNoScroll = Date.now() - tNs;
-      rec.imgAfterNoScrollShot = await page.evaluate(() => __cap.images());
-      rec.msScroll = await scrollThrough(page);
-      // late popups (timers / scroll-triggered)
-      rec.overlaysAfterScroll = (await page.evaluate(() => __cap.summary())).filter((o) => o.kind !== 'header');
-      if (rec.overlaysAfterScroll.length) { rec.popupLog2 = []; await removePopups(page, rec.popupLog2); }
-      rec.imgScrolled = await page.evaluate(() => __cap.images());
-      rec.unwrappedInnerScroller = await page.evaluate(() => __cap.unwrapInnerScroller());
-      if (rec.unwrappedInnerScroller) await sleep(1000);
-      const p2 = await page.evaluate(() => __cap.page());
-      rec.height = p2.scrollHeight; rec.innerScroller = p2.innerScroller;
-      const tS = Date.now();
-      rec.shot = await shot(page, base + '.jpg', rec.height, MAX_SHOT_CSS_HEIGHT[vpName]);
-      rec.msShot = Date.now() - tS;
-      if (opts.collectLinks) {
-        rec.links = await page.evaluate(PAGE_LINKS);
+  const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  rec.status = res ? res.status() : null;
+  await settle(page);
+  rec.finalUrl = page.url();
+  Object.assign(rec, await page.evaluate(() => __cap.page()));
+  rec.overlaysInitial = await page.evaluate(() => __cap.summary());
+  if (opts.linksOnly) {
+    rec.links = await page.evaluate(PAGE_LINKS);
+  } else if (opts.seen?.has(addressKey(rec.finalUrl))) {
+    rec.shot = 'duplicate';
+    if (opts.collectLinks) rec.links = await page.evaluate(PAGE_LINKS);
+  } else {
+    const file = path.join(opts.shotsDir, `${rec.site}__${pageKind}__${vpName}.jpg`);
+    rec.popupLog = []; await removePopups(page, rec.popupLog);
+    rec.imgNoScroll = await page.evaluate(() => __cap.images());
+    rec.heightNoScroll = (await page.evaluate(() => __cap.page())).scrollHeight;
+    rec.msScroll = await scrollThrough(page);
+    // late popups (timers / scroll-triggered)
+    rec.overlaysAfterScroll = (await page.evaluate(() => __cap.summary())).filter((o) => o.kind !== 'header');
+    if (rec.overlaysAfterScroll.length) { rec.popupLog2 = []; await removePopups(page, rec.popupLog2); }
+    rec.imgScrolled = await page.evaluate(() => __cap.images());
+    rec.unwrappedInnerScroller = await page.evaluate(() => __cap.unwrapInnerScroller());
+    if (rec.unwrappedInnerScroller) await sleep(1000);
+    const p2 = await page.evaluate(() => __cap.page());
+    rec.height = p2.scrollHeight; rec.innerScroller = p2.innerScroller;
+    const tS = Date.now();
+    rec.shot = await shot(page, file, rec.height, MAX_SHOT_CSS_HEIGHT[vpName]);
+    if (['ok', 'clipped'].includes(rec.shot)) {
+      let read = await readSections(file, vpName);
+      if (read.blank.length) {
+        rec.retriedBlank = true;
+        await sleep(BLANK_RETRY_WAIT_MS);
+        rec.shot = await shot(page, file, rec.height, MAX_SHOT_CSS_HEIGHT[vpName]);
+        if (['ok', 'clipped'].includes(rec.shot)) read = await readSections(file, vpName);
       }
+      rec.blankSections = read.blank;
+      // A shot with some blank Sections is kept: the data service leaves those out of the library one by one.
+      if (read.blank.length === read.sections) { rec.shot = 'blank'; fs.rmSync(file, { force: true }); }
     }
-  } catch (e) { rec.error = e.message.split('\n')[0]; }
-  rec.vendors = [...vendors];
-  rec.msTotal = Date.now() - t0;
-  await ctx.close();
-  return rec;
+    rec.msShot = Date.now() - tS;
+    if (opts.collectLinks) {
+      rec.links = await page.evaluate(PAGE_LINKS);
+    }
+  }
 }
 
 export function isBlocked(r) {

@@ -55,6 +55,7 @@ function fakeDb() {
       if (text.includes('INSERT') || text.includes('UPDATE')) return { rows: [] };
       if (text.includes('product_icon')) return { rows: [{ domain: 'old.test', icon_key: iconKey, width: 32, height: 32 }] };
       if (text.includes('screen_version')) return { rows: [versionRow] };
+      if (text.includes('section_check')) return { rows: [] };
       throw new Error(`unexpected query: ${text.slice(0, 140)}`);
     },
   };
