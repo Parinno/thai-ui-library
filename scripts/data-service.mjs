@@ -55,11 +55,11 @@ import { iconStorageWithCatalog, openPublishedRead } from '../src/published-cata
 import { cleanupLocalCopies } from '../src/local-cleanup.mjs';
 import { collectorRuns, readJson } from '../src/after-collector.mjs';
 import { uploadPublishedStore } from '../src/published-store-upload.mjs';
-import { MACHINE, assertWriter, writerOf } from '../src/writer.mjs';
+import { MACHINE, MACHINE_LOCK, assertWriter, writerOf } from '../src/writer.mjs';
+import { liveLimitBytes } from '../src/cloud-gates.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
-const LOCK_KEY = 'thai-ui-library data-service';
 
 loadEnvFileFromEnv();
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { limit: { type: 'string', default: '500' }, name: { type: 'string' }, refresh: { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false }, 'no-upload': { type: 'boolean', default: false } } });
@@ -113,11 +113,12 @@ await db.connect();
 let exitCode = 0;
 const publishedStorage = () => createB2Storage({ ...b2Config, prefix: process.env.B2_PREFIX || 'published/' });
 // While the scheduled workflow is the writer, this machine does no work at all, so its captures wait. A failed read
-// is left to the upload, which checks again right before library.json.
+// is left to the upload, which checks again right before library.json. The marker is read under the lock, so it cannot
+// move while this run works.
 const uploads = Boolean(b2Config) && ['upload', 'run'].includes(command) && !values['no-upload'];
-const writer = uploads ? await writerOf(publishedStorage()).catch(() => MACHINE) : MACHINE;
 try {
-  const { rows: [lock] } = await db.query('SELECT pg_try_advisory_lock(hashtext($1)) AS got', [LOCK_KEY]);
+  const { rows: [lock] } = await db.query('SELECT pg_try_advisory_lock(hashtext($1)) AS got', [MACHINE_LOCK]);
+  const writer = lock.got && uploads ? await writerOf(publishedStorage()).catch(() => MACHINE) : MACHINE;
   if (!lock.got) {
     console.error('[data-service] another data-service command holds the lock');
     exitCode = 4;
@@ -190,6 +191,7 @@ try {
         try {
           report.upload = await uploadPublishedStore({
             storage: remote.storage, storeDir: config.storeDir, listed: remote.listed, beforeLibrary: () => assertWriter(remote.storage, MACHINE),
+            limitBytes: await liveLimitBytes((prefix) => createB2Storage({ ...b2Config, prefix, sizePrefix: prefix })),
           });
         } catch (error) {
           console.error(`[data-service] upload failed: ${error.name}: ${error.message}`);

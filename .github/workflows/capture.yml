@@ -49,7 +49,7 @@ jobs:
       FORCE: ${{ (inputs.force || startsWith(github.ref_name, 'tmp/capture-trial') || startsWith(github.ref_name, 'tmp/capture-drill')) && '1' || '0' }}
       FAIL_FOR_DRILL: ${{ startsWith(github.ref_name, 'tmp/capture-drill') && '1' || '0' }}
       ALERT_AFTER_HOURS: ${{ startsWith(github.ref_name, 'tmp/capture-drill') && '0' || '48' }}
-      CAPTURE_LIMIT: ${{ github.ref != 'refs/heads/main' && '20' || '15' }}
+      CAPTURE_LIMIT: ${{ github.ref != 'refs/heads/main' && '20' || '12' }}
       TZ: Asia/Bangkok
     services:
       postgres:
@@ -94,7 +94,7 @@ jobs:
         run: node scripts/cloud-run.mjs run
       - name: Alert when nothing new has been published
         # Of the trials only the drill comments, and only once its deliberate failure happened.
-        if: always() && (github.ref == 'refs/heads/main' || (startsWith(github.ref_name, 'tmp/capture-drill') && steps.capture.outcome == 'failure'))
+        if: always() && (github.ref == 'refs/heads/main' || (startsWith(github.ref_name, 'tmp/capture-drill') && steps.capture.outputs.drill == 'reached'))
         env:
           RUN_FAILED: ${{ job.status != 'success' && '1' || '0' }}
         run: node scripts/cloud-run.mjs alert

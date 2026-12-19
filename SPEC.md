@@ -23,9 +23,9 @@ flowchart TD
   load -->|"state does not go with<br/>the live library.json"| alert
   load --> pg[("Postgres<br/>service container")]
   load --> seed["seed refresh<br/>first run of the week"]
-  seed --> new["collector, MODE=new<br/>15 sites, 40 min"]
+  seed --> new["collector, MODE=new<br/>12 sites, 40 min"]
   new -->|"none of 5 or more taken"| alert
-  new --> backfill["collector, MODE=backfill<br/>15 sites, 12 min"]
+  new --> backfill["collector, MODE=backfill<br/>12 sites, 12 min"]
   backfill --> check["exclusion check<br/>domain + home page"]
   check -->|"adult, gambling, piracy"| skipped["skipped<br/>no Screen is cut"]
   check --> ds["data-service run --no-upload<br/>ingest, cut, icons, publish"]
@@ -65,7 +65,8 @@ The Mac's launchd jobs (`launchd/`, `collector/launchd/`, `scripts/after-collect
 
 ## The run
 
-- **Writer.** `published/writer.json` names the one side allowed to replace `library.json`: `workflow`, `machine`, or `switching` while state moves between them (neither publishes). With no marker the live library's writer is the machine, and a trial's is the workflow. `handover` sets `workflow`, `give-back` sets `machine`. The workflow and the machine's data service each read it before they start and again right before `library.json` (the workflow also before every pointer write). While the workflow is the writer, `data-service run` and `upload` on the machine do nothing and exit 4, so its captures wait.
+- **Writer.** `published/writer.json` names the one side allowed to replace `library.json`: `workflow`, `machine`, or `switching` while state moves between them (neither publishes). With no marker the live library's writer is the machine, and a trial's is the workflow. `handover` sets `workflow`, `resume-machine` sets `machine`. The workflow and the machine's data service each read it before they start and again right before `library.json` (the workflow also before every pointer write). While the workflow is the writer, `data-service run` and `upload` on the machine do nothing and exit 4, so its captures wait.
+- **Changing the writer.** B2 has no conditional write, so the marker alone cannot stop a write that is already past its last read. Authority moves only once the old side has ended. `handover`, `give-back` and `resume-machine` hold the Postgres lock that the machine's data service holds for its whole run, and refuse when it is taken, so no upload from the machine is under way and two changes cannot run at once. `give-back` marks `switching` first and then refuses while GitHub lists any capture run as requested, waiting, pending, queued or in progress.
 - **Gate.** A run does nothing when the workflow is not the writer, new entries were published in the last 18 hours (a manual start can force it), when the capture workflow's job attempts this calendar month add up to 1,600 minutes, when the bucket holds 9 GB (every stored version counts), or before any state was handed over. A gate that cannot count the minutes fails the run. One run at a time (`concurrency`), and the job stops at 90 minutes.
 - **State.** `state/pointer.json` names the set that goes with the live `library.json` (by md5). A set is `database.dump`, `files.tar.gz` (queue, ledger, hard fails, quarantine, Thai-connection list, run records) and `manifest.json`. The sets of the newest 14 finished runs are kept; a set from a run that stopped part-way is removed by a later run.
 - **Upload order.** Images, then the new state set, then `library.json`, then the pointer. A run that dies before `library.json` leaves the old library and the old pointer, and its sites are captured again. A run that dies after it is recovered by the next run, which adopts the newer set whose manifest names the live library.
@@ -91,10 +92,11 @@ It dumps the database, restores that dump into a database of its own, rebuilds `
 A run can fail after it replaced `library.json`, so the machine's old database must not be assumed current.
 
 1. Disable the Capture workflow, and wait until none of its runs is queued or running.
-2. Make the machine the writer and download the state that goes with the live library. From here the workflow writes nothing, even from a run still under way. It stops if no saved set matches, which means something else published: find out what before going on.
+2. Stop the writing and download the state that goes with the live library. It refuses while a capture run has not ended, and it stops if no saved set matches, which means something else published: find out what before going on. Neither side writes from here until step 4.
 
 ```bash
-DATA_SERVICE_ENV_FILE=~/thai-ui-library-data/.env node scripts/cloud-run.mjs give-back ~/capture-state
+GITHUB_TOKEN=$(gh auth token) GITHUB_REPOSITORY=Parinno/thai-ui-library DATA_SERVICE_ENV_FILE=~/thai-ui-library-data/.env \
+  node scripts/cloud-run.mjs give-back ~/capture-state
 ```
 
 3. Back up the machine's database, queue and collector state, then restore the saved database, and from the saved files only the queue and the ledger. The rest of the collector's state belongs to the runner: its run records point at folders that no longer exist, and its refusals and strikes are not the machine's.
@@ -106,7 +108,14 @@ docker exec -i thai-ui-library-db-1 pg_restore -U thai_ui -d thai_ui --clean --i
 tar -xzf ~/capture-state/files.tar.gz -C ~/thai-ui-library-data seed/queue.jsonl state/captured-hosts.json
 ```
 
-4. Start the machine's jobs.
+4. Make the machine the writer. It first rebuilds the library from the restored database against the live one and refuses if any entry would be lost. It also sets the older staged `library.json` aside, which the data service would otherwise prefer to the live one.
+
+```bash
+PG_CONTAINER=thai-ui-library-db-1 PUBLISHED_STORE=~/thai-ui-library-data/published-sample \
+  DATA_SERVICE_ENV_FILE=~/thai-ui-library-data/.env node scripts/cloud-run.mjs resume-machine
+```
+
+5. Start the machine's jobs.
 
 To return to the workflow afterwards, stop the jobs and run the handover again with `--replace`.
 
@@ -139,7 +148,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 
 - Credentials are GitHub Actions secrets: a key limited to this bucket (list, read, write, delete), and for trials a key limited to `trial/`. Vercel uses `thai-ui-library-vercel-ro` (read only, `published/` only). The master key is never used by code and never goes to GitHub.
 - Only images the bucket does not have are sent. `library.json` goes last, so the gallery never points at an image that is not there yet.
-- Before sending, the upload checks bucket size (every stored version) plus new bytes, the state set included, against 9 GB (the free tier is 10 GB and the account cap is $0). A trial's key sees only `trial/`, so it checks `trial/` against 1 GB and writes only while an allowance holds: `trial-allowance`, run with the bucket's key, grants three days when the whole bucket has room for twice that. Over the limit, nothing is sent and the error is in the run report.
+- Before sending, the upload checks bucket size (every stored version) plus new bytes, the state set included, against 9 GB (the free tier is 10 GB and the account cap is $0). While a trial's allowance holds, the live side (workflow and machine) also leaves room for what `trial/` has yet to add of its 1 GB. A trial's key sees only `trial/`, so it checks `trial/` against 1 GB and writes only while an allowance holds: `trial-allowance`, run with the bucket's key, grants three days when the whole bucket has room for twice that. Over the limit, nothing is sent and the error is in the run report.
 - Upload never deletes an image. Pruning deletes old state sets, with every stored version of each file. One data-service run that has B2 configured makes one `ListObjects` of `published/` (one request per 1000 keys; the live store is a few hundred objects, so one request) and the existing whole-bucket version listing that enforces the storage guard. It does not HEAD or GET image objects. It GETs `library.json` (about 4.7 MB) only when the staging copy is missing. The S3 client uses one attempt, so a cap error is not repeated.
 - The gallery does not list the bucket. `library.json` is about 4.7 MB. It is gzipped and stored in the Vercel Runtime Cache under keys that include its etag and a sha256 of the stored bytes, each piece under 2 MB. A warm process rechecks with `HeadObject` every five minutes and does not read or rewrite that cache entry when the etag matches. The body is downloaded only when the etag changed, or when the stored bytes do not match the hash. Copies of this module share one timer. A failed check keeps the previous text, or the hash-verified cached copy when this process has none, and waits five minutes. A new publish shows up on the next request after that interval, about five minutes. Lists, grids and thumbnails read the 720 px public image (`images/public/`); the Screen page reads the full image (`images/full/`). A successful image response is immutable and cached for a year at the browser and on Vercel's CDN (`Cache-Control`, `CDN-Cache-Control`, `Vercel-CDN-Cache-Control`). Image bytes are not stored in the Runtime Cache. A screen with no public file falls back to the full image. A B2 cap error is `no-store`, and this process pauses every image fetch for a minute. A missing image is remembered in the process for a minute; the HTTP response stays `no-store`.
 - A gallery process that is not on Vercel (local `npm run dev` with `PUBLISHED_STORE_B2_PREFIX`) reads `library.json` from B2 the same way, and fetches each image once from `https://thai-ui-library.vercel.app/img/...` instead of from B2. A CDN hit does not spend B2. A 403 or 503 is returned once and not retried.
@@ -158,7 +167,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 | Unwanted content | Adult, gambling and piracy sites are skipped before cutting (the exclusion check) |
 | Refusal unknown | An unreadable `robots.txt` closes the site |
 | Takedown | `data/blocklist.txt` hosts are never captured or published |
-| Storage cost | Writers stop at 9 GB, counting every stored version; a trial stops when `trial/` holds 1 GB, and needs an allowance that found room for it |
+| Storage cost | Writers stop at 9 GB, counting every stored version and the room an allowed trial has left; a trial stops when `trial/` holds 1 GB, and needs an allowance that found room for it |
 
 ## Monitoring
 

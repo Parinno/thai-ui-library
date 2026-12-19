@@ -9,6 +9,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { freshTestStore } from './support/test-store.mjs';
 import { REPO } from './support/orchestrator.mjs';
+import { FREE_TIER_LIMIT_BYTES } from '../src/cloud-gates.mjs';
+import { MACHINE_LOCK } from '../src/writer.mjs';
 
 let store;
 let scratch;
@@ -81,16 +83,22 @@ test('with B2 off there is no upload and no cleanup', async () => {
 });
 
 // Stands in for the bucket: every listing is empty, and writer.json answers with the next of `writers`.
-async function bucketOf(t, writers) {
+async function bucketOf(t, writers, { held = 0, allowance = null } = {}) {
   const puts = [];
+  const gets = [];
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://bucket');
     req.resume();
     req.on('end', () => {
       if (req.method === 'PUT') puts.push(url.pathname);
+      if (req.method === 'GET') gets.push(url.pathname);
       res.setHeader('Content-Type', 'application/xml');
       if (url.searchParams.has('list-type')) return res.end('<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>');
-      if (url.searchParams.has('versions')) return res.end('<ListVersionsResult><IsTruncated>false</IsTruncated></ListVersionsResult>');
+      if (url.searchParams.has('versions')) {
+        const size = url.searchParams.get('prefix') === 'trial/' ? 0 : held;
+        return res.end(`<ListVersionsResult><Version><Key>k</Key><Size>${size}</Size></Version><IsTruncated>false</IsTruncated></ListVersionsResult>`);
+      }
+      if (allowance && url.pathname.endsWith('/trial/state/allowance.json')) return res.end(allowance);
       if (url.pathname.endsWith('/writer.json')) return res.end(JSON.stringify({ writer: writers.length > 1 ? writers.shift() : writers[0] }));
       if (req.method === 'PUT') return res.end();
       res.statusCode = 404;
@@ -99,7 +107,7 @@ async function bucketOf(t, writers) {
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   t.after(() => { server.closeAllConnections(); server.close(); });
-  return { puts, env: { B2_BUCKET: 'b', B2_ENDPOINT: `http://127.0.0.1:${server.address().port}` } };
+  return { puts, gets, env: { B2_BUCKET: 'b', B2_ENDPOINT: `http://127.0.0.1:${server.address().port}` } };
 }
 
 // The approved plan's one-writer rule (ADR 0011): the machine publishes nothing while the workflow is the writer.
@@ -117,4 +125,22 @@ test('library.json is not replaced once the workflow takes over during a run', a
   assert.match(result.report.upload.error, /writer is workflow/);
   assert.deepEqual(bucket.puts.filter((put) => put.endsWith('library.json')), []);
   assert.ok(fs.existsSync(rawFile()));
+});
+
+// The marker read under the lock cannot change while the run uploads: a change of writer needs that lock too.
+test('the writer marker is read only while holding the lock', async (t) => {
+  const bucket = await bucketOf(t, ['machine']);
+  await store.db.query('SELECT pg_advisory_lock(hashtext($1))', [MACHINE_LOCK]);
+  t.after(() => store.db.query('SELECT pg_advisory_unlock_all()'));
+  const result = await run(bucket.env);
+  assert.equal(result.code, 4);
+  assert.deepEqual(bucket.gets, []);
+});
+
+// The approved 9 GB ceiling covers the live side and a trial together.
+test('the machine leaves room for an allowed trial when it uploads', async (t) => {
+  const bucket = await bucketOf(t, ['machine'], { held: FREE_TIER_LIMIT_BYTES - 1000, allowance: '{"until":"2999-01-01T00:00:00Z"}' });
+  const result = await run(bucket.env);
+  assert.match(result.report.upload.error, /refusing to upload/);
+  assert.deepEqual(bucket.puts.filter((put) => put.endsWith('library.json')), []);
 });

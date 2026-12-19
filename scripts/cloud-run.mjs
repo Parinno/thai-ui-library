@@ -6,12 +6,14 @@
 //                                         database can rebuild the live library, then save its state to the bucket
 //   node scripts/cloud-run.mjs handover --trial-queue <file>      start an empty trial under B2_ROOT=trial/
 //   node scripts/cloud-run.mjs fetch-state <folder>   download the set that goes with the live library; reads only
-//   node scripts/cloud-run.mjs give-back <folder>     the same, and make the machine the writer again
+//   node scripts/cloud-run.mjs give-back <folder>     the same, once no run is left that could still write
+//   node scripts/cloud-run.mjs resume-machine   after restoring that download: check it, then make the machine the writer
 //   node scripts/cloud-run.mjs trial-allowance        with B2_ROOT=trial/ and the bucket's key: let trial runs write
-// handover makes the workflow the writer and give-back the machine (src/writer.mjs).
+// handover makes the workflow the writer and resume-machine the machine; in between, neither writes (src/writer.mjs).
 // Env: the five B2_* settings (or DATA_SERVICE_ENV_FILE), B2_ROOT ('' for production, 'trial/' for a trial),
 //   PG_CONTAINER (the Postgres container pg_dump and pg_restore run in), DATABASE_URL, CLOUD_WORK (scratch folder),
-//   DATA_ROOT (handover only) [~/thai-ui-library-data], FORCE=1, CAPTURE_LIMIT [15], FAIL_FOR_DRILL=1,
+//   DATA_ROOT (handover only) [~/thai-ui-library-data], PUBLISHED_STORE (resume-machine),
+//   FORCE=1, CAPTURE_LIMIT [12], FAIL_FOR_DRILL=1,
 //   GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL, ALERT_ISSUE [73], ALERT_AFTER_HOURS [48].
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -20,15 +22,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { ALERT_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, hasTrialHeadroom, alertDue, collectorEnv, forgetFailedHosts, hoursSince, limitBytesFor, minutesOfRuns, seedRefreshDue, skipReason } from '../src/cloud-gates.mjs';
-import { MACHINE, SWITCHING, WORKFLOW, assertWriter, setWriter, unclaimedWriter, writerOf } from '../src/writer.mjs';
+import { ALERT_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, liveLimitBytes, hasTrialHeadroom, alertDue, collectorEnv, forgetFailedHosts, hoursSince, minutesOfRuns, seedRefreshDue, skipReason } from '../src/cloud-gates.mjs';
+import { MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW, assertWriter, setWriter, unclaimedWriter, writerOf } from '../src/writer.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoFile = (name) => path.join(REPO, name);
 const env = process.env;
 const ROOT = env.B2_ROOT ?? '';
 const UNCLAIMED = unclaimedWriter(ROOT);
-const ALLOWANCE = 'allowance.json';
 const LABELS = ['collector', 'collector-backfill', 'seed-refresh', 'data-service-after-collector'].map((name) => `com.parin.thai-ui-library.${name}`);
 
 const log = (line) => console.log(`[cloud-run] ${line}`);
@@ -48,7 +49,9 @@ async function stores() {
   const config = b2ConfigFromEnv();
   if (!config) throw new Error('set the B2_* settings');
   const at = (prefix) => createB2Storage({ ...config, prefix: `${ROOT}${prefix}`, sizePrefix: ROOT });
-  return { state: at('state/'), published: at('published/') };
+  const limitBytes = () => (ROOT ? TRIAL_LIMIT_BYTES
+    : liveLimitBytes((key) => createB2Storage({ ...config, prefix: key, sizePrefix: key })));
+  return { state: at('state/'), published: at('published/'), limitBytes };
 }
 
 async function github(route, options = {}) {
@@ -81,19 +84,19 @@ async function minutesThisMonth(now) {
 
 async function trialAllowed(state, now) {
   if (ROOT !== 'trial/') return true;
-  const object = await state.getObject(ALLOWANCE);
+  const object = await state.getObject(TRIAL_ALLOWANCE_KEY);
   return Boolean(object) && Date.parse(JSON.parse(object.bytes.toString('utf8')).until) > now.getTime();
 }
 const NO_ALLOWANCE = 'no verified storage headroom for a trial; run trial-allowance with a key that sees the whole bucket';
 
 async function gate() {
   const { readPointer } = await import('../src/cloud-state.mjs');
-  const { state, published } = await stores();
+  const { state, published, limitBytes } = await stores();
   const now = new Date();
   // No count, no run: a failure here stops the job before it spends anything more.
   const minutes = await minutesThisMonth(now);
   const reason = await trialAllowed(state, now) ? skipReason({
-    pointer: await readPointer(state), minutes, bucketBytes: await published.bucketBytes(), now, force: env.FORCE === '1', limitBytes: limitBytesFor(ROOT),
+    pointer: await readPointer(state), minutes, bucketBytes: await published.bucketBytes(), now, force: env.FORCE === '1', limitBytes: await limitBytes(),
     writer: await writerOf(published, UNCLAIMED),
   }) : NO_ALLOWANCE;
   summary(reason ? `skipped: ${reason}` : `running; ${minutes} workflow minutes used this month before this run`);
@@ -146,7 +149,7 @@ async function capture(work, startedAt) {
   const collect = (mode, limit, watchdogMin) => inherit([repoFile('collector/collect.mjs')], {
     ...collectorEnv({ repo: REPO, work, out, mode, limit, watchdogMin }), COLLECTOR_VERSION: env.GITHUB_SHA ?? '',
   });
-  const limit = Number(env.CAPTURE_LIMIT || 15);
+  const limit = Number(env.CAPTURE_LIMIT || 12);
   await collect('new', limit, 40);
   const fresh = readRuns(stateDir).filter((run) => run.mode === 'new' && Date.parse(run.startedAt) >= startedAt);
   const taken = fresh.reduce((sum, run) => sum + run.counts.captured, 0);
@@ -196,23 +199,27 @@ async function cutAndPublishLocally(work, out) {
 async function run() {
   // A drill's zero threshold and comment belong to the trial, never to the live alert.
   if (env.FAIL_FOR_DRILL === '1' && ROOT !== 'trial/') throw new Error('a drill runs only under trial/');
-  if (env.FAIL_FOR_DRILL === '1') throw new Error('failing on purpose to check the alert');
+  if (env.FAIL_FOR_DRILL === '1') {
+    // The alert step comments for a drill only when the run got this far, not when setting it up failed.
+    if (env.GITHUB_OUTPUT) fs.appendFileSync(env.GITHUB_OUTPUT, 'drill=reached\n');
+    throw new Error('failing on purpose to check the alert');
+  }
   const cloud = await import('../src/cloud-state.mjs');
   const { loadDomainList } = await import('../src/capture-ingest.mjs');
   const { applySchema } = await import('../db/apply-schema.mjs');
-  const { state, published } = await stores();
+  const { state, published, limitBytes } = await stores();
   const startedAt = Date.now();
   const parent = path.resolve(env.CLOUD_WORK || env.RUNNER_TEMP || os.tmpdir());
   fs.mkdirSync(parent, { recursive: true });
   const work = fs.mkdtempSync(path.join(parent, 'capture-'));
   try {
-    await runIn(work, { cloud, loadDomainList, applySchema, state, published, startedAt });
+    await runIn(work, { cloud, loadDomainList, applySchema, state, published, limitBytes, startedAt });
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
 }
 
-async function runIn(work, { cloud, loadDomainList, applySchema, state, published, startedAt }) {
+async function runIn(work, { cloud, loadDomainList, applySchema, state, published, limitBytes, startedAt }) {
   // Checked before anything is spent; commitRun checks again before it writes.
   await assertWriter(published, WORKFLOW, UNCLAIMED);
   if (!await trialAllowed(state, new Date())) throw new Error(NO_ALLOWANCE);
@@ -277,7 +284,7 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
     library: next ?? live,
   });
   const uploaded = await cloud.commitRun({
-    state, published, libraryMd5, manifest, files, limitBytes: limitBytesFor(ROOT), unclaimed: UNCLAIMED,
+    state, published, libraryMd5, manifest, files, limitBytes: await limitBytes(), unclaimed: UNCLAIMED,
     database: fs.readFileSync(databaseFile),
     storeDir: next ? path.join(work, 'staging') : null,
   });
@@ -324,28 +331,47 @@ async function alert() {
 // ---------- handover, run by a person's machine ----------
 async function handover(options) {
   const cloud = await import('../src/cloud-state.mjs');
-  const { state, published } = await stores();
+  const { state, published, limitBytes } = await stores();
   if (!options.replace && !options['dry-run'] && await cloud.readPointer(state)) {
     throw new Error('state is already saved in the bucket; --replace starts again from this machine');
   }
-  if (options['dry-run']) return saveFromMachine(options, { cloud, state, published });
-  const before = await writerOf(published, UNCLAIMED);
-  if (ROOT === '' && before === WORKFLOW) {
-    throw new Error('the workflow is the writer, so this machine may be behind it; run give-back first');
-  }
-  // Neither side publishes while the state moves.
-  await setWriter(published, SWITCHING);
-  try {
-    await saveFromMachine(options, { cloud, state, published });
-  } catch (error) {
-    await setWriter(published, before);
-    throw error;
-  }
-  await setWriter(published, WORKFLOW);
-  log('the workflow is now the writer');
+  if (options['dry-run']) return saveFromMachine(options, { cloud, state, published, limitBytes });
+  await withMachineLock(async () => {
+    const before = await writerOf(published, UNCLAIMED);
+    if (ROOT === '' && before === WORKFLOW) {
+      throw new Error('the workflow is the writer, so this machine may be behind it; run give-back first');
+    }
+    // Neither side publishes while the state moves.
+    await setWriter(published, SWITCHING);
+    try {
+      await saveFromMachine(options, { cloud, state, published, limitBytes });
+    } catch (error) {
+      await setWriter(published, before);
+      throw error;
+    }
+    await setWriter(published, WORKFLOW);
+    log('the workflow is now the writer');
+  });
 }
 
-async function saveFromMachine(options, { cloud, state, published }) {
+// Holding the data service's lock means no upload from this machine is under way or can start, and no other change of
+// writer either. Closing the connection releases it. A trial has no machine side.
+async function withMachineLock(work) {
+  if (ROOT !== '') return work();
+  const { default: pg } = await import('pg');
+  const { DEFAULT_DATABASE_URL } = await import('../db/apply-schema.mjs');
+  const db = new pg.Client({ connectionString: env.DATABASE_URL || DEFAULT_DATABASE_URL });
+  await db.connect();
+  try {
+    const { rows: [lock] } = await db.query('SELECT pg_try_advisory_lock(hashtext($1)) AS got', [MACHINE_LOCK]);
+    if (!lock.got) throw new Error('the data service or another change of writer is running on this machine; wait for it to end');
+    return await work();
+  } finally {
+    await db.end();
+  }
+}
+
+async function saveFromMachine(options, { cloud, state, published, limitBytes }) {
   if (!options['dry-run'] && !await trialAllowed(state, new Date())) throw new Error(NO_ALLOWANCE);
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'handover-'));
   try {
@@ -383,7 +409,7 @@ async function saveFromMachine(options, { cloud, state, published }) {
     const bytes = database ? fs.readFileSync(database) : null;
     if (options['dry-run']) return log(`dry run: would save ${manifest.id} (database ${bytes?.length ?? 0} bytes, files ${files.length} bytes); nothing was written`);
     await cloud.commitRun({
-      state, published, libraryMd5, manifest, database: bytes, files, limitBytes: limitBytesFor(ROOT), writer: SWITCHING, unclaimed: UNCLAIMED,
+      state, published, libraryMd5, manifest, database: bytes, files, limitBytes: await limitBytes(), writer: SWITCHING, unclaimed: UNCLAIMED,
     });
     log(`saved ${manifest.id}: ${manifest.products} products, ${manifest.screens} screens`);
   } finally {
@@ -444,20 +470,59 @@ async function fetchState(folder) {
   log(`downloaded state ${loaded.pointer.set} into ${folder}`);
 }
 
-// Makes the machine the writer: the workflow publishes nothing from here on, even a run already under way.
+// Stops the workflow from writing and downloads what it saved. The machine stays unable to write until resume-machine has checked
+// the restore, or an older staged library could replace the newer one.
 async function giveBack(folder) {
   if (!folder) throw new Error('name a folder to download the state into');
   const { published } = await stores();
-  const before = await writerOf(published, UNCLAIMED);
-  await setWriter(published, SWITCHING);
-  try {
-    await fetchState(folder);
-  } catch (error) {
-    await setWriter(published, before);
-    throw error;
+  await withMachineLock(async () => {
+    const before = await writerOf(published, UNCLAIMED);
+    // Marked before the runs are listed: a run that starts later sees it and writes nothing.
+    await setWriter(published, SWITCHING);
+    try {
+      await assertNoRunUnderWay();
+      await fetchState(folder);
+    } catch (error) {
+      await setWriter(published, before);
+      throw error;
+    }
+    log('neither side writes now; restore this download, then run resume-machine');
+  });
+}
+
+// A run that read the marker before it changed may still be about to write.
+async function assertNoRunUnderWay() {
+  if (ROOT !== '') return;
+  for (const status of ['requested', 'waiting', 'pending', 'queued', 'in_progress']) {
+    const { workflow_runs: runs } = await github(`/actions/runs?status=${status}&per_page=100`);
+    const run = runs.find((each) => each.path.startsWith('.github/workflows/capture.yml'));
+    if (run) throw new Error(`Capture run ${run.id} is ${status}; wait until it ends or cancel it, then run give-back again`);
   }
-  await setWriter(published, MACHINE);
-  log('the machine is now the writer');
+}
+
+// The same check handover makes, on the restored database: it can rebuild everything that is live.
+async function resumeMachine() {
+  const cloud = await import('../src/cloud-state.mjs');
+  const { published } = await stores();
+  if (ROOT === '' && !env.PUBLISHED_STORE) throw new Error("set PUBLISHED_STORE to the data service's staging folder");
+  await withMachineLock(async () => {
+    const writer = await writerOf(published, UNCLAIMED);
+    if (writer !== SWITCHING) throw new Error(`run give-back first; the writer is ${writer}`);
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'resume-'));
+    try {
+      const database = path.join(scratch, 'database.dump');
+      await dumpDatabase(database);
+      const live = JSON.parse((await published.get('library.json')).toString('utf8'));
+      await checkDumpRebuilds({ database, live, published, scratch });
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+    // The data service prefers its staged library.json to the live one, and this one is older.
+    const staged = env.PUBLISHED_STORE && path.join(env.PUBLISHED_STORE, 'library.json');
+    if (staged && fs.existsSync(staged)) fs.renameSync(staged, `${staged}.before-resume`);
+    await setWriter(published, MACHINE);
+    log('the machine is now the writer');
+  });
 }
 
 // Run by a person's machine with the bucket's own key: a trial's key cannot measure the rest of the bucket.
@@ -468,7 +533,7 @@ async function grantTrialAllowance() {
   const held = await createB2Storage(b2ConfigFromEnv()).bucketBytes();
   if (!hasTrialHeadroom(held)) throw new Error(`no room for a trial: the bucket holds ${held} bytes`);
   const until = new Date(Date.now() + TRIAL_ALLOWANCE_DAYS * 86_400_000).toISOString();
-  await state.put(ALLOWANCE, Buffer.from(`${JSON.stringify({ until, bucketBytes: held })}\n`), 'application/json');
+  await state.put(TRIAL_ALLOWANCE_KEY, Buffer.from(`${JSON.stringify({ until, bucketBytes: held })}\n`), 'application/json');
   log(`a trial may write until ${until}`);
 }
 
@@ -476,9 +541,9 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { 'dry-run': { type: 'boolean', default: false }, replace: { type: 'boolean', default: false }, 'trial-queue': { type: 'string' } },
 });
-const commands = { gate, run, alert, handover: () => handover(values), 'fetch-state': () => fetchState(positionals[1]), 'give-back': () => giveBack(positionals[1]), 'trial-allowance': grantTrialAllowance };
+const commands = { gate, run, alert, handover: () => handover(values), 'fetch-state': () => fetchState(positionals[1]), 'give-back': () => giveBack(positionals[1]), 'resume-machine': resumeMachine, 'trial-allowance': grantTrialAllowance };
 if (!Object.hasOwn(commands, positionals[0] ?? '')) {
-  console.error('usage: node scripts/cloud-run.mjs gate|run|alert|handover [--dry-run] [--replace] [--trial-queue <file>] | fetch-state|give-back <folder> | trial-allowance');
+  console.error('usage: node scripts/cloud-run.mjs gate|run|alert|handover [--dry-run] [--replace] [--trial-queue <file>] | fetch-state|give-back <folder> | resume-machine | trial-allowance');
   process.exit(2);
 }
 await commands[positionals[0]]();

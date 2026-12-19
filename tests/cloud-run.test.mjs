@@ -11,9 +11,10 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { clearTrialLeftovers, commitRun, loadState, lossProblem, movePointer, pruneSets, readPointer, saveSet, manifestOf, setIdOf, KEPT_SETS } from '../src/cloud-state.mjs';
-import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, forgetFailedHosts, limitBytesFor, minutesOfRuns, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, hasTrialHeadroom, seedRefreshDue, skipReason, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, forgetFailedHosts, liveLimitBytes, minutesOfRuns, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, hasTrialHeadroom, seedRefreshDue, skipReason, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
 import { createB2Storage, md5Of } from '../src/storage.mjs';
-import { setWriter, writerOf, MACHINE, SWITCHING, WORKFLOW } from '../src/writer.mjs';
+import { setWriter, writerOf, MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW } from '../src/writer.mjs';
+import { freshTestStore } from './support/test-store.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -274,6 +275,7 @@ test('a run that cannot count this month\'s minutes does not go ahead', async (t
 function s3(req, res, { objects = {}, sizes = [] } = {}) {
   const url = new URL(req.url, 'http://bucket');
   if (url.searchParams.has('versions')) {
+    if (typeof sizes === 'function') sizes = sizes(url.searchParams.get('prefix') ?? '');
     res.writeHead(200, { 'Content-Type': 'application/xml' });
     return res.end(`<ListVersionsResult>${sizes.map((size) => `<Version><Key>k</Key><Size>${size}</Size></Version>`).join('')}<IsTruncated>false</IsTruncated></ListVersionsResult>`);
   }
@@ -320,20 +322,93 @@ test('a trial is allowed to write only after the whole bucket is found to have r
   assert.deepEqual(Object.keys(objects), ['trial/state/allowance.json']);
 });
 
-test('handover and give-back move the writer, and a failed one leaves it where it was', async (t) => {
-  const answer = (req, res) => s3(req, res, {
-    objects: req.url.startsWith('/b/published/writer.json') ? { 'published/writer.json': JSON.stringify({ writer: WORKFLOW }) } : {},
+// The approved one-writer rule (ADR 0011). B2 has no conditional write, so authority moves only once the old side has
+// ended, and the machine gets it back only after its restore is checked.
+test('the writer moves only when the old side has ended, and back to the machine only after a checked restore', async (t) => {
+  const store = await freshTestStore();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-back-'));
+  t.after(async () => { await store.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  let writer = WORKFLOW;
+  let running = [];
+  const ask = (name, args = [], env = {}) => command(t, name, {
+    args,
+    env: { GITHUB_REF: '', DATABASE_URL: store.databaseUrl, PUBLISHED_STORE: dir, ...env },
+    answer: (req, res) => {
+      if (req.url.startsWith('/repos/')) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ workflow_runs: req.url.includes('status=in_progress') ? running : [] }));
+      }
+      return s3(req, res, { objects: {
+        'published/writer.json': JSON.stringify({ writer }), 'published/library.json': '{"products":[],"screens":[]}',
+        'state/pointer.json': '{"set":"s1","libraryMd5":"e"}', 'state/sets/s1/database.dump': 'dump', 'state/sets/s1/files.tar.gz': 'files',
+      } });
+    },
   });
   const moves = ({ requests }) => requests.filter((request) => request.method === 'PUT').map((request) => /"writer":"(\w+)"/.exec(request.body)[1]);
-  const handover = await command(t, 'handover', { args: ['--replace'], env: { GITHUB_REF: '' }, answer });
-  assert.match(handover.stderr, /give-back first/);
-  assert.deepEqual(moves(handover), []);
+  const download = path.join(dir, 'state');
+  const ci = { id: 1, path: '.github/workflows/ci.yml' };
 
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-back-'));
+  // an upload or another change of writer is under way on this machine
+  await store.db.query('SELECT pg_advisory_lock(hashtext($1))', [MACHINE_LOCK]);
+  for (const [name, args] of [['handover', ['--replace']], ['give-back', [download]], ['resume-machine', []]]) {
+    const held = await ask(name, args);
+    assert.match(held.stderr, /running on this machine/, name);
+    assert.deepEqual(moves(held), [], name);
+  }
+  await store.db.query('SELECT pg_advisory_unlock_all()');
+
+  const ahead = await ask('handover', ['--replace']);
+  assert.match(ahead.stderr, /give-back first/);
+  assert.deepEqual(moves(ahead), []);
+  assert.match((await ask('resume-machine')).stderr, /run give-back first/);
+
+  running = [ci, { id: 2, path: '.github/workflows/capture.yml' }];
+  const early = await ask('give-back', [download]);
+  assert.match(early.stderr, /Capture run 2 is in_progress/);
+  assert.deepEqual(moves(early), [SWITCHING, WORKFLOW]);
+  assert.equal(fs.existsSync(download), false);
+
+  running = [ci];
+  const back = await ask('give-back', [download]);
+  assert.equal(back.failed, false, back.stderr);
+  assert.deepEqual(moves(back), [SWITCHING]);
+
+  // the restore cannot be checked here, so the machine does not get to write
+  writer = SWITCHING;
+  const unchecked = await ask('resume-machine');
+  assert.match(unchecked.stderr, /set PG_CONTAINER/);
+  assert.deepEqual(moves(unchecked), []);
+});
+
+// The approved 9 GB ceiling covers the live side and a trial together.
+test('a live run leaves room for what an allowed trial has yet to write', async (t) => {
+  const until = (date) => `{"until":"${date}"}`;
+  for (const [allowance, expected] of [[until('2000-01-01T00:00:00Z'), /running;/], [until('2999-01-01T00:00:00Z'), /skipped: the bucket holds/]]) {
+    const result = await command(t, 'gate', {
+      answer: (req, res) => (req.url.startsWith('/repos/')
+        ? (res.writeHead(200, { 'Content-Type': 'application/json' }), res.end('{"total_count":0,"workflow_runs":[]}'))
+        : s3(req, res, {
+          objects: { 'state/pointer.json': '{"publishedAt":"2000-01-01T00:00:00Z"}', 'published/writer.json': '{"writer":"workflow"}', 'trial/state/allowance.json': allowance },
+          sizes: (prefix) => (prefix === 'trial/' ? [] : [FREE_TIER_LIMIT_BYTES - 1000]),
+        })),
+    });
+    assert.match(result.stdout, expected, result.stderr);
+  }
+  // only what the trial has not written yet is held back; what it wrote is already counted in the bucket
+  const at = () => ({ getObject: async () => ({ bytes: Buffer.from(until('2999-01-01T00:00:00Z')) }), bucketBytes: async () => 100 });
+  assert.equal(await liveLimitBytes(at), FREE_TIER_LIMIT_BYTES - TRIAL_LIMIT_BYTES + 100);
+});
+
+// The drill's comment must mean the deliberate failure happened (ADR 0011).
+test('a drill says it got to its deliberate failure, and a run that fails setting up does not', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-drill-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const back = await command(t, 'give-back', { args: [path.join(dir, 'state')], env: { GITHUB_REF: '' }, answer });
-  assert.match(back.stderr, /no state is saved/);
-  assert.deepEqual(moves(back), [SWITCHING, WORKFLOW]);
+  for (const [root, reached] of [['', false], ['trial/', true]]) {
+    const output = path.join(dir, `output-${reached}`);
+    const result = await command(t, 'run', { env: { FAIL_FOR_DRILL: '1', B2_ROOT: root, GITHUB_REF: '', GITHUB_OUTPUT: output }, answer: (req, res) => res.end('{}') });
+    assert.equal(result.failed, true);
+    assert.equal(fs.existsSync(output) && fs.readFileSync(output, 'utf8') === 'drill=reached\n', reached, result.stderr);
+  }
 });
 
 test('a drill cannot run against the live data', async (t) => {
@@ -372,9 +447,7 @@ test('a run is skipped after a publish within 18 hours and at the cost limits, w
   assert.equal(ask({ force: true, bucketBytes: FREE_TIER_LIMIT_BYTES - 1 }), null);
   assert.match(ask({ force: true, bucketBytes: FREE_TIER_LIMIT_BYTES }), /bucket holds/);
   assert.match(ask({ force: true, writer: MACHINE }), /writer is machine/);
-  assert.match(ask({ force: true, bucketBytes: limitBytesFor('trial/'), limitBytes: limitBytesFor('trial/') }), /bucket holds/);
-  assert.equal(limitBytesFor(''), FREE_TIER_LIMIT_BYTES);
-  assert.equal(limitBytesFor('trial/'), TRIAL_LIMIT_BYTES);
+  assert.match(ask({ force: true, bucketBytes: TRIAL_LIMIT_BYTES, limitBytes: TRIAL_LIMIT_BYTES }), /bucket holds/);
   // a trial is granted only with room for twice its share
   assert.equal(hasTrialHeadroom(FREE_TIER_LIMIT_BYTES - 2 * TRIAL_LIMIT_BYTES), true);
   assert.equal(hasTrialHeadroom(FREE_TIER_LIMIT_BYTES - 2 * TRIAL_LIMIT_BYTES + 1), false);

@@ -1,10 +1,13 @@
 // Which side may replace library.json and move the state pointer: the scheduled workflow or the machine that ran the
 // capture before it (ADR 0011). published/writer.json holds it, where both sides' keys can read it. B2 has no
-// conditional write, so each writer reads it again right before it writes. `published` is a storage scoped to published/.
+// conditional write, so the marker cannot stop a write already past its last read: authority moves only once the old
+// side's work has ended (MACHINE_LOCK here, the run list in scripts/cloud-run.mjs). `published` is scoped to published/.
 export const WORKFLOW = 'workflow';
 export const MACHINE = 'machine';
 export const SWITCHING = 'switching'; // state is moving between the two; neither publishes
 export const WRITER_KEY = 'writer.json';
+// The Postgres advisory lock the machine's data service holds for its whole run, and a change of writer holds too.
+export const MACHINE_LOCK = 'thai-ui-library data-service';
 
 // Who writes a prefix nobody has claimed yet: the machine published the live one first; a trial has only the workflow.
 export const unclaimedWriter = (root) => (root === 'trial/' ? WORKFLOW : MACHINE);
