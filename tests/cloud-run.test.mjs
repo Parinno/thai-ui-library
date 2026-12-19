@@ -248,7 +248,7 @@ async function command(t, name, { repo = REPO, answer, env = {}, args = [], node
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (chunk) => { body += chunk; });
-    req.on('end', () => { requests.push({ method: req.method, url: req.url, body }); answer(req, res); });
+    req.on('end', () => { requests.push({ method: req.method, url: req.url, body }); req.body = body; answer(req, res); });
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   t.after(() => { server.closeAllConnections(); server.close(); });
@@ -280,7 +280,7 @@ function s3(req, res, { objects = {}, sizes = [] } = {}) {
     return res.end(`<ListVersionsResult>${sizes.map((size) => `<Version><Key>k</Key><Size>${size}</Size></Version>`).join('')}<IsTruncated>false</IsTruncated></ListVersionsResult>`);
   }
   const key = url.pathname.slice('/b/'.length);
-  if (req.method === 'PUT') objects[key] = '';
+  if (req.method === 'PUT') objects[key] = /\{.*\}/.exec(req.body)?.[0] ?? '';
   else if (!(key in objects)) { res.writeHead(404, { 'Content-Type': 'application/xml' }); return res.end('<Error><Code>NoSuchKey</Code></Error>'); }
   res.writeHead(200, { ETag: '"e"' });
   res.end(req.method === 'GET' ? objects[key] : '');
@@ -308,23 +308,59 @@ globalThis.Date = class extends Real { constructor(...a) { super(...(a.length ? 
   assert.match(result.stdout, /running; 90 workflow minutes used/, result.stderr);
 });
 
-test('a trial is allowed to write only after the whole bucket is found to have room', async (t) => {
+// The approved 9 GB ceiling: room for a trial is granted only while no live write is under way.
+test('a trial is allowed to write only after the whole bucket is found to have room and no live write is under way', async (t) => {
+  const store = await freshTestStore();
+  t.after(() => store.close());
   const objects = {};
-  const sizes = [FREE_TIER_LIMIT_BYTES];
-  const ask = (name) => command(t, name, { env: { GITHUB_REF: '', B2_ROOT: 'trial/' }, answer: (req, res) => (req.url.startsWith('/repos/')
-    ? (res.writeHead(200, { 'Content-Type': 'application/json' }), res.end('{"total_count":0,"workflow_runs":[]}'))
-    : s3(req, res, { objects, sizes })) });
-  assert.match((await ask('trial-allowance')).stderr, /no room for a trial/);
+  const sizes = [0];
+  let running = 0;
+  const ask = (name) => command(t, name, {
+    env: { GITHUB_REF: '', B2_ROOT: 'trial/', DATABASE_URL: store.databaseUrl },
+    answer: (req, res) => (req.url.startsWith('/repos/')
+      ? (res.writeHead(200, { 'Content-Type': 'application/json' }), res.end(JSON.stringify({ total_count: req.url.includes('status=in_progress') ? running : 0, workflow_runs: [] })))
+      : s3(req, res, { objects, sizes })),
+  });
+  const refused = async (why) => {
+    assert.match((await ask('trial-allowance')).stderr, why);
+    assert.match((await ask('gate')).stdout, /no verified storage headroom/);
+  };
+
+  // the machine's data service is uploading
+  await store.db.query('SELECT pg_advisory_lock(hashtext($1))', [MACHINE_LOCK]);
+  await refused(/running on this machine/);
   assert.deepEqual(objects, {});
-  assert.match((await ask('gate')).stdout, /no verified storage headroom/);
+  await store.db.query('SELECT pg_advisory_unlock_all()');
+  // a workflow run is under way
+  running = 1;
+  await refused(/Capture run is in_progress/);
+  running = 0;
+  sizes[0] = FREE_TIER_LIMIT_BYTES;
+  await refused(/no room for a trial/);
   sizes[0] = 0;
   assert.equal((await ask('trial-allowance')).failed, false);
-  assert.deepEqual(Object.keys(objects), ['trial/state/allowance.json']);
-  // a run could still be writing when an allowance this close to its end runs out
-  objects['trial/state/allowance.json'] = JSON.stringify({ until: new Date(Date.now() + 60 * 60_000).toISOString() });
-  assert.match((await ask('gate')).stdout, /no verified storage headroom/);
-  objects['trial/state/allowance.json'] = JSON.stringify({ until: new Date(Date.now() + 120 * 60_000).toISOString() });
   assert.match((await ask('gate')).stdout, /no state has been handed over/);
+});
+
+// The approved 9 GB ceiling: the live side stops leaving room when the allowance ends, so the trial must stop writing.
+test('a trial whose allowance ends while it writes writes nothing more', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-trial-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const queue = path.join(dir, 'queue.jsonl');
+  fs.writeFileSync(queue, 'https://a.test/\n');
+  let asked = 0;
+  const objects = {};
+  const result = await command(t, 'handover', {
+    args: ['--trial-queue', queue], env: { GITHUB_REF: '', B2_ROOT: 'trial/' },
+    // valid when the command starts and at its first write, over from then on
+    answer: (req, res) => {
+      if (req.method === 'GET' && req.url.startsWith('/b/trial/state/allowance.json')) objects['trial/state/allowance.json'] = `{"until":"${++asked <= 2 ? '2999' : '2000'}-01-01T00:00:00Z"}`;
+      return s3(req, res, { objects });
+    },
+  });
+  assert.match(result.stderr, /no verified storage headroom/);
+  const written = result.requests.filter((request) => request.method === 'PUT' && request.url.includes('/state/')).map((request) => request.url.split('?')[0].split('/').at(-1));
+  assert.deepEqual(written, ['files.tar.gz']);
 });
 
 // The approved one-writer rule (ADR 0011). B2 has no conditional write, so authority moves only once the old side has
@@ -408,6 +444,10 @@ test('a live run leaves room for what an allowed trial has yet to write', async 
     });
     assert.match(result.stdout, expected, result.stderr);
   }
+  // a write the trial started just before the end may still be landing
+  const ended = () => ({ getObject: async () => ({ bytes: Buffer.from(until('2026-01-01T00:00:00Z')) }), bucketBytes: async () => 0 });
+  assert.equal(await liveLimitBytes(ended, new Date('2026-01-01T00:14:00Z')), FREE_TIER_LIMIT_BYTES - TRIAL_LIMIT_BYTES);
+  assert.equal(await liveLimitBytes(ended, new Date('2026-01-01T00:16:00Z')), FREE_TIER_LIMIT_BYTES);
   // only what the trial has not written yet is held back; what it wrote is already counted in the bucket
   const at = () => ({ getObject: async () => ({ bytes: Buffer.from(until('2999-01-01T00:00:00Z')) }), bucketBytes: async () => 100 });
   assert.equal(await liveLimitBytes(at), FREE_TIER_LIMIT_BYTES - TRIAL_LIMIT_BYTES + 100);

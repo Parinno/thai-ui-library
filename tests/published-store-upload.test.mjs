@@ -6,7 +6,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { md5Of } from '../src/storage.mjs';
 import { uploadPublishedStore } from '../src/published-store-upload.mjs';
-import { TRIAL_LIMIT_BYTES } from '../src/cloud-gates.mjs';
 
 function fakeBucket(existing = {}, otherBytes = 0) {
   const objects = new Map(Object.entries(existing));
@@ -65,15 +64,5 @@ test('refuses before sending anything when the bucket would pass the limit', asy
   const storeDir = storeWith({ 'images/full/a.jpg': 'aaa' });
   const bucket = fakeBucket({}, 100);
   await assert.rejects(uploadPublishedStore({ storage: bucket, storeDir, limitBytes: 105 }), /refusing to upload/);
-  assert.deepEqual(bucket.puts, []);
-});
-
-// The approved 9 GB ceiling: an upload under way when a trial is granted must fit in the room the grant left.
-test('one upload adds no more than the share a trial grant leaves free for it', async (t) => {
-  const storeDir = storeWith({ 'images/full/a.jpg': '' });
-  t.after(() => fs.rmSync(storeDir, { recursive: true, force: true }));
-  fs.truncateSync(path.join(storeDir, 'images/full/a.jpg'), TRIAL_LIMIT_BYTES);
-  const bucket = fakeBucket();
-  await assert.rejects(uploadPublishedStore({ storage: bucket, storeDir }), /one upload may add/);
   assert.deepEqual(bucket.puts, []);
 });

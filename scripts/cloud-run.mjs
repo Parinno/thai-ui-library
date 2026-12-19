@@ -30,7 +30,6 @@ const repoFile = (name) => path.join(REPO, name);
 const env = process.env;
 const ROOT = env.B2_ROOT ?? '';
 const UNCLAIMED = unclaimedWriter(ROOT);
-const RUN_LIMIT_MINUTES = 90; // timeout-minutes of the workflow's job
 const LABELS = ['collector', 'collector-backfill', 'seed-refresh', 'data-service-after-collector'].map((name) => `com.parin.thai-ui-library.${name}`);
 
 const log = (line) => console.log(`[cloud-run] ${line}`);
@@ -86,10 +85,21 @@ async function minutesThisMonth(now) {
 async function trialAllowed(state, now) {
   if (ROOT !== 'trial/') return true;
   const object = await state.getObject(TRIAL_ALLOWANCE_KEY);
-  // The live side stops leaving room at `until`, so a trial starts only if it must have ended by then.
-  return Boolean(object) && Date.parse(JSON.parse(object.bytes.toString('utf8')).until) > now.getTime() + RUN_LIMIT_MINUTES * 60_000;
+    return Boolean(object) && Date.parse(JSON.parse(object.bytes.toString('utf8')).until) > now.getTime();
 }
 const NO_ALLOWANCE = 'no verified storage headroom for a trial; run trial-allowance with a key that sees the whole bucket';
+
+// Asked again before every write of a trial, which may outlive the allowance it started under.
+function whileAllowed(store, state) {
+  if (ROOT !== 'trial/') return store;
+  return {
+    ...store,
+    async put(...args) {
+      if (!await trialAllowed(state, new Date())) throw new Error(NO_ALLOWANCE);
+      return store.put(...args);
+    },
+  };
+}
 
 async function gate() {
   const { readPointer } = await import('../src/cloud-state.mjs');
@@ -217,7 +227,7 @@ async function run() {
   fs.mkdirSync(parent, { recursive: true });
   const work = fs.mkdtempSync(path.join(parent, 'capture-'));
   try {
-    await runIn(work, { cloud, loadDomainList, applySchema, state, published, limitBytes, startedAt });
+    await runIn(work, { cloud, loadDomainList, applySchema, state: whileAllowed(state, state), published: whileAllowed(published, state), limitBytes, startedAt });
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
@@ -350,7 +360,7 @@ async function handover(options) {
     // Neither side publishes while the state moves.
     await setWriter(published, SWITCHING);
     try {
-      await saveFromMachine(options, { cloud, state, published, limitBytes });
+      await saveFromMachine(options, { cloud, state: whileAllowed(state, state), published: whileAllowed(published, state), limitBytes });
     } catch (error) {
       await setWriter(published, before);
       throw error;
@@ -361,9 +371,9 @@ async function handover(options) {
 }
 
 // Holding the data service's lock means no upload from this machine is under way or can start, and no other change of
-// writer either. Closing the connection releases it. A trial has no machine side.
-async function withMachineLock(work) {
-  if (ROOT !== '') return work();
+// writer either. Closing the connection releases it. A trial's own writer has no machine side (`root` 'trial/').
+async function withMachineLock(work, root = ROOT) {
+  if (root !== '') return work();
   const { default: pg } = await import('pg');
   const { DEFAULT_DATABASE_URL } = await import('../db/apply-schema.mjs');
   const db = new pg.Client({ connectionString: env.DATABASE_URL || DEFAULT_DATABASE_URL });
@@ -497,8 +507,8 @@ async function giveBack(folder) {
 }
 
 // A run that read the marker before it changed may still be about to write.
-async function assertNoRunUnderWay() {
-  if (ROOT !== '') return;
+async function assertNoRunUnderWay(root = ROOT) {
+  if (root !== '') return;
   for (const status of ['requested', 'waiting', 'pending', 'queued', 'in_progress']) {
     const { total_count: count } = await github(`/actions/workflows/capture.yml/runs?status=${status}&per_page=1`);
     if (count) throw new Error(`a Capture run is ${status}; wait until it ends or cancel it, then try again`);
@@ -532,16 +542,27 @@ async function resumeMachine() {
   });
 }
 
-// Run by a person's machine with the bucket's own key: a trial's key cannot measure the rest of the bucket.
+// Run by a person's machine with the bucket's own key: a trial's key cannot measure the rest of the bucket. A live
+// write that had already passed its storage check would not leave the trial room, so none may be under way.
 async function grantTrialAllowance() {
   if (ROOT !== 'trial/') throw new Error('trial-allowance needs B2_ROOT=trial/');
   const { state } = await stores();
   const { createB2Storage, b2ConfigFromEnv } = await import('../src/storage.mjs');
-  const held = await createB2Storage(b2ConfigFromEnv()).bucketBytes();
-  if (!hasTrialHeadroom(held)) throw new Error(`no room for a trial: the bucket holds ${held} bytes`);
-  const until = new Date(Date.now() + TRIAL_ALLOWANCE_DAYS * 86_400_000).toISOString();
-  await state.put(TRIAL_ALLOWANCE_KEY, Buffer.from(`${JSON.stringify({ until, bucketBytes: held })}\n`), 'application/json');
-  log(`a trial may write until ${until}`);
+  const allow = (until) => state.put(TRIAL_ALLOWANCE_KEY, Buffer.from(`${JSON.stringify({ until })}\n`), 'application/json');
+  await withMachineLock(async () => {
+    const until = new Date(Date.now() + TRIAL_ALLOWANCE_DAYS * 86_400_000).toISOString();
+    // Written before the checks: a live write that starts after it leaves the room.
+    await allow(until);
+    try {
+      await assertNoRunUnderWay('');
+      const held = await createB2Storage(b2ConfigFromEnv()).bucketBytes();
+      if (!hasTrialHeadroom(held)) throw new Error(`no room for a trial: the bucket holds ${held} bytes`);
+    } catch (error) {
+      await allow(new Date(0).toISOString());
+      throw error;
+    }
+    log(`a trial may write until ${until}`);
+  }, '');
 }
 
 const { values, positionals } = parseArgs({
