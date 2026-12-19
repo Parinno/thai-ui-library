@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { EXCLUDED, excludedReason } from './category-rules.mjs';
 
 // Same rule as the published sample (gallery-mvp publisher/screen_cutter.py), in image pixels.
 export const TILE_HEIGHT = 2576;
@@ -61,9 +62,18 @@ export function isBlockedRecord(record) {
 // The collector's device profiles (collector/page-capture.mjs VIEWPORTS). A shot can be wider than the viewport when the page overflows.
 const DEVICE_PROFILE = { desktop: { cssWidth: 1440, deviceScaleFactor: 1 }, mobile: { cssWidth: 390, deviceScaleFactor: 2 } };
 
+// Why the exclusion rule drops a site, judged on its domain and home page. A line in the category override file
+// decides instead of the rule, either way: it is how a wrongly dropped site is let back in.
+function exclusionOf(host, reading, overrides) {
+  const listed = Object.keys(overrides).find((domain) => inDomainList([domain], host));
+  if (listed) return overrides[listed] === EXCLUDED ? 'category override' : null;
+  return excludedReason({ domain: host, ...reading });
+}
+
 // Picks the shots worth recording. Returns { shots, skipped }.
-// Skipped: probes, failed or blocked pages, every page of a site whose home failed, blocklisted and quarantined hosts.
-export function usableShots(captureDir, { blocklist = new Set(), quarantine = new Set() } = {}) {
+// Skipped: probes, failed or blocked pages, every page of a site whose home failed, blocklisted and quarantined hosts, and sites
+// the exclusion rule drops, so no Screen is ever cut from them.
+export function usableShots(captureDir, { blocklist = new Set(), quarantine = new Set(), overrides = {} } = {}) {
   const { sites = [], results = [] } = JSON.parse(fs.readFileSync(path.join(captureDir, 'results.json'), 'utf8'));
   const hardFailed = new Set(sites.filter((site) => site.hardFail || (site.mainBlocked && site.stealthBlocked !== false)).map((site) => site.site));
   const lastRecordOfFile = new Map();
@@ -71,6 +81,15 @@ export function usableShots(captureDir, { blocklist = new Set(), quarantine = ne
     if (!['desktop', 'mobile'].includes(record.viewport)) continue;
     lastRecordOfFile.set(`${record.site}__${record.pageKind}__${record.viewport}.jpg`, record);
   }
+  // the collector's home reading; a capture folder written before it was kept has only the home page's record
+  const readings = new Map();
+  for (const record of results) if (record.pageKind === 'home' && record.title) readings.set(record.site, record);
+  for (const { site, homeReading } of sites) if (homeReading?.title) readings.set(site, homeReading);
+  const exclusions = new Map();
+  const excluded = (site) => {
+    if (!exclusions.has(site)) exclusions.set(site, exclusionOf(String(site).toLowerCase(), readings.get(site), overrides));
+    return exclusions.get(site);
+  };
   const shots = [];
   const skipped = [];
   for (const [file, record] of lastRecordOfFile) {
@@ -78,6 +97,7 @@ export function usableShots(captureDir, { blocklist = new Set(), quarantine = ne
     const reason = inDomainList(blocklist, host) ? 'blocklisted'
       : inDomainList(quarantine, host) ? 'quarantined'
       : hardFailed.has(record.site) ? 'site failed'
+      : excluded(record.site) ? `excluded: ${excluded(record.site)}`
       : isBlockedRecord(record) ? 'page blocked'
       : !['ok', 'clipped'].includes(record.shot) ? 'no shot'
       : !fs.existsSync(path.join(captureDir, 'shots', file)) ? 'shot file missing'
@@ -125,8 +145,8 @@ function captureFacts(captureName, captureDir, file, record, size, capturedAt, r
 // One shot = one transaction, so an interrupted ingest leaves whole shots or nothing.
 // captureName defaults to the folder name (the collector's YYYY-MM-DD); pass one when the folder is a generic "out".
 // knownHashes: see knownShotHashes. A shot whose bytes are already ingested from another capture is skipped too.
-export async function ingestCapture({ db, storage, captureDir, captureName = path.basename(path.resolve(captureDir)), blocklist, quarantine, knownHashes = new Set() }) {
-  const { shots, skipped } = usableShots(captureDir, { blocklist, quarantine });
+export async function ingestCapture({ db, storage, captureDir, captureName = path.basename(path.resolve(captureDir)), blocklist, quarantine, overrides, knownHashes = new Set() }) {
+  const { shots, skipped } = usableShots(captureDir, { blocklist, quarantine, overrides });
   const report = { capture: captureName, folder: path.resolve(captureDir), shots: shots.length, newVersions: 0, alreadyIngested: 0, skipped, errors: [] };
 
   for (const { file, record } of shots) {
