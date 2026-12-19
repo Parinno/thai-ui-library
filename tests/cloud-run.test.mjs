@@ -11,7 +11,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { loadState, lossProblem, movePointer, pruneSets, readPointer, saveSet, manifestOf, setIdOf, KEPT_SETS } from '../src/cloud-state.mjs';
-import { ALERT_MARKER, alertDue, collectorEnv, minutesOfRuns, seedRefreshDue, skipReason, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, minutesOfRuns, seedRefreshDue, skipReason, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
 import { uploadPublishedStore, FREE_TIER_LIMIT_BYTES } from '../src/published-store-upload.mjs';
 import { md5Of } from '../src/storage.mjs';
 
@@ -151,6 +151,7 @@ test('the alert is raised after 48 quiet hours, once a day', () => {
   assert.equal(alertDue({ publishedAt: '2026-01-08T13:00:00Z', comments: [], now }), false);
   assert.equal(alertDue({ publishedAt, comments: [], now }), true);
   assert.equal(alertDue({ publishedAt, comments: [{ body: `${ALERT_MARKER}\nquiet`, created_at: '2026-01-10T01:00:00Z' }], now }), false);
+  assert.equal(alertDue({ publishedAt, comments: [{ body: `${TRIAL_ALERT_MARKER}\ntrial`, created_at: '2026-01-10T01:00:00Z' }], now }), true);
   assert.equal(alertDue({ publishedAt, comments: [{ body: 'an ordinary comment', created_at: '2026-01-10T01:00:00Z' }], now }), true);
 });
 

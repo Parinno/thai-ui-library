@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { ALERT_MARKER, alertDue, collectorEnv, hoursSince, minutesOfRuns, seedRefreshDue, skipReason } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, hoursSince, minutesOfRuns, seedRefreshDue, skipReason } from '../src/cloud-gates.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoFile = (name) => path.join(REPO, name);
@@ -166,6 +166,8 @@ async function cutAndPublishLocally(work, out) {
   const usable = report?.publish && !report.publish.error && !report.blur?.stillPending;
   const outcome = classifyOutcome({ exitCode: child.code, report });
   if (outcome.result !== 'done' && !usable) throw new Error(`the data service failed: ${outcome.reason}`);
+  // Saving state after most cuts failed would mark those sites as captured with nothing to show for them.
+  if (report.blur?.failed > report.blur?.done) throw new Error(`${report.blur.failed} of ${report.blur.pending} images could not be cut; nothing was published`);
   summary(`data service: ${JSON.stringify(summarize(report))}`);
   return report;
 }
@@ -268,14 +270,15 @@ async function alert() {
   const issue = env.ALERT_ISSUE || '73';
   const since = new Date(now.getTime() - 24 * 3_600_000).toISOString();
   const comments = await github(`/issues/${issue}/comments?since=${since}&per_page=100`);
-  if (!alertDue({ publishedAt, comments, now, afterHours: Number(env.ALERT_AFTER_HOURS ?? 48) })) return log('no alert due');
+  const marker = ROOT ? TRIAL_ALERT_MARKER : ALERT_MARKER;
+  if (!alertDue({ publishedAt, comments, now, marker, afterHours: Number(env.ALERT_AFTER_HOURS ?? 48) })) return log('no alert due');
   const age = publishedAt
     ? `Nothing new has been published for ${Math.floor(hoursSince(publishedAt, now))} hours.`
     : 'The saved capture state could not be read, so the last publish is unknown.';
   const runUrl = `https://github.com/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`;
   await github(`/issues/${issue}/comments`, {
     method: 'POST',
-    body: JSON.stringify({ body: `${ALERT_MARKER}\n${ROOT ? 'Trial: ' : ''}${age} The library stays as it was. See the [latest capture run](${runUrl}).` }),
+    body: JSON.stringify({ body: `${marker}\n${ROOT ? 'Trial: ' : ''}${age} The library stays as it was. See the [latest capture run](${runUrl}).` }),
   });
   summary(`commented on issue ${issue}`);
 }

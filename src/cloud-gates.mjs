@@ -9,6 +9,8 @@ export const MONTHLY_MINUTE_LIMIT = 1600;
 export const ALERT_AFTER_HOURS = 48;
 export const ALERT_REPEAT_HOURS = 24;
 export const ALERT_MARKER = '<!-- capture-alert -->';
+// A trial's comment must not stand in for a real alert.
+export const TRIAL_ALERT_MARKER = '<!-- capture-alert-trial -->';
 const HOUR = 3_600_000;
 const BANGKOK = 7 * HOUR;
 
@@ -41,9 +43,9 @@ export function seedRefreshDue(lastIso, now) {
   return Date.parse(lastIso) < monday;
 }
 
-export function alertDue({ publishedAt, comments, now, afterHours = ALERT_AFTER_HOURS }) {
+export function alertDue({ publishedAt, comments, now, afterHours = ALERT_AFTER_HOURS, marker = ALERT_MARKER }) {
   if (publishedAt && hoursSince(publishedAt, now) < afterHours) return false;
-  return !comments.some((comment) => comment.body.includes(ALERT_MARKER) && hoursSince(comment.created_at, now) < ALERT_REPEAT_HOURS);
+  return !comments.some((comment) => comment.body.includes(marker) && hoursSince(comment.created_at, now) < ALERT_REPEAT_HOURS);
 }
 
 // A site that refuses the runner may still answer from Thailand, so it goes on its own list instead of the
