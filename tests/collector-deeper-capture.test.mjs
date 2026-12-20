@@ -82,6 +82,12 @@ test('picks only the kinds a site is missing and never repeats a captured page',
   assert.equal(found.pricing, '/th/fees');
 });
 
+// Intent: a page is captured once. A site captured on its bare domain is backfilled from www when the domain stops answering.
+test('does not pick a page again from www when the bare domain already gave it', () => {
+  const have = { home: 'https://example.co.th/', account: 'https://example.co.th/th/about' };
+  assert.equal(kindsOf(pickPages(HOME, THAI_BANK_LINKS, [], have)).about, undefined);
+});
+
 // ---------- site selection ----------
 const noSkips = { blocklist: new Set(), quarantine: new Set(), ledger: {}, doneToday: new Set() };
 const queue = ['https://a.co.th/', JSON.stringify({ url: 'https://www.b.co.th/', host: 'b.co.th' }), 'c.co.th', 'https://d.co.th/'];

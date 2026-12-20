@@ -45,6 +45,7 @@ Measured on this Mac: 16 to 28 s per page and viewport (load, popups, scroll, sh
 | `collect.mjs` | One run: guards, lock, mode, site loop, run record |
 | `page-capture.mjs` | Captures one page (from `capture-batch.mjs`, stealth removed) and picks the pages of a site |
 | `select-sites.mjs` | Which sites a `new` or `backfill` run takes |
+| `site-address.mjs` | The address a site is captured from: its domain, or `www.` when only that answers |
 | `own-side-fault.mjs` | Whether a site that gave no answer is at fault, or this computer |
 | `ledger.mjs` | Ledger entries and the migration of old ones |
 | `deploy.sh <commit>` | Pins a commit (collector, seed refresh scripts, `npm ci --omit=dev`) into `~/thai-ui-library-collector/releases/<sha12>/` and renders the plists for the two collector jobs, an acceptance job and the weekly seed refresh |
@@ -64,7 +65,7 @@ Each run writes `<state>/runs/<runId>.json` (plus `<runId>.log`), updates `<stat
 
 If a run is killed with no chance to clean up, its record stays `running`. The next run that gets the lock marks it `failure` with reason `abandoned`.
 
-Denied (401, 403, 407, 429, 451, a block or challenge page, or robots.txt disallowing the home page): the collector stops that site, takes no retry, and quarantines the host. A `robots.txt` that answers 5xx or does not answer closes the site too, but counts as a transient strike, not a denial. Transient (network error, timeout, 5xx): it retries at most twice, after 10 s and then 30 s, then records a strike. A host is quarantined on its third strike. A failure of this computer's own DNS or connection is not a strike; `SPEC.md` (Capture) says how the collector tells.
+Denied (401, 403, 407, 429, 451, a block or challenge page, or robots.txt disallowing the home page): the collector stops that site, takes no retry, and quarantines the host. A `robots.txt` that answers 5xx closes the site too, and so does one that does not answer at the domain or at `www.`, but that counts as a transient strike, not a denial. Transient (network error, timeout, 5xx): it retries at most twice, after 10 s and then 30 s, then records a strike. A host is quarantined on its third strike. A failure of this computer's own DNS or connection is not a strike; `SPEC.md` (Capture) says how the collector tells.
 
 ## Run by hand
 

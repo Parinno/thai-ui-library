@@ -2,6 +2,8 @@
 // Intent: the approved plan for keeping banned and refusing sites out. No browser page is loaded from a closed site.
 // Intent of the strike tests: issue #80. goal.com and 168sky.shop got strikes because the collecting computer's DNS did
 // not know them, though public DNS did. The names below end in .test, which no DNS server knows.
+// Intent of the www tests: baac.or.th hangs up on every request and www.baac.or.th is the bank's site, but the queue holds
+// only the domain, so the bank was on its way into quarantine. This computer answers for localhost and www.localhost alike.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -16,27 +18,37 @@ import { loadRobots, robotsAllows } from '../collector/page-capture.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+// Read from www.baac.or.th on 2026-12-20. A page with under 200 characters counts as blocked.
+const BAAC_HOME = `<!doctype html><html lang="th"><meta charset="utf-8"><title>ธนาคารเพื่อการเกษตรและสหกรณ์การเกษตร</title>
+<h1>ธนาคารเพื่อการเกษตรและสหกรณ์การเกษตร</h1>
+<p>ธ.ก.ส. ให้บริการสินเชื่อและผลิตภัณฑ์ทางการเงินเพื่อภาคเกษตรกรรม พัฒนาคุณภาพชีวิตและเสริมสร้างความเข้มแข็งให้แก่เกษตรกรไทย</p>
+<p>ลูกค้าบุคคล ลูกค้าธุรกิจ ลูกค้าสหกรณ์ / กลุ่ม / องค์กร เกี่ยวกับ ธ.ก.ส. คลังความรู้ ติดต่อ</p>
+<p>อัตราดอกเบี้ยเงินกู้ อัตราค่าบริการและค่าธรรมเนียม เอกสารข้อมูลสำคัญของผลิตภัณฑ์ (Sales Sheet) คำถามที่พบบ่อย</p>`;
+
 // A site whose robots.txt answers as told; every other path is a page, or a redirect when `redirect` is set.
-// `answer` null means it never replies, HANGS_UP that it closes the connection once asked, as baac.or.th does.
+// `answer` null means it never replies, HANGS_UP that it closes every connection once asked, as baac.or.th does.
+// `www` is the answer at www. of the same host.
 const HANGS_UP = 'hangs up';
-async function site(t, answer, redirect) {
+async function site(t, answer, { redirect, www = answer } = {}) {
   const paths = [];
   const server = http.createServer((req, res) => {
     paths.push(req.url);
+    const answerHere = req.headers.host.startsWith('www.') ? www : answer;
+    if (answerHere === HANGS_UP) return req.socket.end();
     if (req.url !== '/robots.txt') {
       if (redirect) res.writeHead(302, { location: redirect });
-      return res.end('<title>home</title>');
+      return res.end(BAAC_HOME);
     }
-    if (!answer) return;
-    if (answer === HANGS_UP) return req.socket.end();
-    res.writeHead(answer.status);
-    res.end(answer.body ?? '');
+    if (!answerHere) return;
+    res.writeHead(answerHere.status);
+    res.end(answerHere.body ?? '');
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   t.after(() => { server.closeAllConnections(); server.close(); });
   return { origin: `http://127.0.0.1:${server.address().port}`, paths };
 }
 
+const homeByName = (origin) => `${origin.replace('127.0.0.1', 'localhost')}/`;
 const allowsHome = async (origin) => robotsAllows(await loadRobots(origin), `${origin}/`);
 
 test('a server error on robots.txt closes the site', async (t) => {
@@ -103,7 +115,7 @@ async function collect(t, home, { strikes = 0, dns } = {}) {
 
 test('the collector takes no page from such a site and gives it a strike, not a quarantine', async (t) => {
   const { origin, paths } = await site(t, { status: 503 });
-  const { outcome, strikes, quarantined } = await collect(t, `${origin}/`);
+  const { outcome, strikes, quarantined } = await collect(t, homeByName(origin));
   assert.equal(outcome.outcome, 'failed');
   assert.match(outcome.reason, /robots\.txt unavailable: HTTP 503/);
   assert.deepEqual(paths, ['/robots.txt']);
@@ -138,7 +150,7 @@ test('no strike when this computer cannot reach public DNS either', async (t) =>
 test('a server that hangs up is quarantined on the third strike while the connection works', async (t) => {
   const { origin } = await site(t, HANGS_UP);
   const dns = await publicDns(t, { localhost: '127.0.0.1' });
-  const { outcome, strikes, quarantined } = await collect(t, `${origin.replace('127.0.0.1', 'localhost')}/`, { strikes: 2, dns });
+  const { outcome, strikes, quarantined } = await collect(t, homeByName(origin), { strikes: 2, dns });
   assert.match(outcome.reason, /UND_ERR_SOCKET/);
   assert.equal(strikes, 3);
   assert.equal(quarantined, true);
@@ -147,11 +159,36 @@ test('a server that hangs up is quarantined on the third strike while the connec
 test('a home page that redirects to a name is judged by that name', async (t) => {
   const dns = await publicDns(t, { localhost: '127.0.0.1', 'filtered.test': '192.0.2.10' });
   const afterRedirectTo = async (target) => {
-    const { origin } = await site(t, { status: 404 }, target);
-    const { strikes, quarantined } = await collect(t, `${origin.replace('127.0.0.1', 'localhost')}/`, { strikes: 2, dns });
+    const { origin } = await site(t, { status: 404 }, { redirect: target });
+    const { strikes, quarantined } = await collect(t, homeByName(origin), { strikes: 2, dns });
     return { strikes, quarantined };
   };
   const [filtered, gone] = await Promise.all([afterRedirectTo('http://filtered.test/'), afterRedirectTo('http://gone.test/')]);
   assert.deepEqual(filtered, { strikes: 2, quarantined: false });
   assert.deepEqual(gone, { strikes: 3, quarantined: true });
+});
+
+test('a site that answers only on www is captured from www and gets no strike', async (t) => {
+  const { origin } = await site(t, HANGS_UP, { www: { status: 404 } });
+  const { outcome, strikes, quarantined } = await collect(t, homeByName(origin), { strikes: 2 });
+  assert.equal(outcome.outcome, 'captured', outcome.reason);
+  assert.deepEqual(outcome.captured, { home: homeByName(origin).replace('//', '//www.') });
+  assert.equal(outcome.host, 'localhost');
+  assert.equal(strikes, 2);
+  assert.equal(quarantined, false);
+});
+
+test('a site that answers only on www is closed by the robots.txt on www', async (t) => {
+  const { origin } = await site(t, HANGS_UP, { www: { status: 200, body: 'User-agent: *\nDisallow: /\n' } });
+  const { outcome, pagesLoaded } = await collect(t, homeByName(origin));
+  assert.equal(outcome.outcome, 'denied');
+  assert.equal(pagesLoaded, 0);
+});
+
+test('a site silent on both addresses gets no strike when public DNS finds only its www name', async (t) => {
+  const dns = await publicDns(t, { 'www.filtered.test': '192.0.2.10' });
+  const { outcome, strikes, quarantined } = await collect(t, 'http://filtered.test/', { strikes: 2, dns });
+  assert.equal(outcome.outcome, 'failed');
+  assert.equal(strikes, 2);
+  assert.equal(quarantined, false);
 });
