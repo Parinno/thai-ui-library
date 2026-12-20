@@ -1,4 +1,4 @@
-// Captures one page at one viewport (#12 module 4), ported from scripts/capture-batch.mjs.
+// Captures one page at one viewport (#12 module 4).
 // load → consent pass → hide floating fixed elements → scroll-through → consent pass again
 // → full-page screenshot (height capped) → visible DOM text, plus the page-width's outcome:
 //   ok        nothing went wrong

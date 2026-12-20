@@ -1,5 +1,4 @@
-// Page capture for the launchd collector. Taken from scripts/capture-batch.mjs on main (a328eb6 +
-// queue520) with the stealth retry removed: no webdriver masking, no AutomationControlled flag,
+// Page capture for the collector. Nothing here gets around a block: no webdriver masking, no AutomationControlled flag,
 // no CAPTCHA or protection bypass. A blocked page is reported as blocked and left alone.
 import fs from 'node:fs';
 import path from 'node:path';

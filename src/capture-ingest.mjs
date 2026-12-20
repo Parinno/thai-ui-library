@@ -53,7 +53,7 @@ export function inDomainList(list, host) {
   return [...list].some((domain) => host === domain || host.endsWith(`.${domain}`));
 }
 
-// The collector's own "blocked" rule (scripts/capture-batch.mjs isBlocked).
+// The collector's own "blocked" rule (collector/page-capture.mjs isBlocked).
 export function isBlockedRecord(record) {
   return Boolean(record.error || (record.status && record.status >= 400) || record.blockText
     || (record.textLen !== undefined && record.textLen < 200));

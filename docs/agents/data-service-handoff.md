@@ -2,6 +2,8 @@
 
 > **2026-11-14.** `published-sample` is no longer the copy readers use. `PUBLISHED_STORE` is the staging directory the publisher writes before upload. The gallery, the MCP server, `storeHas` and the icon step read Backblaze B2 `published/`. See `SPEC.md` and ADR 0010. The sections below are the 2026-11-07 handoff and still describe the old local folder.
 
+> **2026-12-20.** `scripts/capture-batch.mjs`, named below, is removed: it opened pages without honouring `robots.txt` and retried blocked ones with stealth. Scheduled or by hand, capture is `collector/collect.mjs`. Its `ONLY` re-run and stealth retry are gone with it.
+
 
 
 2026-11-07. Branch `Parinno/data-service` (from main `19d8ea4`), local commits only. Nothing merged, pushed, deployed or signed up.
