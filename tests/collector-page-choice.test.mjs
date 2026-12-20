@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { alikeLayout, capture } from '../collector/page-capture.mjs';
 import { createPageChooser } from '../collector/page-chooser.mjs';
-import { usableShots } from '../src/capture-ingest.mjs';
+import { pageTitleOf, usableShots } from '../src/capture-ingest.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WORDS = 'ข้อมูลผลิตภัณฑ์และบริการสำหรับลูกค้า '.repeat(12);
@@ -153,6 +153,9 @@ test('a visit to a known site takes the page kinds, the empty pages, then new la
   assert.equal(shots.length, 20);
   const notFound = shots.filter(({ record }) => record.pageKind === 'not-found').map(({ record }) => [record.status, record.emptyPage]);
   assert.deepEqual(notFound, [[404, 'not-found'], [404, 'not-found']]);
+  // the gallery lists a page by its title: the empty pages are named for what they are, the others keep theirs
+  const titles = Object.fromEntries(shots.map(({ record }) => [record.pageKind, pageTitleOf(record)]));
+  assert.deepEqual([titles['not-found'], titles['empty-cart'], titles.about], ['404 Not Found', 'Empty cart', 'หน้า']);
   // the forms are passed over for good
   assert.deepEqual(entry.tried.map((key) => key.slice(key.indexOf('/'))).filter((p) => /^\/[hij]\//.test(p)),
     ['/h/signup', '/i/claim', '/j/quote']);

@@ -122,6 +122,11 @@ export function knownShotHashes(folders) {
   return hashes;
 }
 
+// The library lists a page by its title. A not-found page's own is often empty or the site's name, which reads like any
+// other page, so the pages captured empty on purpose are named for what they are.
+const EMPTY_PAGE_TITLES = { 'not-found': '404 Not Found', 'empty-cart': 'Empty cart' };
+export const pageTitleOf = (record) => EMPTY_PAGE_TITLES[record.emptyPage] ?? record.title ?? null;
+
 function captureFacts(captureName, captureDir, file, record, size, capturedAt, rawKey) {
   return {
     folder: captureName,
@@ -131,7 +136,7 @@ function captureFacts(captureName, captureDir, file, record, size, capturedAt, r
     pageKind: record.pageKind,
     url: record.url,
     finalUrl: record.finalUrl ?? null,
-    title: record.title ?? null,
+    title: pageTitleOf(record),
     lang: record.lang ?? null,
     status: record.status ?? null,
     shot: record.shot,
