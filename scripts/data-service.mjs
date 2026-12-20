@@ -14,6 +14,8 @@
 //                                                            then delete local raw shots and old capture shots that B2 and the
 //                                                            database confirm are safe to lose (src/local-cleanup.mjs).
 //                                                            run --dry-run only reports what that cleanup would delete.
+//                                                            run --no-upload stops after publish: library.json stays in staging
+//                                                            and nothing local is deleted (scripts/cloud-run.mjs uploads).
 // Env (names only; defaults in brackets):
 //   DATABASE_URL       Postgres [docker-compose database]
 //   STORAGE_DIR        private storage for the whole-page shots [~/thai-ui-library-data/storage]
@@ -33,7 +35,7 @@
 //                      status [~/thai-ui-library-data/state, ~/thai-ui-library-data/data-service]
 //   KNOWN_SHOTS        comma-separated shot folders already in the library; byte-identical shots are skipped
 //                      [~/thai-ui-library-data/captures/dry-run-20261106/shots, the sample's source]
-// Exit codes: 0 ok, 1 error or problems reported (an upload failure is in report.upload.error), 2 usage, 4 another data-service command holds the lock.
+// Exit codes: 0 ok, 1 error or problems reported (an upload failure is in report.upload.error), 2 usage, 4 nothing done: another data-service command holds the lock, or this machine is not the library's writer (src/writer.mjs).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -53,13 +55,13 @@ import { iconStorageWithCatalog, openPublishedRead } from '../src/published-cata
 import { cleanupLocalCopies } from '../src/local-cleanup.mjs';
 import { collectorRuns, readJson } from '../src/after-collector.mjs';
 import { uploadPublishedStore } from '../src/published-store-upload.mjs';
+import { MACHINE, MACHINE_LOCK, assertWriter, writerOf } from '../src/writer.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
-const LOCK_KEY = 'thai-ui-library data-service';
 
 loadEnvFileFromEnv();
-const { positionals, values } = parseArgs({ allowPositionals: true, options: { limit: { type: 'string', default: '500' }, name: { type: 'string' }, refresh: { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false } } });
+const { positionals, values } = parseArgs({ allowPositionals: true, options: { limit: { type: 'string', default: '500' }, name: { type: 'string' }, refresh: { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false }, 'no-upload': { type: 'boolean', default: false } } });
 const [command, ...captureDirs] = positionals;
 if (!['ingest', 'blur', 'icons', 'publish', 'upload', 'cleanup', 'run'].includes(command) || (['ingest', 'run'].includes(command) && captureDirs.length === 0)) {
   console.error('usage: node scripts/data-service.mjs ingest|run <capture folder>… | blur [--limit N] | icons [--refresh] | publish | upload | cleanup --dry-run');
@@ -108,10 +110,19 @@ if (['upload', 'cleanup'].includes(command) && !b2Config) {
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL || DEFAULT_DATABASE_URL });
 await db.connect();
 let exitCode = 0;
+const publishedStorage = () => createB2Storage({ ...b2Config, prefix: process.env.B2_PREFIX || 'published/' });
+// While the scheduled workflow is the writer, this machine does no work at all, so its captures wait. A failed read
+// is left to the upload, which checks again right before library.json. The marker is read under the lock, so it cannot
+// move while this run works.
+const uploads = Boolean(b2Config) && ['upload', 'run'].includes(command) && !values['no-upload'];
 try {
-  const { rows: [lock] } = await db.query('SELECT pg_try_advisory_lock(hashtext($1)) AS got', [LOCK_KEY]);
+  const { rows: [lock] } = await db.query('SELECT pg_try_advisory_lock(hashtext($1)) AS got', [MACHINE_LOCK]);
+  const writer = lock.got && uploads ? await writerOf(publishedStorage()).catch(() => MACHINE) : MACHINE;
   if (!lock.got) {
     console.error('[data-service] another data-service command holds the lock');
+    exitCode = 4;
+  } else if (writer !== MACHINE) {
+    console.error(`[data-service] the library's writer is ${writer}, not this machine; nothing was done`);
     exitCode = 4;
   } else {
     const report = {};
@@ -137,7 +148,7 @@ try {
     const wantsRemote = Boolean(b2Config) && ['icons', 'publish', 'upload', 'cleanup', 'run'].includes(command);
     if (wantsRemote) {
       try {
-        const storage = createB2Storage({ ...b2Config, prefix: process.env.B2_PREFIX || 'published/' });
+        const storage = publishedStorage();
         remote = { storage, ...(await openPublishedRead({ storage, storeDir: config.storeDir })) };
         report.published = { listRequests: 1, objects: remote.listed.size, library: remote.librarySource };
       } catch (error) {
@@ -170,12 +181,16 @@ try {
       }
     }
     if ((command === 'upload' || command === 'run') && !remoteError) {
-      if (!b2Config) {
+      if (values['no-upload']) {
+        report.upload = { skipped: '--no-upload' };
+      } else if (!b2Config) {
         console.error('[data-service] upload skipped: no B2 environment variables set');
         report.upload = { skipped: 'no B2 environment variables set' };
       } else {
         try {
-          report.upload = await uploadPublishedStore({ storage: remote.storage, storeDir: config.storeDir, listed: remote.listed });
+          report.upload = await uploadPublishedStore({
+            storage: remote.storage, storeDir: config.storeDir, listed: remote.listed, beforeLibrary: () => assertWriter(remote.storage, MACHINE),
+          });
         } catch (error) {
           console.error(`[data-service] upload failed: ${error.name}: ${error.message}`);
           report.upload = { error: `${error.name}: ${error.message}` };
@@ -204,7 +219,7 @@ try {
         report.cleanup = { error: `${error.name}: ${error.message}` };
         exitCode = 1;
       }
-    } else if (command === 'run' && !remoteError) {
+    } else if (command === 'run' && !remoteError && !values['no-upload']) {
       console.error('[data-service] local cleanup skipped: the upload did not succeed');
     }
     console.log(JSON.stringify(report, null, 1));

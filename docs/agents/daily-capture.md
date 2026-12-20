@@ -1,5 +1,7 @@
 # Daily capture runbook
 
+The daily run is on GitHub Actions (`SPEC.md`, ADR 0011). What follows is the Mac fallback; use it only with the workflow disabled, because two writers lose each other's entries.
+
 $0 plan: Playwright screenshots + CSV/JSON metrics only. **No** Anthropic Batch API / Haiku tagging. Flavor/dedupe later via local SigLIP2 + Flavor rules (#5 / ADR 0002).
 
 ## Layout

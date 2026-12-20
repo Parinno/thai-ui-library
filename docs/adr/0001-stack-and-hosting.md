@@ -1,6 +1,6 @@
 # Stack and hosting for v1
 
-Status: accepted 2026-11-06 (#7, decided by Orca Bro for Parin)
+Status: accepted 2026-11-06 (#7, decided by Orca Bro for Parin). Where capture runs and who writes is replaced by ADR 0011.
 
 Capture runs on this Mac (Playwright headless, `launchd` monthly), but the gallery and MCP server must stay online while the Mac sleeps, so everything readers touch lives in hosted services:
 

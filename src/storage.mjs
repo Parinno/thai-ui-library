@@ -7,7 +7,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, ListObjectVersionsCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES } from './cloud-gates.mjs';
 
 export function createLocalFolderStorage(root) {
   const base = path.resolve(root);
@@ -53,7 +54,9 @@ export function b2ConfigFromEnv(env = process.env) {
 
 // Keys live under `prefix` in the bucket. Besides the interface it offers:
 //   list()         -> [{ key, size, md5 }] under the prefix, keys without the prefix
-//   bucketBytes()  -> total bytes of everything in the bucket, prefix or not
+//   bucketBytes()  -> total bytes of every stored version under `sizePrefix` (by default the whole bucket), prefix or
+//                     not: B2 bills replaced and hidden versions too
+//   remove(key)    -> deletes every stored version of the key, so it stops counting toward storage
 function isMissingObject(error) {
   const status = error?.$metadata?.httpStatusCode;
   return error?.name === 'NoSuchKey' || error?.name === 'NotFound' || status === 404;
@@ -61,7 +64,7 @@ function isMissingObject(error) {
 
 const etagOf = (value) => String(value ?? '').replaceAll('"', '');
 
-export function createB2Storage({ bucket, endpoint, region, keyId, applicationKey, prefix = '' }) {
+export function createB2Storage({ bucket, endpoint, region, keyId, applicationKey, prefix = '', sizePrefix = '' }) {
   const client = new S3Client({
     endpoint, region, credentials: { accessKeyId: keyId, secretAccessKey: applicationKey }, forcePathStyle: true,
     // A cap error is a 403 that will not succeed if repeated. The SDK default of three attempts would triple it.
@@ -127,11 +130,35 @@ export function createB2Storage({ bucket, endpoint, region, keyId, applicationKe
     pathOf(key) {
       throw new Error(`Backblaze B2 storage has no local path (asked for ${key}); use get() or a local folder storage`);
     },
+    async remove(key) {
+      const Key = objectKey(key);
+      const { Versions = [], DeleteMarkers = [] } = await send(new ListObjectVersionsCommand({ Bucket: bucket, Prefix: Key }));
+      for (const version of [...Versions, ...DeleteMarkers]) {
+        if (version.Key === Key) await send(new DeleteObjectCommand({ Bucket: bucket, Key, VersionId: version.VersionId }));
+      }
+    },
     async list() {
       return (await listAll(prefix)).map((object) => ({ key: object.Key.slice(prefix.length), size: object.Size, md5: object.ETag.replaceAll('"', '') }));
     },
+    // A measure of the whole bucket also counts the room a trial is allowed to fill, from the one listing: trial files
+    // deleted between two listings could be left out of both counts.
     async bucketBytes() {
-      return (await listAll('')).reduce((sum, object) => sum + object.Size, 0);
+      let total = 0;
+      let trial = 0;
+      let reserved = false;
+      let KeyMarker;
+      let VersionIdMarker;
+      let page;
+      do {
+        page = await send(new ListObjectVersionsCommand({ Bucket: bucket, Prefix: sizePrefix, KeyMarker, VersionIdMarker }));
+        for (const { Key, Size } of page.Versions ?? []) {
+          total += Size;
+          if (Key.startsWith('trial/')) trial += Size;
+          if (Key === `trial/state/${TRIAL_ALLOWANCE_KEY}`) reserved = true;
+        }
+        ({ NextKeyMarker: KeyMarker, NextVersionIdMarker: VersionIdMarker } = page);
+      } while (page.IsTruncated);
+      return reserved && !sizePrefix ? total + Math.max(0, TRIAL_LIMIT_BYTES - trial) : total;
     },
   };
 }
