@@ -217,6 +217,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 | Bad host | A refusal or 3 hard fails puts a host on the runner's Thai-connection list |
 | Unwanted content | Adult, gambling and piracy sites are skipped before cutting (the exclusion check) |
 | Refusal unknown | An unreadable `robots.txt` closes the site |
+| Image reads after a deploy | A commit that changes nothing the gallery is built from does not deploy, so the CDN keeps its images |
 | Takedown | `data/blocklist.txt` hosts are never captured or published |
 | Storage cost | Writers stop at 9 GB, counting every stored version and, while a trial allowance exists, the full share of `trial/`; a trial stops when `trial/` holds 1 GB, and needs an allowance that found room for it |
 
