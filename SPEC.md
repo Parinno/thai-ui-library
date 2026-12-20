@@ -179,7 +179,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 ### Deploy
 
 - Vercel's CDN cache is separate for each deployment, so after a deploy every image is read from B2 again on its first request. A browser keeps the images it already has.
-- `ignoreCommand` in `gallery/vercel.json` cancels the build when nothing under `gallery/`, `src/` or `.vercelignore` (all that a build can see) changed since the last successful deployment of that branch. It builds on a branch's first deployment, on a redeploy of the same commit, and when the last deployed commit cannot be compared, such as one outside Vercel's 10-commit clone.
+- `ignoreCommand` in `gallery/vercel.json` cancels the build when nothing under `gallery/`, `src/` or `.vercelignore` (all that a build can see) changed since the last successful deployment of that branch. `.vercelignore` keeps `.git`, because Vercel applies that file before it runs the command. It builds on a branch's first deployment, on a redeploy of the same commit, and when the last deployed commit cannot be compared, such as one outside Vercel's 10-commit clone.
 - A change made only in the Vercel project (an environment variable, say) is picked up by a redeploy with "Use project's Ignore Build Step" unchecked, or by the next commit that deploys.
 
 ### Upload and serve
