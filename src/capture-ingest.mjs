@@ -56,8 +56,8 @@ export function inDomainList(list, host) {
 // The collector's own "blocked" rule (collector/page-capture.mjs isBlocked).
 export function isBlockedRecord(record) {
   const designed = record.emptyPage === 'not-found' && [404, 410].includes(record.status);
-  return Boolean(record.error || (record.status >= 400 && !designed) || record.blockText
-    || (record.textLen !== undefined && record.textLen < 200));
+  const thin = record.emptyPage ? record.linkCount === 0 : record.textLen !== undefined && record.textLen < 200;
+  return Boolean(record.error || (record.status >= 400 && !designed) || record.blockText || thin);
 }
 
 // The collector's device profiles (collector/page-capture.mjs VIEWPORTS). A shot can be wider than the viewport when the page overflows.

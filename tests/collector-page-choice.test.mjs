@@ -2,6 +2,8 @@
 // mobbin รวมหน้าย่อย ๆ เช่น 404") and the approved part: page kinds first, then pages found in links and the sitemap, at most 2
 // per address shape, a page whose layout is at least 75% like a kept one is not shot, the site's not-found page and empty
 // cart are kept and labelled, at most 10 pages a visit, and a redirect after load is waited out (yuanta.co.th, sesa37.go.th).
+// From the trial on real sites: a page that moves while it is being photographed (ktc.co.th), a designed not-found page of few
+// words (finnomena.com) and a form that names its CAPTCHA (ktc.co.th) are not reasons to lose a page or end a visit.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -27,7 +29,7 @@ const ROUTES = {
   '/': () => layout('home'),
   '/about': () => layout('about'),
   '/cart': () => layout('cart'),
-  '/sitemap.xml': (origin) => `<urlset>${['/catalog/1', '/catalog/2', '/catalog/3', '/a/calculator', '/b/branches', '/c/history', '/d/awards', '/e/board', '/f/report', '/g/events']
+  '/sitemap.xml': (origin) => `<urlset>${['/catalog/1', '/catalog/2', '/catalog/3', '/h/signup', '/i/claim', '/j/quote', '/a/calculator', '/b/branches', '/c/history', '/d/awards', '/e/board', '/f/report', '/g/events']
     .map((p) => `<url><loc>${origin}${p}</loc></url>`).join('')}</urlset>`,
   // three addresses of one shape, all with one layout
   '/catalog/1': () => layout('product'),
@@ -40,6 +42,12 @@ const ROUTES = {
   '/e/board': () => layout('board'),
   '/f/report': () => layout('report'),
   '/g/events': () => layout('events'),
+  // three forms in a row that name their CAPTCHA
+  '/h/signup': () => layout('signup', '<p>กรอก CAPTCHA</p>'),
+  '/i/claim': () => layout('claim', '<p>กรอก CAPTCHA</p>'),
+  '/j/quote': () => layout('quote', '<p>กรอก CAPTCHA</p>'),
+  // moves once it is scrolled, which happens while it is being photographed
+  '/moves-on-scroll': () => html(`<div style="height:4000px"><p>${WORDS}</p></div><script>addEventListener('scroll', () => location.replace('/about'), { once: true })</script>`),
   '/moved': () => html(`<p>${WORDS}</p><script>addEventListener('load', () => setTimeout(() => location.replace('/about'), 2600))</script>`),
 };
 
@@ -54,7 +62,9 @@ before(async () => {
     const route = ROUTES[req.url];
     res.writeHead(route ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' });
     if (route) return res.end(route(origin));
-    res.end(req.url === '/robots.txt' ? '' : layout('missing'));
+    // a server's own error text, and the site's designed not-found page: few words, but it leads somewhere
+    if (req.url === '/bare-error') return res.end('<h1>404 Not Found</h1>');
+    res.end(req.url === '/robots.txt' ? '' : html('<section style="height:700px;background:#2a5"><p>ไม่พบหน้านี้</p></section>'));
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   origin = `http://127.0.0.1:${server.address().port}`;
@@ -72,6 +82,18 @@ test('a page that sends the browser on after loading is read where it lands', as
   const record = await capture(browser, `${origin}/moved`, 'desktop', 'about', { shotsDir: dir });
   assert.equal(record.error, undefined);
   assert.equal(new URL(record.finalUrl).pathname, '/about');
+});
+
+test('a page that moves while it is being photographed is taken where it lands', async () => {
+  const record = await capture(browser, `${origin}/moves-on-scroll`, 'desktop', 'services', { shotsDir: dir });
+  assert.equal(record.error, undefined);
+  assert.equal(record.shot, 'ok');
+  assert.equal(new URL(record.finalUrl).pathname, '/about');
+});
+
+test('a server error text with no link is blocked, even where a not-found page is asked for', async () => {
+  const record = await capture(browser, `${origin}/bare-error`, 'desktop', 'not-found', { shotsDir: dir, emptyPage: 'not-found', layouts: [] });
+  assert.equal(record.shot, 'blocked');
 });
 
 test('two layouts are alike from three quarters of their blocks', () => {
@@ -131,4 +153,7 @@ test('a visit to a known site takes the page kinds, the empty pages, then new la
   assert.equal(shots.length, 20);
   const notFound = shots.filter(({ record }) => record.pageKind === 'not-found').map(({ record }) => [record.status, record.emptyPage]);
   assert.deepEqual(notFound, [[404, 'not-found'], [404, 'not-found']]);
+  // the forms are passed over for good
+  assert.deepEqual(entry.tried.map((key) => key.slice(key.indexOf('/'))).filter((p) => /^\/[hij]\//.test(p)),
+    ['/h/signup', '/i/claim', '/j/quote']);
 });

@@ -27,8 +27,8 @@ $0 plan: Playwright screenshots + CSV/JSON metrics only. **No** Anthropic Batch 
 The Grok Bot routines are retired (Parin decided 2026-11-07). launchd owns both jobs; `collector/deploy.sh` pins a commit and renders their plists (see `collector/README.md`).
 
 - **Daily 06:00 Asia/Bangkok**, `MODE=new`, **15** sites from the queue that are not in the ledger — launchd `com.parin.thai-ui-library.collector`
-- **Daily 07:00 Asia/Bangkok**, `MODE=backfill`, **15** ledger hosts that are missing page kinds — launchd `com.parin.thai-ui-library.collector-backfill`; waits for the 06:00 run to finish (up to 4 h)
-- Each site is its home page plus up to 11 more pages (one per page kind), desktop and mobile. Kinds and ledger format: `collector/README.md`
+- **Daily 07:00 Asia/Bangkok**, `MODE=backfill`, **15** ledger hosts that are not complete — launchd `com.parin.thai-ui-library.collector-backfill`; waits for the 06:00 run to finish (up to 4 h)
+- A visit adds at most 10 pages to a site, and a site keeps at most 30, desktop and mobile. Which pages, and the ledger format: `collector/README.md`
 - **Weekly Mon 10:00 Asia/Bangkok** seed refresh — launchd `com.parin.thai-ui-library.seed-refresh`; logs in `~/thai-ui-library-collector/logs/seed-refresh.{out,err}.log`
 
 ## Weekly seed refresh

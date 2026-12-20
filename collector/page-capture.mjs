@@ -210,6 +210,7 @@ const PAGE_HELPERS = () => {
         innerScroller,
         blockText: (/just a moment|attention required|access denied|request blocked|captcha|verify you are human|incapsula|forbidden|not available in your (country|region)/i.exec(document.title + ' ' + txt.slice(0, 3000)) || [null])[0],
         asksForPassword: [...document.querySelectorAll('input[type=password]')].some(vis),
+        linkCount: document.links.length,
         langPicker: /select (your )?(language|region|country)|เลือกภาษา/i.test(txt.slice(0, 4000)),
       };
     },
@@ -324,16 +325,6 @@ export function alikeLayout(layout, kept) {
   });
 }
 
-// A page that sends the browser on after it has loaded destroys what was being read: wait for the next one.
-async function readPage(page) {
-  for (let attempt = 0; ; attempt++) {
-    try { return await page.evaluate(() => __cap.page()); } catch (e) {
-      if (attempt >= 3 || !/context was destroyed|navigation/i.test(e.message)) throw e;
-      await settle(page);
-    }
-  }
-}
-
 // Longest one page may take at one size, from load to shot. A usual page takes 16 to 30 s.
 export const PAGE_TIME_LIMIT_MS = 90_000;
 const BLANK_RETRY_WAIT_MS = 5000;
@@ -368,8 +359,18 @@ async function capturePage(ctx, url, vpName, pageKind, opts, rec, vendors) {
   page.on('request', (r) => { const m = /onetrust|cookiebot|cookieyes|cookiewow|pdpa\.pro|cookie-script|usercentrics|didomi|trustarc|osano|line\.me|lin\.ee|zwiz|botnoi|zendesk|tawk|intercom|facebook\.com\/plugins|chatwoot|recaptcha|hcaptcha|challenges\.cloudflare/i.exec(r.url()); if (m) vendors.add(m[0].toLowerCase()); });
   const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
   rec.status = res ? res.status() : null;
+  // A page that sends the browser on, or reloads itself, after it has loaded destroys what was being read: start on
+  // the page it lands on.
+  for (let attempt = 0; ; attempt++) {
+    try { return await readAndShoot(page, vpName, pageKind, opts, rec); } catch (e) {
+      if (attempt >= 2 || !/context was destroyed|navigation/i.test(e.message)) throw e;
+    }
+  }
+}
+
+async function readAndShoot(page, vpName, pageKind, opts, rec) {
   await settle(page);
-  Object.assign(rec, await readPage(page));
+  Object.assign(rec, await page.evaluate(() => __cap.page()));
   rec.finalUrl = page.url();
   rec.layout = layoutOf(await page.evaluate(() => __cap.layout()));
   rec.overlaysInitial = await page.evaluate(() => __cap.summary());
@@ -422,10 +423,12 @@ function whyNoShot(rec, { seen, layouts }) {
   return alikeLayout(rec.layout, layouts) ? 'same-layout' : null;
 }
 
-// A not-found page answers 404 or 410 by design: asked for as one, that status is not a block.
+// A not-found page answers 404 or 410 by design: asked for as one, that status is not a block. A designed empty page may
+// say very little, but it leads somewhere; a server's bare error text has no link.
 export function isBlocked(r) {
   const designed = r.emptyPage === 'not-found' && [404, 410].includes(r.status);
-  return !!(r.error || (r.status >= 400 && !designed) || r.blockText || (r.textLen !== undefined && r.textLen < 200));
+  const thin = r.emptyPage ? r.linkCount === 0 : r.textLen !== undefined && r.textLen < 200;
+  return !!(r.error || (r.status >= 400 && !designed) || r.blockText || thin);
 }
 
 // The page kinds taken after the home page, most useful first. 'fund' and 'account' keep their old names:

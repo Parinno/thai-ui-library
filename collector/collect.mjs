@@ -496,13 +496,15 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
     }
 
     const [desktop] = shots;
-    const refused = !p.emptyPage && (classifyBlock(desktop) === 'denied' || (!!desktop.error && !desktop.status));
+    // a page served in full that names its CAPTCHA is a form, not a refusal, and would read the same every visit
+    const form = /captcha/i.test(desktop.blockText ?? '') && desktop.status === 200 && desktop.textLen >= 200;
+    const refused = !p.emptyPage && !form && (classifyBlock(desktop) === 'denied' || (!!desktop.error && !desktop.status));
     refusals = refused ? refusals + 1 : 0;
     withoutNewLayout = desktop.viewport === 'desktop' && pageWasCaptured(desktop) ? 0 : withoutNewLayout + 1;
     if (shots.length === 2 && shots.every(pageWasCaptured)) {
       outcome.captured[p.name] = p.url;
       newPages++;
-    } else if (isDuplicate(desktop) || NOT_WANTED.includes(desktop.shot) || (p.emptyPage && isBlocked(desktop))) {
+    } else if (isDuplicate(desktop) || NOT_WANTED.includes(desktop.shot) || form || (p.emptyPage && isBlocked(desktop))) {
       outcome.tried.push(addressKey(p.url));
     } else failed.push(p.name);
   }
