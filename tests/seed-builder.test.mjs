@@ -71,19 +71,25 @@ test('origins collapse to one Product per domain, keeping the best CrUX rank', a
   assert.equal(rd[0].cruxRank, 5000);
 });
 
-// Intent: issue #93. The probe reads thai.webike.net, but only webike.net, a Japanese shop, went on to the capture queue.
-// Addresses and titles read on 2026-12-20.
-test('a Product keeps the address it was found at when that is neither its domain nor www', async () => {
+// Intent: issue #93. The probe reads thai.webike.net, but only webike.net, a Japanese shop, went on to the capture queue. In the
+// refresh of 2026-12-20 the shop got no slot, though it was still waiting in the queue. Addresses and titles read that day.
+test('the address of a Thai page is reported when it is neither the domain nor www, also for a site that gets no slot', async () => {
   const { probe } = fakeProbe({
+    'https://th.my-best.com': { lang: 'th', title: 'mybest - ให้ทุกการเลือกเป็นสิ่งที่ดีที่สุด' },
     'https://thai.webike.net': { lang: 'th', title: 'Webike Thailand ร้านอะไหล่มอเตอร์ไซค์และอุปกรณ์ขับขี่ที่ใหญ่ที่สุดในประเทศไทย - Webike Thailand' },
     'https://www.finnomena.com': { lang: 'th', title: 'FINNOMENA' },
     'https://sanook.com': { lang: 'th', title: 'Sanook.com : รู้ข่าวก่อนใคร ที่นี่' },
+    'https://access.line.me': { lang: 'en', title: 'LINE Login' },
   });
-  const cruxOrigins = ['https://thai.webike.net', 'https://www.finnomena.com', 'https://sanook.com'].map((origin) => ({ origin, rank: 5000 }));
-  const got = byDomain(await buildSeedList({ cruxOrigins, probe }));
-  assert.equal(got['webike.net'].sourceAddress, 'https://thai.webike.net');
-  assert.ok(!('sourceAddress' in got['finnomena.com']));
-  assert.ok(!('sourceAddress' in got['sanook.com']));
+  const cruxOrigins = ['https://th.my-best.com', 'https://thai.webike.net', 'https://www.finnomena.com', 'https://sanook.com', 'https://access.line.me']
+    .map((origin) => ({ origin, rank: 5000 }));
+  const found = [];
+  const products = await buildSeedList({ cruxOrigins, probe, perCategory: 1, total: 1, onSourceAddress: (address) => found.push(address) });
+  assert.ok(!byDomain(products)['webike.net']);
+  assert.deepEqual(found, [
+    { domain: 'my-best.com', sourceAddress: 'https://th.my-best.com' },
+    { domain: 'webike.net', sourceAddress: 'https://thai.webike.net' },
+  ]);
 });
 
 test('categories come from domain rules, page title and the override file', async () => {

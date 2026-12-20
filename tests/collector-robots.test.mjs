@@ -234,18 +234,27 @@ describe('the address of the Thai pages', { concurrency: 4 }, () => {
     assert.equal(strikes, 0);
   });
 
-  test('a foreign site is not captured, and its numbered advert address is never asked', async (t) => {
+  test('a foreign site with no Thai address is not captured', async (t) => {
     const dns = await publicDns(t, { localhost: '127.0.0.1' });
-    const advert = '24431605434';
-    const { origin, asked } = await site(t, OPEN, {
-      page: homeOf('happytracing.com'), at: { th: { answer: HANGS_UP }, [advert]: { page: homeOf('24431605434.happytracing.com') } },
-    });
-    const { outcome, strikes } = await collect(t, homeByName(origin), { dns, sourceAddress: homeByName(origin, `${advert}.`) });
+    const { origin } = await site(t, OPEN, { page: homeOf('webike.net'), at: { th: { answer: HANGS_UP } } });
+    const { outcome, strikes } = await collect(t, homeByName(origin), { dns });
     assert.equal(outcome.outcome, 'failed');
     assert.match(outcome.reason, /^not-thai: /);
     assert.deepEqual(outcome.captured, {});
     assert.equal(strikes, 1);
-    assert.deepEqual(asked.filter((request) => request.startsWith(advert)), []);
+  });
+
+  // happytracing.com shows the same Thai page at th. as at its advert's address.
+  test('a foreign site found at a numbered advert is not captured, and none of its Thai pages is asked for', async (t) => {
+    const advert = '24431605434';
+    const translated = { page: homeOf('24431605434.happytracing.com') };
+    const { origin, asked } = await site(t, OPEN, { page: homeOf('happytracing.com'), at: { th: translated, [advert]: translated } });
+    const { outcome, strikes } = await collect(t, homeByName(origin), { sourceAddress: homeByName(origin, `${advert}.`) });
+    assert.equal(outcome.outcome, 'failed');
+    assert.match(outcome.reason, /^not-thai: /);
+    assert.deepEqual(outcome.captured, {});
+    assert.equal(strikes, 1);
+    assert.deepEqual(asked.filter((request) => !request.startsWith('/')), []);
   });
 
   // The first has too few links and no login form on screen; the second has links enough and a login form.

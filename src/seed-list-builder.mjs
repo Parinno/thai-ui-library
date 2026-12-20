@@ -5,12 +5,13 @@
 // 3. Assign a category (category-rules.mjs). Origins that do not answer, or are 'excluded', are dropped.
 // 4. Take up to perCategory from each category, then share the spare slots one at a time between the
 //    categories that still have origins, biggest category first, each giving its next best-ranked origin.
-//    A Product carries sourceAddress, the origin probed, when that is neither its domain nor www: the collector may need it
-//    to find the site's Thai pages.
 // 5. Add seed-cluster entries on top (source 'seed'); they never use quota slots.
 //
 // A probe that throws (offline, DNS, timeout) is skipped but counted, apart from a probe that answers null ("no
 // data"). If nearly every probe throws, the run fails before anything is saved.
+//
+// onSourceAddress is told the origin of every Thai page found at neither its domain nor www, also for a domain that gets no
+// slot: the collector may need it to find the Thai pages of a site queued in an earlier week.
 //
 // The probe is passed in, so the builder itself never touches the network.
 import { CATEGORIES, EXCLUDED, assignCategory } from './category-rules.mjs';
@@ -74,6 +75,7 @@ export async function buildSeedList({
   concurrency = 16,
   scanLimit = Infinity,
   onProgress = () => {},
+  onSourceAddress = () => {},
 }) {
   const seeds = new Map();
   for (const entry of seedEntries) {
@@ -119,10 +121,9 @@ export async function buildSeedList({
       if (!page || !isThaiPage(hostOf(row.origin), page)) return;
       const category = assignCategory({ domain, ...page }, overrides);
       if (category === EXCLUDED) return;
-      const foundElsewhere = hostOf(row.origin).replace(/^www\./, '') !== domain;
+      if (hostOf(row.origin).replace(/^www\./, '') !== domain) onSourceAddress({ domain, sourceAddress: row.origin });
       buckets.get(checkCategory(category, `rules for ${domain}`)).push({
         domain, name: page.siteName || domain, category, kinds: ['website'], source: 'crux', cruxRank: row.rank,
-        ...(foundElsewhere && { sourceAddress: row.origin }),
       });
     });
     failIfProbesAreDown();

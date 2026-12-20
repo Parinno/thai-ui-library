@@ -31,14 +31,16 @@ if (!fs.existsSync(queueFile)) throw new Error(`queue not found: ${queueFile}; c
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'seed-refresh-'));
 try {
   const productsFile = path.join(scratch, 'products.jsonl');
-  const builderArgs = ['--dry-run', '--out', productsFile, '--blocklist', path.resolve(values.blocklist), '--crux-dir', path.resolve(values['crux-dir'])];
+  const addressesFile = path.join(scratch, 'source-addresses.jsonl');
+  const builderArgs = ['--dry-run', '--out', productsFile, '--source-addresses', addressesFile, '--blocklist', path.resolve(values.blocklist), '--crux-dir', path.resolve(values['crux-dir'])];
   for (const name of ['seeds', 'overrides', 'crux']) if (values[name]) builderArgs.push(`--${name}`, path.resolve(values[name]));
   execFileSync(process.execPath, [path.join(HERE, 'build-seed.mjs'), ...builderArgs], { stdio: 'inherit' });
 
   const products = parseSeedEntries(fs.readFileSync(productsFile, 'utf8'));
+  const sourceAddresses = parseSeedEntries(fs.readFileSync(addressesFile, 'utf8'));
   const queueText = fs.readFileSync(queueFile, 'utf8');
   const blocklist = parseDomainList(fs.readFileSync(path.resolve(values.blocklist), 'utf8'));
-  const { text, added, readdressed } = mergeIntoQueue({ queueText, products, blocklist });
+  const { text, added, readdressed } = mergeIntoQueue({ queueText, products, sourceAddresses, blocklist });
   const before = queueText.split('\n').filter(Boolean).length;
   if (added.length || readdressed) writeFileAtomically(queueFile, text);
   console.log(`queue ${queueFile}: ${before} lines before, ${before + added.length} after, ${added.length} added from ${products.length} Products, ${readdressed} given a source address`);

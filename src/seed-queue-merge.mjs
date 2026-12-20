@@ -1,8 +1,8 @@
 // Merges the seed builder's Products into the capture queue (JSON lines: {"url","host","source","sourceAddress"?}).
 //
-// Existing lines stay in the same order, and nothing in them changes but sourceAddress, when the Product has one. New hosts go on
-// the end, so the collector's walk through the queue never reorders. A host that is blocklisted, or already in the queue (www.
-// ignored), is not added.
+// Existing lines stay in the same order, and nothing in them changes but sourceAddress, when the refresh found one. New hosts
+// go on the end, so the collector's walk through the queue never reorders. A host that is blocklisted, or already in the
+// queue (www. ignored), is not added.
 import fs from 'node:fs';
 import path from 'node:path';
 import { isListed } from './domain-name.mjs';
@@ -29,22 +29,23 @@ function withSourceAddress(line, sourceAddress) {
   return entry.sourceAddress === sourceAddress ? line : JSON.stringify({ ...entry, sourceAddress });
 }
 
-export function mergeIntoQueue({ queueText, products, blocklist }) {
-  const sourceAddresses = new Map(products.map(({ domain, sourceAddress }) => [domain, sourceAddress]));
+export function mergeIntoQueue({ queueText, products, sourceAddresses = [], blocklist }) {
+  const addressOf = new Map(sourceAddresses.map(({ domain, sourceAddress }) => [domain, sourceAddress]));
   const known = new Set();
   let readdressed = 0;
   const lines = queueText.split('\n').map((line) => {
     if (!line.trim() || line.trim().startsWith('#')) return line;
     const host = queueHost(line.trim());
     known.add(host);
-    const next = withSourceAddress(line, sourceAddresses.get(host));
+    const next = withSourceAddress(line, addressOf.get(host));
     if (next !== line) readdressed++;
     return next;
   });
   const added = [];
-  for (const { domain, source, sourceAddress } of products) {
+  for (const { domain, source } of products) {
     if (known.has(domain) || isListed(domain, blocklist)) continue;
     known.add(domain);
+    const sourceAddress = addressOf.get(domain);
     added.push({ url: `https://${domain}/`, host: domain, source, ...(sourceAddress && { sourceAddress }) });
   }
   const base = lines.join('\n');

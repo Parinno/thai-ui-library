@@ -34,17 +34,21 @@ export async function findSiteAddress(home) {
 }
 
 // The addresses that may hold a site's Thai home page: the one the seed step found it at (`sourceAddress`, when that is neither
-// the domain nor www), then th.<domain>. A digit in the subdomain marks an advert campaign (24431605434.) or one of many
-// servers (reg1., eclaim15.), so such an address is left out.
+// the domain nor www), then th.<domain>.
 function thaiAddresses(home, sourceAddress) {
   const domain = new URL(home).hostname.replace(/^www\./, '');
   if (isIP(domain)) return [];
   const addresses = new Set();
   const source = sourceAddress && new URL('/', sourceAddress);
-  if (source?.hostname.endsWith(`.${domain}`) && !/\d/.test(source.hostname.slice(0, -domain.length))) addresses.add(source.href);
+  if (source?.hostname.endsWith(`.${domain}`)) addresses.add(source.href);
   addresses.add(Object.assign(new URL('/', home), { hostname: `th.${domain}` }).href);
   return [...addresses];
 }
+
+// Whether an address's subdomain starts with a bare number, such as 24431605434.: an advert campaign. All 12 domains found at one
+// among the first 6,000 of the Chrome list were quiz, game, app download or film copy sites. Some answer at every subdomain, at
+// th. in machine translation, so for them th. is no sign of a Thai site.
+const isAdvertCampaign = (address) => /^\d+\./.test(new URL(address).hostname);
 
 // Why a page is not a site's public Thai home page, or null when it is one.
 function whyNotThaiHome(page) {
@@ -58,6 +62,7 @@ function whyNotThaiHome(page) {
 // Looks for the site's public Thai home page, loading each candidate without a shot. Returns { home, rules, unanswered } for the
 // first one that is, as findSiteAddress does. Without one, `home` is missing and `problems` says why for each address.
 export async function findThaiAddress(browser, home, sourceAddress) {
+  if (sourceAddress && isAdvertCampaign(sourceAddress)) return { problems: [`found at an advert, ${new URL(sourceAddress).hostname}`], unanswered: [] };
   const problems = [];
   const unanswered = [];
   for (const address of thaiAddresses(home, sourceAddress)) {

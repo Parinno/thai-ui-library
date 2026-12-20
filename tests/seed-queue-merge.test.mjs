@@ -47,13 +47,13 @@ test('nothing new leaves the text unchanged', () => {
 test('the address a site was found at goes into its line, old or new, and nothing else changes', () => {
   const webike = '{"url":"https://webike.net/","host":"webike.net","source":"crux"}';
   const queueText = `${line('b.com')}\n${webike}\nhttps://kex-express.com/\n`;
-  const found = [
-    { ...product('webike.net'), sourceAddress: 'https://thai.webike.net' },
-    { ...product('kex-express.com'), sourceAddress: 'https://th.kex-express.com' },
-    { ...product('my-best.com'), sourceAddress: 'https://th.my-best.com' },
-    product('b.com'),
+  const sourceAddresses = [
+    { domain: 'webike.net', sourceAddress: 'https://thai.webike.net' },
+    { domain: 'kex-express.com', sourceAddress: 'https://th.kex-express.com' },
+    { domain: 'my-best.com', sourceAddress: 'https://th.my-best.com' },
   ];
-  const { text, added, readdressed } = mergeIntoQueue({ queueText, products: found, blocklist: [] });
+  const refresh = { products: [product('b.com'), product('my-best.com')], sourceAddresses, blocklist: [] }; // webike.net got no slot
+  const { text, added, readdressed } = mergeIntoQueue({ queueText, ...refresh });
   assert.deepEqual(text.split('\n'), [
     line('b.com'),
     '{"url":"https://webike.net/","host":"webike.net","source":"crux","sourceAddress":"https://thai.webike.net"}',
@@ -62,7 +62,7 @@ test('the address a site was found at goes into its line, old or new, and nothin
     '',
   ]);
   assert.deepEqual([added.length, readdressed], [1, 1]);
-  assert.deepEqual(mergeIntoQueue({ queueText: text, products: found, blocklist: [] }), { text, added: [], readdressed: 0 });
+  assert.deepEqual(mergeIntoQueue({ queueText: text, ...refresh }), { text, added: [], readdressed: 0 });
 });
 
 test('the atomic write replaces the file by rename and leaves no temp file behind', () => {
