@@ -91,6 +91,7 @@ flowchart TD
 - A site is its home page plus up to 11 more pages (one per page kind), at Desktop and Mobile.
 - Only one collector holds `state/capture-batch.lock` at a time. Backfill waits up to 4 h for the 06:00 run to finish.
 - A `robots.txt` that answers 5xx, times out or cannot be reached closes the site: no page is loaded. It counts as a transient hard fail (a strike), not a denial; a backfill host gets no strike. A missing `robots.txt` (4xx) allows everything.
+- When a site gives no answer at all, the collector asks public DNS (1.1.1.1, then 8.8.8.8) about the name before it counts a strike (`collector/own-side-fault.mjs`). There is no strike when the computer's lookup failed but public DNS finds the name, or when public DNS cannot be reached either. The site is still not loaded, the run record says `no strike` and why, and a later day tries again. A name public DNS does not find, and a server that drops the connection while public DNS answers, still get the strike.
 - The collector keeps each home page's title, description and first 6,000 characters of text in `results.json`, for the exclusion check.
 - Every run writes a record to `state/runs/<runId>.json` with its status (`success`, `partial`, or a failure), counts, heartbeat, and free disk. Exit 2 means `partial` and is a normal outcome.
 

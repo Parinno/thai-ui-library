@@ -1,8 +1,11 @@
 // A robots.txt the collector cannot read (5xx, no answer) closes the site. It used to open the whole site.
 // Intent: the approved plan for keeping banned and refusing sites out. No browser page is loaded from a closed site.
+// Intent of the strike tests: issue #80. goal.com and 168sky.shop got strikes because the collecting computer's DNS did
+// not know them, though public DNS did. The names below end in .test, which no DNS server knows.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import dgram from 'node:dgram';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -13,13 +16,19 @@ import { loadRobots, robotsAllows } from '../collector/page-capture.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-// A site whose robots.txt answers as told; every other path is a page. `answer` null means it never replies.
-async function site(t, answer) {
+// A site whose robots.txt answers as told; every other path is a page, or a redirect when `redirect` is set.
+// `answer` null means it never replies, HANGS_UP that it closes the connection once asked, as baac.or.th does.
+const HANGS_UP = 'hangs up';
+async function site(t, answer, redirect) {
   const paths = [];
   const server = http.createServer((req, res) => {
     paths.push(req.url);
-    if (req.url !== '/robots.txt') return res.end('<title>home</title>');
+    if (req.url !== '/robots.txt') {
+      if (redirect) res.writeHead(302, { location: redirect });
+      return res.end('<title>home</title>');
+    }
     if (!answer) return;
+    if (answer === HANGS_UP) return req.socket.end();
     res.writeHead(answer.status);
     res.end(answer.body ?? '');
   });
@@ -50,20 +59,99 @@ test('a site with no robots.txt stays open, and one with rules is read', async (
   assert.equal(robotsAllows(await loadRobots(rules.origin), `${rules.origin}/members/1`), false);
 });
 
-test('the collector takes no page from such a site and gives it a strike, not a quarantine', async (t) => {
-  const { origin, paths } = await site(t, { status: 503 });
+// Stands in for public DNS over the real protocol: `names` maps a host to its IPv4 address, any other host does not exist.
+async function publicDns(t, names) {
+  const server = dgram.createSocket('udp4');
+  server.on('message', (query, from) => {
+    const labels = [];
+    let end = 12; // the question follows a 12-byte header
+    for (; query[end]; end += query[end] + 1) labels.push(query.toString('latin1', end + 1, end + 1 + query[end]));
+    const address = names[labels.join('.')];
+    const wantsIpv4 = query.readUInt16BE(end + 1) === 1;
+    const record = address && wantsIpv4 ? [0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, ...address.split('.').map(Number)] : [];
+    const flags = address ? [0x81, 0x80] : [0x81, 0x83]; // 3 is "no such name"
+    const header = [query[0], query[1], ...flags, 0, 1, 0, record.length ? 1 : 0, 0, 0, 0, 0];
+    server.send(Buffer.from([...header, ...query.subarray(12, end + 5), ...record]), from.port, from.address);
+  });
+  await new Promise((done) => server.bind(0, '127.0.0.1', done));
+  t.after(() => server.close());
+  return `127.0.0.1:${server.address().port}`;
+}
+
+// One new-sites run over one home page, whose host already has `strikes` hard fails.
+async function collect(t, home, { strikes = 0, dns } = {}) {
+  const host = new URL(home).hostname;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'collector-robots-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  fs.writeFileSync(path.join(dir, 'queue.jsonl'), `${origin}/\n`);
+  const read = (file) => fs.readFileSync(path.join(dir, file), 'utf8');
+  fs.writeFileSync(path.join(dir, 'queue.jsonl'), `${home}\n`);
   const past = new Date(Date.now() - 60_000);
   fs.utimesSync(path.join(dir, 'queue.jsonl'), past, past); // the collector waits out a queue still being written
+  fs.mkdirSync(path.join(dir, 'state'));
+  fs.writeFileSync(path.join(dir, 'state/hard-fails.json'), JSON.stringify(strikes ? { [host]: { count: strikes, reasons: [] } } : {}));
   await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
-    env: { ...process.env, MODE: 'new', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'),
+    env: { ...process.env, MODE: 'new', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'), PUBLIC_DNS: dns,
       CAPTURE_STATE_DIR: path.join(dir, 'state'), PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
   }).catch((error) => error); // a run that captured nothing exits 1
-  const run = JSON.parse(fs.readFileSync(path.join(dir, 'state/last-run.json'), 'utf8'));
-  assert.equal(run.sites[0].outcome, 'failed');
-  assert.match(run.sites[0].reason, /robots\.txt unavailable: HTTP 503/);
+  return {
+    outcome: JSON.parse(read('state/last-run.json')).sites[0],
+    strikes: JSON.parse(read('state/hard-fails.json'))[host]?.count ?? 0,
+    quarantined: read('state/quarantine.txt').split('\n').some((line) => line.startsWith(`${host} `)),
+    pagesLoaded: JSON.parse(read('out/results.json')).results.length,
+  };
+}
+
+test('the collector takes no page from such a site and gives it a strike, not a quarantine', async (t) => {
+  const { origin, paths } = await site(t, { status: 503 });
+  const { outcome, strikes, quarantined } = await collect(t, `${origin}/`);
+  assert.equal(outcome.outcome, 'failed');
+  assert.match(outcome.reason, /robots\.txt unavailable: HTTP 503/);
   assert.deepEqual(paths, ['/robots.txt']);
-  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'state/quarantine.txt'), 'utf8'), /127\.0\.0\.1/);
+  assert.equal(strikes, 1);
+  assert.equal(quarantined, false);
+});
+
+test('a name only public DNS finds gives no strike, and no page is loaded', async (t) => {
+  const dns = await publicDns(t, { 'filtered.test': '192.0.2.10' });
+  const { outcome, strikes, quarantined, pagesLoaded } = await collect(t, 'http://filtered.test/', { strikes: 2, dns });
+  assert.equal(outcome.outcome, 'failed');
+  assert.equal(strikes, 2);
+  assert.equal(quarantined, false);
+  assert.equal(pagesLoaded, 0);
+});
+
+test('a name public DNS does not find either is quarantined on the third strike', async (t) => {
+  const dns = await publicDns(t, {});
+  const { strikes, quarantined, pagesLoaded } = await collect(t, 'http://gone.test/', { strikes: 2, dns });
+  assert.equal(strikes, 3);
+  assert.equal(quarantined, true);
+  assert.equal(pagesLoaded, 0);
+});
+
+test('no strike when this computer cannot reach public DNS either', async (t) => {
+  const { outcome, strikes, quarantined } = await collect(t, 'http://gone.test/', { strikes: 2, dns: '127.0.0.1:9' }); // nothing listens on port 9
+  assert.equal(outcome.outcome, 'failed');
+  assert.equal(strikes, 2);
+  assert.equal(quarantined, false);
+});
+
+test('a server that hangs up is quarantined on the third strike while the connection works', async (t) => {
+  const { origin } = await site(t, HANGS_UP);
+  const dns = await publicDns(t, { localhost: '127.0.0.1' });
+  const { outcome, strikes, quarantined } = await collect(t, `${origin.replace('127.0.0.1', 'localhost')}/`, { strikes: 2, dns });
+  assert.match(outcome.reason, /UND_ERR_SOCKET/);
+  assert.equal(strikes, 3);
+  assert.equal(quarantined, true);
+});
+
+test('a home page that redirects to a name is judged by that name', async (t) => {
+  const dns = await publicDns(t, { localhost: '127.0.0.1', 'filtered.test': '192.0.2.10' });
+  const afterRedirectTo = async (target) => {
+    const { origin } = await site(t, { status: 404 }, target);
+    const { strikes, quarantined } = await collect(t, `${origin.replace('127.0.0.1', 'localhost')}/`, { strikes: 2, dns });
+    return { strikes, quarantined };
+  };
+  const [filtered, gone] = await Promise.all([afterRedirectTo('http://filtered.test/'), afterRedirectTo('http://gone.test/')]);
+  assert.deepEqual(filtered, { strikes: 2, quarantined: false });
+  assert.deepEqual(gone, { strikes: 3, quarantined: true });
 });

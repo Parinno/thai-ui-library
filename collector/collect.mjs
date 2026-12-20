@@ -23,6 +23,7 @@
 //   LOCK_POLL_SEC      seconds between lock checks while waiting (default 60)
 //   MIN_FREE_GB        free disk floor at start and before each site (default 20)
 //   WATCHDOG_MIN       whole-run time limit in minutes, counted from when the lock is taken (default 270)
+//   PUBLIC_DNS         servers asked whose fault a site's silence is, comma-separated (default 1.1.1.1,8.8.8.8)
 //   PLAYWRIGHT_DIR     folder with node_modules/playwright (default: ~/thai-ui-library-data/tooling)
 //   COLLECTOR_VERSION  deployed commit, copied into each run record
 import { createRequire } from 'node:module';
@@ -34,6 +35,7 @@ import { fileURLToPath } from 'node:url';
 import { DELAY_MS, sleep, slug, loadRobots, robotsAllows, capture, isBlocked, classifyBlock, blockReason, pickPages } from './page-capture.mjs';
 import { entryAfterCapture, migrateLedger, readResultsFile } from './ledger.mjs';
 import { hostOf, selectSites } from './select-sites.mjs';
+import { ownSideFault } from './own-side-fault.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
@@ -265,6 +267,14 @@ function recordHardFail(host, kind, reason) {
   return entry.count;
 }
 
+// A strike, unless a host gave no answer (unansweredBy) and the fault is this computer's. Then the run record says why there is none.
+async function strikeIfSiteAtFault(host, kind, reason, unansweredBy, site, outcome) {
+  const fault = unansweredBy && await ownSideFault(unansweredBy, reason);
+  if (!fault) { site.hardFailCount = recordHardFail(host, kind, reason); return; }
+  outcome.reason += ` (no strike: ${fault})`;
+  log(`  no strike for ${host}: ${fault}`);
+}
+
 // ---------- one site ----------
 const pageWasCaptured = (r) => !isBlocked(r) && ['ok', 'clipped'].includes(r.shot);
 
@@ -272,6 +282,12 @@ const pageWasCaptured = (r) => !isBlocked(r) && ['ok', 'clipped'].includes(r.sho
 // shots are real. A backfill only reads the links: the home page was captured before and is not captured again.
 async function loadHome(browser, home, results, backfill, outcome, deadline) {
   const options = backfill ? { linksOnly: true } : { collectLinks: true };
+  // The browser's error names the address it was asked for, not the one a redirect led to.
+  let unansweredBy = new URL(home).hostname;
+  const watch = (context) => context.on('requestfailed', (request) => {
+    if (request.isNavigationRequest()) unansweredBy = new URL(request.url()).hostname;
+  });
+  browser.on('context', watch);
   let h;
   for (let attempt = 0; ; attempt++) {
     h = await capture(browser, home, 'desktop', 'home', { ...options, shotsDir: SHOTS });
@@ -283,6 +299,8 @@ async function loadHome(browser, home, results, backfill, outcome, deadline) {
     if (!backfill) { h.retriedAfter = true; delete h.links; results.push(h); }
     await sleep(RETRY_BACKOFF_MS[attempt]);
   }
+  browser.off('context', watch);
+  if (h.error && !h.status) h.unansweredBy = unansweredBy;
   return h;
 }
 
@@ -302,11 +320,11 @@ async function captureSite(browser, home, results, entry) {
   log('==', site.site, backfill ? `(backfill, has ${Object.keys(have).join(',') || 'nothing'})` : '(new)');
 
   if (rules.unavailable) {
-    // Not a refusal by the site, so a strike (quarantined on the third) and not the immediate quarantine of a denial.
+    // Not a refusal by the site, so at most a strike (quarantined on the third) and not the immediate quarantine of a denial.
     markFailed();
     outcome.outcome = 'failed';
     outcome.reason = `robots.txt unavailable: ${rules.unavailable}`;
-    if (!backfill) site.hardFailCount = recordHardFail(host, 'transient', outcome.reason);
+    if (!backfill) await strikeIfSiteAtFault(host, 'transient', outcome.reason, rules.unansweredBy, site, outcome);
     return { site, outcome };
   }
   if (!robotsAllows(rules, home)) {
@@ -341,7 +359,7 @@ async function captureSite(browser, home, results, entry) {
     outcome.outcome = kind === 'denied' ? 'denied' : 'failed';
     outcome.reason = `${kind}: ${blockReason(h)}`;
     // A backfill host gets a strike only when the site says no; a hiccup just costs it one of its backfill tries.
-    if (!backfill || kind === 'denied') site.hardFailCount = recordHardFail(host, kind, blockReason(h));
+    if (!backfill || kind === 'denied') await strikeIfSiteAtFault(host, kind, blockReason(h), h.unansweredBy, site, outcome);
     return { site, outcome };
   }
 
