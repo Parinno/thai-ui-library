@@ -11,7 +11,7 @@ import path from 'node:path';
 const root = path.join(import.meta.dirname, '../..');
 const { ignoreCommand } = JSON.parse(fs.readFileSync(path.join(root, 'gallery/vercel.json'), 'utf8'));
 // What .vercelignore lets through is all that a build can see.
-const uploaded = fs.readFileSync(path.join(root, '.vercelignore'), 'utf8').match(/^!\/.+$/gm).map((line) => line.slice(2));
+const uploaded = fs.readFileSync(path.join(root, '.vercelignore'), 'utf8').match(/^!\/.+$/gm).map((line) => line.slice(2)).filter((name) => name !== '.git');
 
 // Vercel runs the command in the gallery folder: exit 0 cancels the build, exit 1 builds.
 function repository(t) {
@@ -33,6 +33,11 @@ function repository(t) {
   }).status;
   return { commit, builds };
 }
+
+// Vercel deletes what .vercelignore ignores before it runs the command; without this, git fails there and every commit builds.
+test('git is still there when the command runs', () => {
+  assert.match(fs.readFileSync(path.join(root, '.vercelignore'), 'utf8'), /^!\/\.git$/m);
+});
 
 test('a merge outside what the gallery is built from is not deployed', (t) => {
   const { commit, builds } = repository(t);

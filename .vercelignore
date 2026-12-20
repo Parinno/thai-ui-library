@@ -5,6 +5,8 @@
 !/data
 /data/*
 !/data/names
+# The ignored build step (gallery/vercel.json) compares commits, and it runs after these rules delete what they ignore.
+!/.git
 /gallery/node_modules
 /gallery/.next
 /gallery/qa
