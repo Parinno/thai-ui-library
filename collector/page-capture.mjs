@@ -19,9 +19,10 @@ export const slug = (u) => new URL(u).hostname.replace(/^www\./, '');
 
 // ---------- robots.txt ----------
 // A robots.txt that cannot be read (5xx, timeout, no connection) closes the whole site: we do not know what it forbids.
-// Any other error status means the site has no rules. The returned list carries `unavailable` with the reason.
+// Any other error status means the site has no rules. The returned list carries `unavailable` with the reason and, when
+// no answer came at all, `unansweredBy` with the host that gave none (a redirect may have led away from the origin).
 export async function loadRobots(origin) {
-  const closed = (why) => Object.assign([{ allow: false, val: '/' }], { unavailable: why });
+  const closed = (why, unansweredBy) => Object.assign([{ allow: false, val: '/' }], { unavailable: why, unansweredBy });
   try {
     const res = await fetch(origin + '/robots.txt', { headers: { 'User-Agent': DESKTOP_UA }, signal: AbortSignal.timeout(10000) });
     if (res.status >= 500) return closed(`HTTP ${res.status}`);
@@ -36,7 +37,7 @@ export async function loadRobots(origin) {
       if (applies && (key === 'disallow' || key === 'allow') && val) rules.push({ allow: key === 'allow', val });
     }
     return rules;
-  } catch (e) { return closed(e.name === 'TimeoutError' ? 'timed out' : e.cause?.code ?? e.message); }
+  } catch (e) { return closed(e.name === 'TimeoutError' ? 'timed out' : e.cause?.code ?? e.message, e.cause?.hostname ?? new URL(origin).hostname); }
 }
 export function robotsAllows(rules, url) {
   const p = new URL(url).pathname + new URL(url).search;

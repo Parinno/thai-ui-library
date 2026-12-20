@@ -70,7 +70,7 @@ A run killed mid-site loses only that site; the next run the same day skips the 
 
 - Claude weekly quota &lt; ~15% → skip Orca-supervised runs
 - Free disk &lt; ~20 GB → script refuses to start
-- 3 hard fails for a host → `data/quarantine.txt` (not blocklist)
+- 3 hard fails for a host → `data/quarantine.txt` (not blocklist). In the collector, a failure of this computer's own DNS or connection is not a hard fail (`SPEC.md`, Capture)
 - Never force-push, publish, delete corpus, or enable Batch API without Parin
 
 ## Orchestration
