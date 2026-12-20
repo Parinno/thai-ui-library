@@ -396,7 +396,8 @@ const NEVER_OPEN = /login|log-in|signin|sign-in|register|logout|\.pdf$|#|เข�
 // Legal pages and listings of one author or tag are not any of the kinds above, even when their words match.
 const NOT_A_KIND = /cookie|privacy|policy|terms|pdpa|นโยบาย|ข้อกำหนด|เงื่อนไข|คุกกี้|\/(author|tags?)\//i;
 
-const pageKey = (href) => { const u = new URL(href); return u.origin + u.pathname.replace(/\/$/, ''); };
+// Without www., because a site captured on one of its two addresses may be backfilled from the other.
+const pageKey = (href) => { const u = new URL(href); return u.origin.replace('://www.', '://') + u.pathname.replace(/\/$/, ''); };
 
 // How well a link fits a kind: 0 = not at all. Header, nav and footer links beat body links; link text beats path.
 function kindScore(rule, link) {

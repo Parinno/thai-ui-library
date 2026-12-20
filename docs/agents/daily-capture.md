@@ -33,7 +33,7 @@ The Grok Bot routines are retired (Parin decided 2026-11-07). launchd owns both 
 
 ## Weekly seed refresh
 
-Runs `scripts/build-seed.mjs --dry-run` (CrUX Thailand top list plus `data/seed/clusters.jsonl`; nothing goes to Postgres, so the job needs no Docker), then merges the result into the live queue: existing lines keep their order, new hosts go on the end, blocklisted hosts and hosts already in the queue are not added, and the file is replaced by rename. The collector reads the queue once at the start of a run, so a refresh during a run does not disturb it and takes no lock. Each new line's URL is `https://<domain>/`.
+Runs `scripts/build-seed.mjs --dry-run` (CrUX Thailand top list plus `data/seed/clusters.jsonl`; nothing goes to Postgres, so the job needs no Docker), then merges the result into the live queue: existing lines keep their order, new hosts go on the end, blocklisted hosts and hosts already in the queue are not added, and the file is replaced by rename. The collector reads the queue once at the start of a run, so a refresh during a run does not disturb it and takes no lock. Each new line's URL is `https://<domain>/`; a site that answers only at `www.` is captured from there (`SPEC.md`, Capture).
 
 ```bash
 node scripts/refresh-seed-queue.mjs --queue /tmp/queue-copy.jsonl --crux-dir /tmp/crux   # try it on a copy
