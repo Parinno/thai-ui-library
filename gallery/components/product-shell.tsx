@@ -38,7 +38,7 @@ export default function ProductShell({ kind, product, month, months, device, tab
   return (
     <div className="product">
       <header className="product-head">
-        <ProductIcon name={product.name} iconUrl={product.iconUrl} iconWidth={product.iconWidth} iconHeight={product.iconHeight} size="large" />
+        <ProductIcon name={product.name} iconUrl={product.iconUrl} iconWidth={product.iconWidth} iconHeight={product.iconHeight} size="large" priority />
         <div className="product-head-text">
           {category ? <span className="tag">{category}</span> : null}
           <h1>{product.name}</h1>
