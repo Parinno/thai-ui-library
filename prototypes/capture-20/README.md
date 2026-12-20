@@ -1,10 +1,9 @@
 # capture-20
 
-Throwaway experiment: can headless Playwright capture 20 Thai investment/fintech sites cleanly enough for the library? It captures each homepage plus up to two linked pages at desktop (1440) and mobile (390 @2x), tries generic popup removal, and records blocking, popup, height, lazy-load and language metrics.
+Throwaway experiment from 2026-11-06: can headless Playwright capture 20 Thai investment/fintech sites cleanly enough for the library? It captured each homepage plus up to two linked pages at desktop (1440) and mobile (390 @2x), tried generic popup removal, and recorded blocking, popup, height, lazy-load and language metrics.
 
-Run (needs `npm i playwright` and `npx playwright install chromium` in the output folder):
+- `results.json`: the metrics of every page load. `prototypes/flavor-rules/make_screens.py` reads it.
+- `results.csv`: one row per capture, built from `results.json`.
+- `node analyze.mjs` rebuilds `results.csv` and prints the summary numbers. It opens no site.
 
-    CAPTURE_OUT=/path/to/output node capture.mjs   # screenshots -> $CAPTURE_OUT/shots, metrics -> results.json
-    node analyze.mjs                               # results.csv + summary numbers
-
-`ONLY=finnomena,set.or.th` limits the run to matching sites.
+The capture script is gone and the run cannot be repeated: it opened home pages whatever their `robots.txt` said. `collector/collect.mjs` captures sites (`docs/agents/daily-capture.md`).
