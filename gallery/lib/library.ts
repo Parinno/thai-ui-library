@@ -21,7 +21,7 @@ export const LIBRARY_REVALIDATE_MS = LIBRARY_REVALIDATE_SECONDS * 1000;
 
 type Loaded = { library: PublishedLibrary; query: LibraryQuery; loadedAt: number };
 type Holder = { source?: StoreSource; loaded?: Loaded; loading?: Promise<void> };
-// On globalThis, so the server-start hook and the pages share one copy.
+// On globalThis, so the pages and the image route, which are bundled separately, share one copy.
 const holder: Holder = ((globalThis as { __galleryStore?: Holder }).__galleryStore ??= {});
 
 export function storeSource() {
@@ -52,18 +52,14 @@ function refreshInBackground() {
   return holder.loading;
 }
 
-// Called when the server starts. Uses the same cache as a request: a warm Runtime
-// Cache entry is not a B2 download. A misconfigured store throws; a B2 hiccup is only logged.
-export async function loadLibrary() {
-  if (storeSource().kind !== 'b2') return;
-  try {
-    await refreshLibrary();
-  } catch (error) {
-    console.error('Could not load the published library from Backblaze B2:', (error as Error).message);
-  }
+// Every page awaits this before it reads `query`, in generateMetadata too. The first request of a process loads the
+// library, from the last copy saved in Vercel's shared cache when Backblaze refuses reads. Later requests do not
+// wait: `current` refreshes the copy this process has in the background.
+export async function openLibrary() {
+  if (!holder.loaded) await ensureLibrary();
 }
 
-// The image route awaits this so the first request waits for the library instead of failing.
+// The image route awaits this: it also waits for a refresh that is due, so an image published since is found.
 export async function ensureLibrary() {
   if (storeSource().kind !== 'b2') return;
   if (holder.loaded && !libraryFetchDue()) return;
@@ -78,10 +74,7 @@ function current(): Loaded {
     holder.loaded ??= build(loadPublishedLibrary(source.dir));
     return holder.loaded;
   }
-  if (!holder.loaded) {
-    if (libraryFetchDue()) refreshInBackground();
-    throw new Error('The published library is still loading from Backblaze B2. Try again in a moment.');
-  }
+  if (!holder.loaded) throw new Error('The published library was read before `await openLibrary()`.');
   if (libraryFetchDue()) refreshInBackground();
   return holder.loaded;
 }
@@ -109,8 +102,8 @@ export const query: LibraryQuery = {
   resolveImage: (options) => current().query.resolveImage(options),
 };
 
-// Checked by name, not instanceof: hosted, the query is built in the instrumentation bundle, whose copy of
-// LibraryError is a different class from the one the pages import.
+// Checked by name, not instanceof: hosted, the query is built by whichever page or route loads the library first,
+// and its bundle's copy of LibraryError can be a different class from the one another page imports.
 function isUnknownIdError(error: unknown) {
   return error instanceof Error && error.name === 'LibraryError' && String((error as LibraryError).code).startsWith('unknown_');
 }

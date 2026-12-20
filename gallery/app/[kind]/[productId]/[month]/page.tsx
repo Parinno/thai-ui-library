@@ -16,7 +16,7 @@ type Props = {
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { kind, product, month } = readProductRoute(await params);
+  const { kind, product, month } = await readProductRoute(await params);
   return {
     title: `${product.name}, ${monthName(month)} — ${kindLabel[kind]} pages`,
     description: `The pages of ${product.name} (${product.domain}), ${kindLabel[kind]}, captured by ${monthName(month)}, in the Thai UI reference library`,
@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // One Product's pages for one capture month. The sidebar lists them; the pane shows the one the address
 // names (?item=), the first when it names none, as one long image. Desktop and Mobile list the same pages.
 export default async function ProductPagesPage({ params, searchParams }: Props) {
-  const { kind, product, months, month } = readProductRoute(await params);
+  const { kind, product, months, month } = await readProductRoute(await params);
   const search = await searchParams;
   const device = kindDevice(kind, readDevice(search));
   const other = otherDevice(device);

@@ -77,9 +77,10 @@ jobs:
         working-directory: gallery
       - run: npx tsc --noEmit
         working-directory: gallery
-      - run: node --test gallery/qa/*.test.mjs
       - run: npm run build
         working-directory: gallery
+      # After the build: the cold start test runs the built gallery.
+      - run: node --test gallery/qa/*.test.mjs
 
   python-tests:
     name: Python tests

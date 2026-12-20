@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import ScreenGrid from '@/components/screen-grid';
 import FilterGroup, { type FilterOption } from '@/components/filter-group';
-import { ACCESS, orNotFound, query } from '@/lib/library';
+import { ACCESS, openLibrary, orNotFound, query } from '@/lib/library';
 import { applyFlavorFilters, flavorSample, readFlavorFilters } from '@/lib/browse-context';
 import { flavorHref, patternsHref, type FlavorFilters } from '@/lib/links';
 import { isCaptureProblem } from '@/lib/capture-flags';
@@ -20,6 +20,7 @@ type Props = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { kind: kindName, id } = await params;
   const kind = kindOrNotFound(kindName);
+  await openLibrary();
   const flavor = orNotFound(() => query.getFlavor({ access: ACCESS, id }));
   return {
     title: `${flavorTitle(flavor)} — Thai ${kindLabel[kind]} Sections`,
@@ -33,6 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function FlavorPage({ params, searchParams }: Props) {
   const { kind: kindName, id } = await params;
   const kind = kindOrNotFound(kindName);
+  await openLibrary();
   const flavor = orNotFound(() => query.getFlavor({ access: ACCESS, id }));
   const search = await searchParams;
   const device = kindDevice(kind, DEFAULT_DEVICE);
