@@ -30,10 +30,10 @@ async function describe(id: string) {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const { screen, flavor, product } = await describe(id);
-  const { kind } = query.getSectionSource({ access: ACCESS, id });
+  const { kind, pageName } = query.getSectionSource({ access: ACCESS, id });
   return {
     title: `${flavorTitle(flavor)} · ${product.name}`,
-    description: `${flavorTitle(flavor)} from ${product.name}, ${kindLabel[kind]}${kind === 'website' ? `, ${viewportLabel[screen.viewport].toLowerCase()}` : ''}, captured ${capturedDate(screen.capturedAt)}`,
+    description: `${flavorTitle(flavor)} on ${pageName} from ${product.name}, ${kindLabel[kind]}${kind === 'website' ? `, ${viewportLabel[screen.viewport].toLowerCase()}` : ''}, captured ${capturedDate(screen.capturedAt)}`,
     alternates: { canonical: `/screens/${encodeURIComponent(id)}` },
   };
 }
@@ -122,7 +122,7 @@ export default async function ScreenPage({ params, searchParams }: Props) {
         <h1>{flavorTitle(flavor)}</h1>
         <p className="screen-head-source">
           <Link href={productHref(source.kind, product.id, screen.viewport)}>{product.name}</Link>
-          <span className="source-text">{source.pageTitle ?? source.pagePath}</span>
+          <span className="source-text">{source.pageName}</span>
         </p>
       </header>
 
@@ -154,8 +154,9 @@ export default async function ScreenPage({ params, searchParams }: Props) {
             </div>
             <div>
               <dt>Page</dt>
-              <dd><span className="source-text">{source.pageTitle ?? source.pagePath}</span></dd>
+              <dd><span className="source-text">{source.pageName}</span></dd>
             </div>
+            {source.pageTitle ? <div><dt>Page title</dt><dd><span className="source-text">{source.pageTitle}</span></dd></div> : null}
             {section ? <div><dt>Section</dt><dd>{section.replace('Section ', '')}</dd></div> : null}
             {source.kind === 'website' ? <div><dt>Size</dt><dd>{viewportLabel[screen.viewport]}</dd></div> : null}
             <div><dt>Captured</dt><dd>{capturedOn}</dd></div>

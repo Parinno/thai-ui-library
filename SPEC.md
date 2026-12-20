@@ -49,6 +49,7 @@ flowchart TD
   b2 -->|"read-only key<br/>library.json HEAD every 5 min<br/>image bytes on a CDN miss"| gallery["Gallery on Vercel<br/>thai-ui-library.vercel.app"]
   gallery -->|"save library.json<br/>when it changed"| saved[("Vercel Runtime Cache<br/>last library.json")]
   saved -->|"first request of<br/>a new process"| gallery
+  names[("data/names/<br/>in the repository")] -->|"site and page names,<br/>applied when read"| gallery
 ```
 
 ## Components
@@ -65,6 +66,7 @@ flowchart TD
 | State | B2 bucket `thai-ui-library-parin`, `state/` | Written per run | `src/cloud-state.mjs` |
 | Image and library store | B2 bucket `thai-ui-library-parin`, `published/` | Written by upload | `src/storage.mjs` |
 | Gallery | Vercel project `thai-ui-library` | Per page request | `gallery/`, `src/library-query.mjs` |
+| Name lists | In the repository, built into the gallery | Changed by pull request | `data/names/`, `src/page-names.mjs`, `src/site-name.mjs` |
 
 The Mac's launchd jobs (`launchd/`, `collector/launchd/`, `scripts/after-collector.mjs`) are stopped before the handover. The code stays as the fallback. Its data service and publisher pins move together: `scripts/blur_worker.py` stops at import with an older publisher. The two sides must never publish at once: two databases would each drop the other's entries, so the writer marker below lets only one of them.
 
@@ -169,6 +171,14 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 - A gallery process that is not on Vercel (local `npm run dev` with `PUBLISHED_STORE_B2_PREFIX`) reads `library.json` from B2 the same way, and fetches each image once from `https://thai-ui-library.vercel.app/img/...` instead of from B2. A CDN hit does not spend B2. A 403 or 503 is returned once and not retried.
 - The gallery loads nothing when a process starts, because the Runtime Cache can be reached only while a request is handled. The first request of a process loads the library, and every page waits for it (`openLibrary` in `gallery/lib/library.ts`), so a process that starts while B2 refuses reads still opens its pages from the last saved copy. When the cache holds no copy, those pages answer 500 and the process asks B2 again after five minutes.
 - The MCP server, when the five `B2_*` settings are set, GETs `library.json` once at startup and HEADs it on the next tool call after five minutes, not on a timer. It does not download image bytes from B2. `get_section_image` fetches that same CDN URL, one request, and a failure is an error to the client with no retry. `PUBLISHED_STORE` is ignored in that mode. Without B2 settings it still reads a local folder.
+
+### Names
+
+- Product and page names are worked out by `src/library-query.mjs` each time it reads the library, so the gallery and the MCP server say the same thing and `library.json` is not rewritten. Links are built from ids, not names.
+- `data/names/sites.tsv` (domain, name) and `data/names/pages.tsv` (address, job, the site's own words) always win. A page keeps its listed name when a later publish gives it another title.
+- A site or page with no line is named by rule from what the library holds. A rule that is not sure shows the site's own words or the domain. No two pages of one Product share a name.
+- `.vercelignore` uploads `data/names/` with the gallery, so a change to a list reaches the gallery with its deployment, not with a capture run.
+- `node scripts/unlisted-names.mjs` prints the sites and pages that have no line yet.
 
 ## Guards
 

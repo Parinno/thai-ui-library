@@ -8,6 +8,10 @@ A reference library of real Thai digital products, captured so agents and design
 One Thai digital product in the library, such as a bank, a shop, or a government service. A Product has one or more Product Kinds.
 _Avoid_: App (when you mean any kind), brand, company
 
+**Page name**:
+What a page is for, as the gallery says it: a job such as Careers or News article, with the site's own words where the job alone does not say which page. Not the page title the site wrote.
+_Avoid_: Title (for the name)
+
 **Product Kind**:
 The surface a capture comes from: Website, Web App, or Mobile App.
 _Avoid_: Platform, type

@@ -3,6 +3,9 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
+import { nameLists } from './name-lists.mjs';
+import { namePages } from './page-names.mjs';
+import { siteNameByRule } from './site-name.mjs';
 
 export const PAGE_CHROME = 'page-chrome';
 // The Flavor the classifier gives a capture that is a site's block or challenge page, not its design.
@@ -80,7 +83,7 @@ function pageIdOf(section) {
   return id;
 }
 
-export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBlocked = () => false } = {}) {
+export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBlocked = () => false, names = nameLists() } = {}) {
   const productsById = new Map(library.products.map((product) => [product.id, product]));
   const flavorsById = new Map(library.flavors.map((flavor) => [flavor.id, flavor]));
 
@@ -184,10 +187,50 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     return { id: flavor.id, name: flavor.name, nameTh: flavor.nameTh ?? null, sectionCount };
   }
 
+  // Product and page names are worked out here, at read time, over everything the library holds: a name does
+  // not change with the month, size or Product Kind asked about, and library.json is left as published.
+  let pagesByProductId;
+  function pagesOf(productId) {
+    if (!pagesByProductId) {
+      pagesByProductId = new Map();
+      for (const { screen, versions } of servableScreens()) {
+        if (!pagesByProductId.has(screen.productId)) pagesByProductId.set(screen.productId, new Map());
+        const pages = pagesByProductId.get(screen.productId);
+        const known = pages.get(screen.pageUrl);
+        if (!known || versions[0].capturedAt > known.capturedAt) {
+          pages.set(screen.pageUrl, { url: screen.pageUrl, title: screen.pageTitle, emptyPage: screen.emptyPage, capturedAt: versions[0].capturedAt });
+        }
+      }
+    }
+    return [...(pagesByProductId.get(productId)?.values() ?? [])];
+  }
+
+  const siteNames = new Map();
+  function siteNameOf(product) {
+    let name = siteNames.get(product.id);
+    if (name === undefined) {
+      const home = () => pagesOf(product.id).filter((page) => new URL(page.url).pathname === '/').map((page) => page.title);
+      name = names.sites.get(product.domain) ?? siteNameByRule(product.domain, [product.name, ...home()]);
+      siteNames.set(product.id, name);
+    }
+    return name;
+  }
+
+  const pageNamesByProduct = new Map();
+  function pageNameOf(screen) {
+    let pageNames = pageNamesByProduct.get(screen.productId);
+    if (!pageNames) {
+      const product = productsById.get(screen.productId);
+      pageNames = namePages({ domain: product.domain, name: siteNameOf(product) }, pagesOf(product.id), names.pages);
+      pageNamesByProduct.set(screen.productId, pageNames);
+    }
+    return pageNames.get(screen.pageUrl);
+  }
+
   // The Product's logo, when the store has one: where to fetch it and its size. Null when it has none.
   function productView(product, sectionCount, pageCount, kinds) {
     return {
-      id: product.id, name: product.name, domain: product.domain, category: product.category ?? null, kinds, sectionCount, pageCount,
+      id: product.id, name: siteNameOf(product), domain: product.domain, category: product.category ?? null, kinds, sectionCount, pageCount,
       iconUrl: product.iconKey ? imageUrlFor(product.iconKey) : null,
       iconWidth: product.iconKey ? product.iconWidth ?? null : null,
       iconHeight: product.iconKey ? product.iconHeight ?? null : null,
@@ -278,7 +321,10 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
       if (viewport !== undefined && screen.viewport !== viewport) return false;
       if (words.length === 0) return true;
       const flavorRecord = flavorsById.get(screen.flavor);
-      const haystack = [flavorRecord.name, flavorRecord.nameTh, versions[0].tileText, screen.pageTitle].filter(Boolean).join(' ').toLowerCase();
+      const site = productsById.get(screen.productId);
+      const page = pageNameOf(screen);
+      const haystack = [flavorRecord.name, flavorRecord.nameTh, versions[0].tileText, screen.pageTitle,
+        page.pageName, page.jobTh, siteNameOf(site), site.name, site.domain].filter(Boolean).join(' ').toLowerCase();
       return words.every((word) => haystack.includes(word));
     });
 
@@ -319,6 +365,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     return {
       kind: kindOf(screen),
       pageId: pageIdOf(screen),
+      pageName: pageNameOf(screen).pageName,
       pageTitle: screen.pageTitle ?? null,
       pagePath: new URL(screen.pageUrl).pathname,
       section: screen.tileIndex + 1,
@@ -349,6 +396,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
         product: screen.productId,
         kind: kindOf(screen),
         viewport: screen.viewport,
+        pageName: pageNameOf(screen).pageName,
         pageTitle: screen.pageTitle ?? null,
         pagePath: new URL(screen.pageUrl).pathname,
         capturedAt: ordered.map((entry) => entry.versions[0].capturedAt).sort().at(-1),

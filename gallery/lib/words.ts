@@ -1,4 +1,5 @@
-// English wording and formatting for what the library data says. Source page titles stay as published.
+// English wording and formatting for what the library data says. Product and page names come from the query
+// service (data/names/); a source page title, shown in a Section's details, stays as published.
 
 // The size a Website Screen was captured at. The Mobile App Product Kind lives in the rail, a different
 // place, so Website's own "Mobile" size does not clash with it.

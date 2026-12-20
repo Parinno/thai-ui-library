@@ -164,10 +164,10 @@ test('a screen reports the pixel size of its latest servable image', () => {
 
 test('a screen says which page it was cut from and which section of that page it is', () => {
   assert.deepEqual(query.getSectionSource({ access: 'public', id: 'example-shop.test__pay__desktop__t0' }), {
-    kind: 'website', pageId: query.listScreens({ access: 'public', product: 'example-shop.test' })[0].pageId, pageTitle: 'ชำระเงิน', pagePath: '/pay', section: 1, sectionCount: 2,
+    kind: 'website', pageId: query.listScreens({ access: 'public', product: 'example-shop.test' })[0].pageId, pageName: 'ชำระเงิน', pageTitle: 'ชำระเงิน', pagePath: '/pay', section: 1, sectionCount: 2,
   });
   assert.deepEqual(query.getSectionSource({ access: 'public', id: 'example-bank.test__funds__mobile__t0' }), {
-    kind: 'website', pageId: query.listScreens({ access: 'public', product: 'example-bank.test', viewport: 'mobile' })[0].pageId, pageTitle: 'กองทุนทั้งหมด Example Bank', pagePath: '/funds', section: 1, sectionCount: 1,
+    kind: 'website', pageId: query.listScreens({ access: 'public', product: 'example-bank.test', viewport: 'mobile' })[0].pageId, pageName: 'Funds', pageTitle: 'กองทุนทั้งหมด Example Bank', pagePath: '/funds', section: 1, sectionCount: 1,
   });
   assert.throws(() => query.getSectionSource({ access: 'public', id: 'example-shop.test__pay__desktop__t1' }), (error) => error.code === 'unknown_section');
 });

@@ -1,5 +1,4 @@
 // The MCP server through a real MCP client (SDK v2, stdio subprocess), against a scratch store.
-// Needs the pinned query module (gallery-ia src/library-query.mjs); set LIBRARY_QUERY_MODULE to use another copy.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -11,9 +10,6 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import sharp from 'sharp';
 import { REPO } from './support/repo.mjs';
 
-const QUERY_MODULE = process.env.LIBRARY_QUERY_MODULE
-  || path.join(os.homedir(), 'thai-ui-library-data/tooling/library-query-16397a8bf233/src/library-query.mjs');
-const skip = !fs.existsSync(QUERY_MODULE) && `pin gallery-ia src/library-query.mjs under ~/thai-ui-library-data/tooling or set LIBRARY_QUERY_MODULE`;
 const SHOTS = path.join(REPO, 'tests/fixtures/capture/2026-11-08/shots');
 const IMAGE = 'thai-ui-library://images/full/';
 const ICON = 'thai-ui-library://images/icons/';
@@ -52,7 +48,6 @@ const data = (result) => result.structuredContent;
 const textOf = (result) => result.content.map((part) => part.text ?? '').join(' ');
 
 before(async () => {
-  if (skip) return;
   scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'thai-ui-mcp-'));
   store = path.join(scratch, 'store');
   fs.mkdirSync(path.join(store, 'images/full'), { recursive: true });
@@ -93,7 +88,7 @@ before(async () => {
     cwd: REPO,
     env: {
       PATH: process.env.PATH, HOME: process.env.HOME,
-      PUBLISHED_STORE: store, LIBRARY_QUERY_MODULE: QUERY_MODULE,
+      PUBLISHED_STORE: store,
       BLOCKLIST: path.join(scratch, 'blocklist.txt'), QUARANTINE: path.join(scratch, 'quarantine.txt'),
     },
     stderr: 'pipe',
@@ -112,7 +107,7 @@ after(async () => {
   if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
 });
 
-test('handshake: initialize, then the initialized notification; nine read-only tools', { skip }, async () => {
+test('handshake: initialize, then the initialized notification; nine read-only tools', async () => {
   assert.deepEqual(sent.slice(0, 2), ['initialize', 'notifications/initialized']);
   assert.equal(client.getNegotiatedProtocolVersion(), '2025-11-25');
   assert.equal(client.getServerVersion().name, 'thai-ui-library');
@@ -125,7 +120,7 @@ test('handshake: initialize, then the initialized notification; nine read-only t
   assert.deepEqual((await client.listResources()).resources, [], 'no bulk listing of images');
 });
 
-test('nothing is capped: every match comes back, and limit and offset page through them', { skip }, async () => {
+test('nothing is capped: every match comes back, and limit and offset page through them', async () => {
   const all = data(await call('search_sections', { limit: 1000 }));
   assert.equal(all.total, 15);
   assert.equal(all.returned, 15);
@@ -137,7 +132,7 @@ test('nothing is capped: every match comes back, and limit and offset page throu
   assert.equal(bad.isError, true);
 });
 
-test('pending, failed, page-chrome, blocked and quarantined Sections never appear', { skip }, async () => {
+test('pending, failed, page-chrome, blocked and quarantined Sections never appear', async () => {
   const hidden = ['ok.test__pending__desktop__t0', 'ok.test__failed__desktop__t0', 'ok.test__footer__desktop__t0', 'blocked.test__fund__desktop__t0', 'quarantined.test__fund__desktop__t0'];
   const everything = JSON.stringify([
     data(await call('search_sections', { limit: 1000 })),
@@ -161,7 +156,7 @@ test('pending, failed, page-chrome, blocked and quarantined Sections never appea
   assert.match(textOf(unknownProduct), /unknown_product/);
 });
 
-test('client-supplied access, key or path parameters are refused, and results carry full-resolution images only', { skip }, async () => {
+test('client-supplied access, key or path parameters are refused, and results carry full-resolution images only', async () => {
   for (const extra of [{ access: 'member' }, { imageKeyFull: 'x' }, { filePath: '/etc/passwd' }]) {
     const result = await call('search_sections', { limit: 1, ...extra });
     assert.equal(result.isError, true, JSON.stringify(extra));
@@ -174,13 +169,13 @@ test('client-supplied access, key or path parameters are refused, and results ca
   assert.deepEqual(section.size, { width: 720, height: 900 });
   assert.equal(section.source.kind, 'website');
   assert.match(section.source.pageId, /^[0-9a-f]{8}$/);
-  assert.deepEqual({ ...section.source, pageId: undefined }, { kind: 'website', pageId: undefined, pageTitle: 'Funds of ok.test', pagePath: '/fund', section: 1, sectionCount: 15 });
+  assert.deepEqual({ ...section.source, pageId: undefined }, { kind: 'website', pageId: undefined, pageName: 'Funds', pageTitle: 'Funds of ok.test', pagePath: '/fund', section: 1, sectionCount: 15 });
   const text = JSON.stringify(data(await call('search_sections', { limit: 1000 })));
   assert.ok(!text.includes('"images/') && !text.includes(store), 'no store key or file path in results');
   assert.ok(data(await call('search_sections', { limit: 1000 })).results.every((result) => result.imageUrl.startsWith(IMAGE)));
 });
 
-test('a full-resolution image comes back through the tool and the resource, byte for byte', { skip }, async () => {
+test('a full-resolution image comes back through the tool and the resource, byte for byte', async () => {
   const { imageUrl } = data(await call('get_section', { id: 'ok.test__fund__desktop__t3' }));
   const file = path.join(store, 'images/full', imageUrl.slice(IMAGE.length));
   const onDisk = fs.readFileSync(file).toString('base64');
@@ -193,7 +188,7 @@ test('a full-resolution image comes back through the tool and the resource, byte
 });
 
 // Intent (THUL-15): images stored before stay .jpg (test above), new ones are .webp, and both open.
-test('a WebP image comes back through the tool and the resource as image/webp', { skip }, async () => {
+test('a WebP image comes back through the tool and the resource as image/webp', async () => {
   const file = path.join(store, 'library.json');
   const original = fs.readFileSync(file, 'utf8');
   const bytes = await sharp(path.join(SHOTS, 'good.fixture.test__home__mobile.jpg')).webp({ quality: 80 }).toBuffer();
@@ -219,7 +214,7 @@ test('a WebP image comes back through the tool and the resource as image/webp', 
   }
 });
 
-test('products carry kinds, page and Section counts and an icon that can be read', { skip }, async () => {
+test('products carry kinds, page and Section counts and an icon that can be read', async () => {
   const { products } = data(await call('list_products'));
   assert.equal(products.length, 1);
   const [product] = products;
@@ -236,7 +231,7 @@ test('products carry kinds, page and Section counts and an icon that can be read
   assert.equal((await call('list_products', { kind: 'tablet' })).isError, true);
 });
 
-test('Screens are whole pages: Sections in reading order, found by list_screens and get_screen', { skip }, async () => {
+test('Screens are whole pages: Sections in reading order, found by list_screens and get_screen', async () => {
   const { total, screens } = data(await call('list_screens', { product: 'ok.test' }));
   assert.equal(total, 1);
   const [page] = screens;
@@ -252,7 +247,7 @@ test('Screens are whole pages: Sections in reading order, found by list_screens 
   assert.match(textOf(await call('list_screens', { product: 'blocked.test' })), /unknown_product/);
 });
 
-test('Flows list their servable Sections in the order of the task', { skip }, async () => {
+test('Flows list their servable Sections in the order of the task', async () => {
   const { flows } = data(await call('list_flows'));
   assert.deepEqual(flows.map((flow) => ({ id: flow.id, screenCount: flow.screenCount })), [{ id: 'ok.test__onboarding__2026-11', screenCount: 2 }]);
   assert.equal(data(await call('list_flows', { name: 'Onboarding', month: '2026-11', kind: 'website', product: 'ok.test' })).flows.length, 1);
@@ -262,7 +257,7 @@ test('Flows list their servable Sections in the order of the task', { skip }, as
   assert.match(textOf(await call('get_flow', { id: 'blocked.test__onboarding__2026-11' })), /unknown_flow/);
 });
 
-test('the 720 px variant, pending, orphaned and out-of-store files are refused through the resource', { skip }, async () => {
+test('the 720 px variant, pending, orphaned and out-of-store files are refused through the resource', async () => {
   const library = JSON.parse(fs.readFileSync(path.join(store, 'library.json'), 'utf8'));
   const byId = Object.fromEntries(library.screens.map((s) => [s.id, s.versions[0]]));
   const publicSha = byId['ok.test__fund__desktop__t0'].imageKeyPublic.split('/').pop();
@@ -292,7 +287,7 @@ test('the 720 px variant, pending, orphaned and out-of-store files are refused t
   assert.equal(wrongVersion.isError, true);
 });
 
-test('a hostile library.json entry cannot point the server outside images/full', { skip }, async () => {
+test('a hostile library.json entry cannot point the server outside images/full', async () => {
   const file = path.join(store, 'library.json');
   const original = fs.readFileSync(file, 'utf8');
   const library = JSON.parse(original);
@@ -317,7 +312,7 @@ test('a hostile library.json entry cannot point the server outside images/full',
   }
 });
 
-test('a new publish and a new block show up without restarting the server', { skip }, async () => {
+test('a new publish and a new block show up without restarting the server', async () => {
   const file = path.join(store, 'library.json');
   const library = JSON.parse(fs.readFileSync(file, 'utf8'));
   library.screens.push(screen('ok.test__fund__mobile__t0', 'ok.test', { viewport: 'mobile', capturedAt: '2026-11-08T00:00:00Z' }));
@@ -333,7 +328,7 @@ test('a new publish and a new block show up without restarting the server', { sk
   assert.match(textOf(await call('get_section_image', { id: 'ok.test__fund__desktop__t0' })), /unknown_section/);
 });
 
-test('the server exits when the client closes stdin', { skip }, async () => {
+test('the server exits when the client closes stdin', async () => {
   const pid = transport.pid;
   assert.ok(pid);
   await client.close();
