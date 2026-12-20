@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { freshTestStore } from './support/test-store.mjs';
-import { REPO } from './support/orchestrator.mjs';
+import { REPO } from './support/repo.mjs';
 import { captureNameOf, classifyOutcome, MAX_ATTEMPTS, planWork, recordOutcome, summarize } from '../src/after-collector.mjs';
 
 const FIXTURE = path.join(REPO, 'tests/fixtures/capture/2026-11-08');

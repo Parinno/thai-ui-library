@@ -12,7 +12,7 @@ $0 plan: Playwright screenshots + CSV/JSON metrics only. **No** Anthropic Batch 
 | `scripts/analyze-capture.mjs` | Summarize a results.json |
 | `scripts/refresh-seed-queue.mjs` | Weekly seed refresh: runs the seed builder and appends new hosts to the live queue |
 | `~/thai-ui-library-data/seed/queue.jsonl` | The live queue the collector reads and the weekly refresh grows (`{"url","host","source"}` or bare URL); not in git |
-| `data/seed/queue.jsonl` | Frozen starting queue (459 hosts). Nothing writes it; `run.mjs` and `collect.mjs` still default to it |
+| `data/seed/queue.jsonl` | Frozen starting queue (459 hosts). Nothing writes it; `collect.mjs` still defaults to it |
 | `data/blocklist.txt` | Domains to skip (takedowns) |
 | `data/quarantine.txt` | Hosts to skip that are not takedowns, kept by hand; the scheduled jobs read it, nothing writes it |
 | `~/thai-ui-library-data/state/quarantine.txt` | Hosts the collector stopped taking, after a refusal or 3 hard fails; delete a line to let one back in |
