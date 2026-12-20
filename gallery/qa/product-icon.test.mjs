@@ -4,12 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { registerHooks } from 'node:module';
-import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
-import { loadPublishedLibrary } from '../../src/library-query.mjs';
 
 // Node strips types but does not read JSX.
 registerHooks({
@@ -22,13 +20,10 @@ registerHooks({
   },
 });
 
-const fixtureDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../tests/fixtures/library');
-
-test('a product logo is asked for only when it nears the screen', async () => {
+test('only a logo marked as on screen is asked for before it nears the screen', async () => {
   const { default: ProductIcon } = await import('../components/product-icon.tsx');
-  const product = loadPublishedLibrary(fixtureDir).products[0];
+  const render = (extra) => renderToStaticMarkup(createElement(ProductIcon, { name: 'Example Bank', iconUrl: '/img/icons/logo.png', iconWidth: 64, iconHeight: 64, size: 'small', ...extra }));
 
-  const html = renderToStaticMarkup(createElement(ProductIcon, { name: product.name, iconUrl: '/img/icons/logo.png', iconWidth: 64, iconHeight: 64, size: 'small' }));
-
-  assert.match(html, /<img [^>]*loading="lazy"/);
+  assert.match(render({}), /<img [^>]*loading="lazy"/);
+  assert.match(render({ priority: true }), /<img [^>]*loading="eager"/);
 });

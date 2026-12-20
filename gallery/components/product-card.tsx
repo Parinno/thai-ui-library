@@ -14,7 +14,7 @@ export default function ProductCard({ product, priority = false }: { product: Pr
     <Link href={productHref(product.productKind, product.id, product.device)} className={`flavor-card product-card flavor-card-${product.device}`}>
       <span className="card-text">
         <span className="card-title product-card-title">
-          <ProductIcon name={product.name} iconUrl={product.iconUrl} iconWidth={product.iconWidth} iconHeight={product.iconHeight} size="small" />
+          <ProductIcon name={product.name} iconUrl={product.iconUrl} iconWidth={product.iconWidth} iconHeight={product.iconHeight} size="small" priority={priority} />
           <span title={product.name}><span className="card-copy">{product.name}</span></span>
           <ArrowRightIcon />
         </span>
