@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ACCESS, query } from '@/lib/library';
+import { ACCESS, openLibrary, query } from '@/lib/library';
 import { kindOrNotFound } from '@/lib/kind-route';
 import { flowNameHref } from '@/lib/links';
 import { kindLabel } from '@/lib/product-kinds';
@@ -22,6 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // The tasks Flows were captured for in one Product Kind, across Products.
 export default async function FlowsPage({ params }: Props) {
   const kind = kindOrNotFound((await params).kind);
+  await openLibrary();
   const names = query.listFlowNames({ access: ACCESS, kind });
 
   return (

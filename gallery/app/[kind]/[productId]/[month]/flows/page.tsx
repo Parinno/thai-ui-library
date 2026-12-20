@@ -14,7 +14,7 @@ type Props = {
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { kind, product, month } = readProductRoute(await params);
+  const { kind, product, month } = await readProductRoute(await params);
   return {
     title: `${product.name} Flows, ${monthName(month)} — ${kindLabel[kind]}`,
     alternates: { canonical: `/${kind}/${encodeURIComponent(product.id)}/${month}/flows` },
@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 // One Product's Flows for one capture month. The sidebar lists them; the pane shows the one the address
 // names (?item=), the first when it names none, with its Screens in the order of the task.
 export default async function ProductFlowsPage({ params, searchParams }: Props) {
-  const { kind, product, months, month } = readProductRoute(await params);
+  const { kind, product, months, month } = await readProductRoute(await params);
   const search = await searchParams;
   const device = kindDevice(kind, readDevice(search));
   const flows = query.listFlows({ access: ACCESS, kind, product: product.id, month });

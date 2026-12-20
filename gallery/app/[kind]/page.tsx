@@ -4,6 +4,7 @@ import { KindIcon } from '@/components/icons';
 import ProductCard from '@/components/product-card';
 import { DEFAULT_DEVICE } from '@/lib/device-mode';
 import { kindOrNotFound } from '@/lib/kind-route';
+import { openLibrary } from '@/lib/library';
 import { kindHref } from '@/lib/links';
 import { kindDevice, kindLabel } from '@/lib/product-kinds';
 import { productSummaries } from '@/lib/product-previews';
@@ -28,6 +29,7 @@ export default async function KindPage({ params, searchParams }: Props) {
   const kind = kindOrNotFound((await params).kind);
   const search = await searchParams;
   const device = kindDevice(kind, DEFAULT_DEVICE);
+  await openLibrary();
   const all = productSummaries(kind, device);
   const categories = [...new Set(all.map((product) => product.category).filter((category): category is string => category !== null))].sort();
   const asked = Array.isArray(search.category) ? search.category[0] : search.category;

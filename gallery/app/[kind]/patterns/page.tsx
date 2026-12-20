@@ -4,6 +4,7 @@ import FlavorCard from '@/components/flavor-card';
 import { DEFAULT_DEVICE } from '@/lib/device-mode';
 import { flavorSummaries } from '@/lib/flavor-previews';
 import { kindOrNotFound } from '@/lib/kind-route';
+import { openLibrary } from '@/lib/library';
 import { kindDevice, kindLabel } from '@/lib/product-kinds';
 
 type Props = {
@@ -25,6 +26,7 @@ export default async function PageTypesPage({ params, searchParams }: Props) {
   const search = await searchParams;
   const { q } = search;
   const initialText = (Array.isArray(q) ? q[0] : q) ?? '';
+  await openLibrary();
   const flavors = flavorSummaries(kind, kindDevice(kind, DEFAULT_DEVICE));
   const cards = Object.fromEntries(flavors.map((flavor, index) => [flavor.id, <FlavorCard key={flavor.id} flavor={flavor} priority={index < 6} />]));
 

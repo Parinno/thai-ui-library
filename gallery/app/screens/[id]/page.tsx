@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import ScreenKeyNav from '@/components/screen-key-nav';
 import { StepLink } from '@/components/screen-steps';
 import ScreenViewer from '@/components/screen-viewer';
-import { ACCESS, listImageUrlFor, orNotFound, query } from '@/lib/library';
+import { ACCESS, listImageUrlFor, openLibrary, orNotFound, query } from '@/lib/library';
 import ScreenImage from '@/components/screen-image';
 import { isCaptureProblem } from '@/lib/capture-flags';
 import { contextLabel, listHref, pageSections, readScreenContext, resultsFor, resultsHref, screenHref, type BrowseContext } from '@/lib/browse-context';
@@ -19,7 +19,8 @@ type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-function describe(id: string) {
+async function describe(id: string) {
+  await openLibrary();
   const screen = orNotFound(() => query.getSection({ access: ACCESS, id }));
   const flavor = query.getFlavor({ access: ACCESS, id: screen.flavor });
   const product = query.getProduct({ access: ACCESS, id: screen.product });
@@ -28,7 +29,7 @@ function describe(id: string) {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  const { screen, flavor, product } = describe(id);
+  const { screen, flavor, product } = await describe(id);
   const { kind } = query.getSectionSource({ access: ACCESS, id });
   return {
     title: `${flavorTitle(flavor)} · ${product.name}`,
@@ -47,7 +48,7 @@ function placeIn(context: BrowseContext, id: string) {
 
 export default async function ScreenPage({ params, searchParams }: Props) {
   const { id } = await params;
-  const { screen, flavor, product } = describe(id);
+  const { screen, flavor, product } = await describe(id);
   const size = query.getSectionSize({ access: ACCESS, id });
   const source = query.getSectionSource({ access: ACCESS, id });
   const section = sectionLabel(source);
