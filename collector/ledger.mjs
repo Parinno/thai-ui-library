@@ -1,6 +1,8 @@
 // The host ledger: one entry per captured host, keyed by host.
 //   { capturedOn, out, runId,
-//     kinds:    { home: url, fund: url, ... }   the page kinds already captured, with the page taken
+//     kinds:    { home: url, fund: url, page-1a2b3c4d: url, not-found: url, ... }   the pages kept, by their unique name
+//     layouts:  { name: "hash hash ..." }       the large blocks of each kept page, to tell a new layout from a repeat
+//     tried:    [address key]                   pages opened and not wanted (same layout, same address), not opened again
 //     addresses: { desktop: [url], mobile: [url] }  where the kept shots ended up after redirects, per size
 //     complete: true when no more kinds can be captured (nothing left to find, or the backfill gave up)
 //     backfillRuns, lastBackfillOn }            set by backfill runs
@@ -48,12 +50,16 @@ export function readResultsFile(out) {
 // The ledger entry after a capture or backfill of one host.
 // `captured` is { kind: url } for the pages taken this time; `addresses` is where their shots ended up, per size;
 // `complete` says nothing more can be taken.
-export function entryAfterCapture(previous, { today, out, runId, captured, addresses, complete, backfill }) {
+export function entryAfterCapture(previous, { today, out, runId, captured, addresses, layouts = {}, tried = [], complete, backfill }) {
+  const chosenBy = {
+    ...((previous?.layouts || Object.keys(layouts).length) && { layouts: { ...previous?.layouts, ...layouts } }),
+    ...((previous?.tried || tried.length) && { tried: [...new Set([...(previous?.tried ?? []), ...tried])] }),
+  };
   const kinds = { ...(previous?.kinds ?? {}), ...captured };
   // an entry from before addresses were kept has only the addresses asked for
   const before = (size) => previous?.addresses?.[size] ?? Object.values(previous?.kinds ?? {});
   const kept = addresses && { addresses: { desktop: [...before('desktop'), ...addresses.desktop], mobile: [...before('mobile'), ...addresses.mobile] } };
-  if (!backfill) return { capturedOn: today, out, runId, kinds, ...kept, complete };
+  if (!backfill) return { capturedOn: today, out, runId, kinds, ...kept, ...chosenBy, complete };
   const backfillRuns = (previous.backfillRuns ?? 0) + 1;
-  return { ...previous, kinds, ...kept, complete: complete || backfillRuns >= MAX_BACKFILL_RUNS, backfillRuns, lastBackfillOn: today };
+  return { ...previous, kinds, ...kept, ...chosenBy, complete: complete || backfillRuns >= MAX_BACKFILL_RUNS, backfillRuns, lastBackfillOn: today };
 }

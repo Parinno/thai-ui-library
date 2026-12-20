@@ -2,8 +2,9 @@
 // Hard cap 50 sites, refuses to start under MIN_FREE_GB, checks disk again before every site,
 // one run at a time (capture-batch.lock, a name src/after-collector.mjs waits on too), host ledger, same-day skip, 3-strike quarantine.
 // Two modes, run as two separate jobs: MODE=new takes hosts from the queue that are not in the ledger yet;
-// MODE=backfill revisits ledger hosts that are missing page kinds and captures only the missing kinds.
-// Either way a site gets its home page plus up to 11 more pages, one per page kind, on desktop and mobile.
+// MODE=backfill revisits ledger hosts that are not complete and captures only pages they do not have.
+// Either way a visit takes the home page, one page per page kind, the empty pages (not found, empty cart), then pages with
+// a new layout: at most 10 a visit and 30 a site, on desktop and mobile.
 // Keeps a run record per run (runs/<runId>.json) with heartbeat, status, exit code and counts,
 // last-run.json / last-success.json, a whole-run watchdog, bounded retries for transient errors only,
 // and immediate quarantine for sites that deny us. Never retries around a denial.
@@ -32,6 +33,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DELAY_MS, sleep, robotsAllows, capture, isBlocked, classifyBlock, blockReason, pickPages, addressKey } from './page-capture.mjs';
+import { cartLink, createPageChooser, pageName, sitemapUrls } from './page-chooser.mjs';
 import { entryAfterCapture, migrateLedger, readResultsFile } from './ledger.mjs';
 import { selectSites } from './select-sites.mjs';
 import { ownSideFault } from './own-side-fault.mjs';
@@ -45,7 +47,15 @@ const HARD_FAILS_BEFORE_QUARANTINE = 3;
 const TRANSIENT_RETRIES = 2; // so at most 3 attempts at a desktop home
 const RETRY_BACKOFF_MS = [10_000, 30_000];
 const DEFAULT_LIMIT = 15;
-const SITE_BUDGET_MS = 25 * 60_000; // a site is about 24 page captures; see collector/README.md for the timings behind this
+const SITE_BUDGET_MS = 25 * 60_000; // a visit is about 20 page captures; see collector/README.md for the timings behind this
+const PAGES_PER_VISIT = 10;
+const PAGES_PER_SITE = 30;
+const PAGES_WITHOUT_NEW_LAYOUT = 12;
+const REFUSALS_IN_A_ROW = 3;
+// Past the site's share of the run's time, a visit opens no more pages beyond the page kinds and empty pages. A new site's
+// first visit also stops at this, so the day's new sites still fit in their run.
+const NEW_SITE_EXTRA_PAGES_MS = 3 * 60_000;
+const NOT_FOUND_PATH = '/this-page-does-not-exist';
 const HEARTBEAT_MS = 30_000;
 const EXIT_CODE = { success: 0, failure: 1, partial: 2, empty: 3, lock_contention: 4 };
 
@@ -280,6 +290,8 @@ async function strikeIfSiteAtFault(host, kind, reason, unanswered, site, outcome
 // ---------- one site ----------
 const pageWasCaptured = (r) => !isBlocked(r) && ['ok', 'clipped'].includes(r.shot);
 const isDuplicate = (r) => !isBlocked(r) && r.shot === 'duplicate';
+// Shot values of a page that loaded fine and is not one to keep.
+const NOT_WANTED = ['same-layout', 'off-site', 'sign-in'];
 
 // Loads the home page and returns its links. A new site takes the home page's desktop capture here, so its
 // shots are real. A backfill only reads the links: the home page was captured before and is not captured again.
@@ -341,13 +353,13 @@ async function openSiteInThai(browser, { host, url, sourceAddress }, loadHomePag
 }
 
 // entry is the ledger entry of a backfill host; undefined for a new site.
-async function captureSite(browser, queued, results, entry) {
+async function captureSite(browser, queued, results, entry, extraUntil) {
   const { host, url: knownHome } = queued;
   const backfill = !!entry;
   const have = entry?.kinds ?? {};
   const startedAt = Date.now();
   const deadline = startedAt + SITE_BUDGET_MS;
-  const outcome = { host, outcome: null, attempts: 0, reason: null, captured: {}, addresses: { desktop: [], mobile: [] }, complete: false };
+  const outcome = { host, outcome: null, attempts: 0, reason: null, captured: {}, addresses: { desktop: [], mobile: [] }, layouts: {}, tried: [], complete: false };
   log('==', host, backfill ? `(backfill, has ${Object.keys(have).join(',') || 'nothing'})` : '(new)');
 
   const loadHomePage = (url) => loadHome(browser, host, url, results, backfill, outcome, deadline);
@@ -378,6 +390,30 @@ async function captureSite(browser, queued, results, entry) {
     return { site, outcome };
   }
 
+  const { stop, failed } = await takePages(browser, { home, rules, links, results, entry, outcome, deadline, extraUntil, homeRecord: h });
+  site.pagesCaptured = Object.keys(outcome.captured);
+  site.pagesFailed = failed;
+  site.stoppedAt = stop;
+  if (stop === 'site time budget') site.truncated = 'site time budget spent';
+  site.ms = Date.now() - startedAt;
+  // Nothing more can be taken when the site is full, or every way to a new layout was tried.
+  outcome.complete = stop === 'ceiling' || (['no links left', 'no new layout'].includes(stop) && !failed.length);
+  site.hardFail = false;
+  if (backfill && !site.pagesCaptured.length && failed.length) { outcome.outcome = 'failed'; outcome.reason = 'no page captured'; }
+  else if (backfill && !site.pagesCaptured.length) outcome.outcome = 'unchanged';
+  else outcome.outcome = 'captured';
+  return { site, outcome };
+}
+
+// Opens pages until the visit ends: the home page, one per page kind, the empty pages, then pages the chooser offers.
+// Fills in results and outcome. Returns { stop: why it ended, failed: [page names] }.
+async function takePages(browser, { home, rules, links, results, entry, outcome, deadline, extraUntil, homeRecord }) {
+  const have = entry?.kinds ?? {};
+  const held = Object.keys(have).length;
+  const room = Math.min(PAGES_PER_VISIT, PAGES_PER_SITE - held);
+  const failed = [];
+  if (room <= 0) return { stop: 'ceiling', failed };
+
   // Where the site's kept shots ended up, per size. A ledger entry from before addresses were kept has only the
   // addresses asked for.
   const known = entry?.addresses ?? { desktop: Object.values(have), mobile: Object.values(have) };
@@ -389,42 +425,87 @@ async function captureSite(browser, queued, results, entry) {
     seen[r.viewport].add(addressKey(address));
     outcome.addresses[r.viewport].push(address);
   };
-  if (!backfill) keep(h);
 
-  const picks = pickPages(home, links, rules, have);
-  site.secondary = picks;
-  const pages = [];
-  if (!backfill) pages.push({ kind: 'home', url: home, viewports: ['mobile'], desktop: h });
-  else if (!have.home) pages.push({ kind: 'home', url: home, viewports: ['desktop', 'mobile'] });
-  for (const p of picks) pages.push({ ...p, viewports: ['desktop', 'mobile'] });
+  const passed = new Set(entry?.tried ?? []);
+  const unpassed = (url) => !passed.has(addressKey(url));
+  const layouts = Object.values(entry?.layouts ?? {});
+  const chooser = createPageChooser(home, rules, new Set([...passed, ...seen.desktop, ...Object.values(have).map(addressKey)]));
+  for (const link of links) chooser.add(link.href, link.inNav ? 0 : 1, link.text);
 
-  const failedPages = [];
-  for (const p of pages) {
+  const first = [];
+  if (!entry) {
+    // the home page's desktop capture was taken while its links were read
+    keep(homeRecord);
+    if (pageWasCaptured(homeRecord)) { layouts.push(homeRecord.layout); outcome.layouts.home = homeRecord.layout; }
+    first.push({ name: 'home', url: home, desktop: homeRecord });
+  } else if (!have.home) first.push({ name: 'home', url: home });
+  // an entry from before layouts were kept learns its home page's from the links load
+  if (have.home && !entry.layouts?.home && homeRecord.layout) { layouts.push(homeRecord.layout); outcome.layouts.home = homeRecord.layout; }
+  const kinds = pickPages(home, links.filter((link) => unpassed(link.href)), rules, have).map((pick) => ({ name: pick.kind, url: pick.url }));
+  const empty = [];
+  const notFound = new URL(NOT_FOUND_PATH, home).href;
+  if (!have['not-found'] && unpassed(notFound) && robotsAllows(rules, notFound)) empty.push({ name: 'not-found', url: notFound, emptyPage: 'not-found' });
+  const cart = !have['empty-cart'] && cartLink(home, links, rules);
+  if (cart && unpassed(cart)) empty.push({ name: 'empty-cart', url: cart, emptyPage: 'empty-cart' });
+
+  let newPages = 0;
+  let sitemapRead = false;
+  let withoutNewLayout = 0;
+  let refusals = 0;
+  async function nextPage() {
+    if (first.length) return first.shift();
+    // the page kinds leave the empty pages their room
+    if (kinds.length && newPages < room - empty.length) return kinds.shift();
+    if (empty.length) return empty.shift();
+    if (Date.now() >= extraUntil) return { stop: 'time' };
+    if (!sitemapRead) {
+      sitemapRead = true;
+      for (const url of await sitemapUrls(new URL(home).origin, rules)) chooser.add(url, 3);
+    }
+    const url = chooser.next();
+    return url ? { name: pageName(url), url } : { stop: 'no links left' };
+  }
+
+  for (;;) {
+    if (newPages >= room) return { stop: held + newPages >= PAGES_PER_SITE ? 'ceiling' : 'visit limit', failed };
+    if (withoutNewLayout >= PAGES_WITHOUT_NEW_LAYOUT) return { stop: 'no new layout', failed };
+    if (refusals >= REFUSALS_IN_A_ROW) return { stop: 'refused', failed };
+    if (Date.now() > deadline) return { stop: 'site time budget', failed };
+    const p = await nextPage();
+    if (p.stop) return { stop: p.stop, failed };
+    chooser.opened(p.url);
+
     const shots = p.desktop ? [p.desktop] : [];
-    for (const vp of p.viewports) {
-      if (Date.now() > deadline) { site.truncated = 'site time budget spent'; break; }
+    for (const vp of p.desktop ? ['mobile'] : ['desktop', 'mobile']) {
       await sleep(DELAY_MS);
-      const r = await capture(browser, p.url, vp, p.kind, { site: host, shotsDir: SHOTS, seen: seen[vp] });
-      log(`  ${p.kind} ${vp} status=${r.status} h=${r.height} shot=${r.shot} ${r.error || ''}`);
+      // layouts are compared at desktop size, and links are read there
+      const choosing = vp === 'desktop' && { layouts: p.name === 'home' ? undefined : layouts, collectLinks: true };
+      const r = await capture(browser, p.url, vp, p.name, { site: outcome.host, shotsDir: SHOTS, seen: seen[vp], emptyPage: p.emptyPage, ...choosing });
+      log(`  ${p.name} ${vp} status=${r.status} h=${r.height} shot=${r.shot} ${r.error || ''}`);
+      const found = r.links ?? [];
+      delete r.links;
       results.push(r);
       shots.push(r);
       keep(r);
+      if (vp !== 'desktop') continue;
+      if (pageWasCaptured(r)) {
+        layouts.push(r.layout);
+        outcome.layouts[p.name] = r.layout;
+        for (const link of found) chooser.add(link.href, 2, link.text);
+      } else if (isBlocked(r) || NOT_WANTED.includes(r.shot) || r.shot === 'duplicate') break; // the other size would fare the same
     }
-    // A duplicate counts as taken: the site already has that page, so a backfill must not ask for it again.
-    if (shots.length === 2 && shots.every((r) => pageWasCaptured(r) || isDuplicate(r))) outcome.captured[p.kind] = p.url;
-    else failedPages.push(p.kind);
-    if (site.truncated) break;
+
+    const [desktop] = shots;
+    const refused = !p.emptyPage && (classifyBlock(desktop) === 'denied' || (!!desktop.error && !desktop.status));
+    refusals = refused ? refusals + 1 : 0;
+    withoutNewLayout = desktop.viewport === 'desktop' && pageWasCaptured(desktop) ? 0 : withoutNewLayout + 1;
+    if (shots.length === 2 && shots.every(pageWasCaptured)) {
+      outcome.captured[p.name] = p.url;
+      newPages++;
+    } else if (isDuplicate(desktop) || NOT_WANTED.includes(desktop.shot) || (p.emptyPage && isBlocked(desktop))) {
+      outcome.tried.push(addressKey(p.url));
+    } else failed.push(p.name);
   }
-  site.pagesCaptured = Object.keys(outcome.captured);
-  site.pagesFailed = failedPages;
-  site.ms = Date.now() - startedAt;
-  // Nothing more can be taken when every page we found was captured and the budget did not run out.
-  outcome.complete = !site.truncated && failedPages.length === 0;
-  site.hardFail = false;
-  if (backfill && !pages.length) outcome.outcome = 'unchanged';
-  else if (backfill && !site.pagesCaptured.length) { outcome.outcome = 'failed'; outcome.reason = 'no page captured'; }
-  else outcome.outcome = 'captured';
-  return { site, outcome };
 }
 
 // ---------- main ----------
@@ -492,14 +573,16 @@ async function main() {
 
   const results = todaysResults.results;
   const sites = todaysResults.sites;
-  for (const queued of SITES) {
+  const runEndsAt = Date.now() + WATCHDOG_MS;
+  for (const [index, queued] of SITES.entries()) {
     const gb = freeGb(OUT);
     if (gb < MIN_FREE_GB) { run.stopReason = `low_disk_mid_run: ${gb.toFixed(1)} GB < ${MIN_FREE_GB} GB`; log(`[collector] ${run.stopReason}`); break; }
     const backfill = MODE === 'backfill';
-    const { site, outcome } = await captureSite(browser, queued, results, backfill ? readJson(LEDGER_FILE, {})[queued.host] : undefined);
+    const extraUntil = Date.now() + Math.min(backfill ? Infinity : NEW_SITE_EXTRA_PAGES_MS, (runEndsAt - Date.now()) / (SITES.length - index));
+    const { site, outcome } = await captureSite(browser, queued, results, backfill ? readJson(LEDGER_FILE, {})[queued.host] : undefined, extraUntil);
     sites.push(site);
     writeJson(RESULTS_FILE, { sites, results });
-    const ledgerChange = { today: TODAY, out: OUT, runId: RUN_ID, captured: outcome.captured, addresses: outcome.addresses, complete: outcome.complete, backfill };
+    const ledgerChange = { today: TODAY, out: OUT, runId: RUN_ID, captured: outcome.captured, addresses: outcome.addresses, layouts: outcome.layouts, tried: outcome.tried, complete: outcome.complete, backfill };
     if (['captured', 'unchanged'].includes(outcome.outcome) || (backfill && outcome.outcome === 'failed')) {
       // a failed backfill still counts as one of the host's tries
       const ledger = readJson(LEDGER_FILE, {});

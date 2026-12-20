@@ -55,7 +55,8 @@ export function inDomainList(list, host) {
 
 // The collector's own "blocked" rule (collector/page-capture.mjs isBlocked).
 export function isBlockedRecord(record) {
-  return Boolean(record.error || (record.status && record.status >= 400) || record.blockText
+  const designed = record.emptyPage === 'not-found' && [404, 410].includes(record.status);
+  return Boolean(record.error || (record.status >= 400 && !designed) || record.blockText
     || (record.textLen !== undefined && record.textLen < 200));
 }
 
@@ -134,6 +135,7 @@ function captureFacts(captureName, captureDir, file, record, size, capturedAt, r
     lang: record.lang ?? null,
     status: record.status ?? null,
     shot: record.shot,
+    emptyPage: record.emptyPage ?? null,
     viewport: record.viewport,
     device: { ...DEVICE_PROFILE[record.viewport], imageWidth: size.width, imageHeight: size.height },
     capturedAt,

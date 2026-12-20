@@ -1,5 +1,6 @@
 // Page capture for the collector. Nothing here gets around a block: no webdriver masking, no AutomationControlled flag,
 // no CAPTCHA or protection bypass. A blocked page is reported as blocked and left alone.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -30,10 +31,11 @@ export async function loadRobots(origin) {
     if (res.status >= 500) return closed(`HTTP ${res.status}`);
     if (!res.ok) return [];
     const lines = (await res.text()).split(/\r?\n/);
-    const rules = []; let applies = false; let lastWasAgent = false;
+    const rules = Object.assign([], { sitemaps: [] }); let applies = false; let lastWasAgent = false;
     for (const raw of lines) {
       const line = raw.replace(/#.*/, '').trim(); if (!line) continue;
       const [k, ...rest] = line.split(':'); const key = k.trim().toLowerCase(); const val = rest.join(':').trim();
+      if (key === 'sitemap') { if (val) rules.sitemaps.push(val); continue; }
       if (key === 'user-agent') { if (!lastWasAgent) applies = false; applies = applies || val === '*'; lastWasAgent = true; continue; }
       lastWasAgent = false;
       if (applies && (key === 'disallow' || key === 'allow') && val) rules.push({ allow: key === 'allow', val });
@@ -172,6 +174,21 @@ const PAGE_HELPERS = () => {
       }
       return { total, loaded, below, belowLoaded, lazyAttr };
     },
+    // The large blocks of the page's own content, one word each: tag, classes without their serial parts, width in eighths.
+    layout() {
+      const out = new Set(), vw = innerWidth;
+      const chrome = 'header, footer, nav, [role=navigation], [role=banner], [role=contentinfo], svg';
+      const fixed = (el) => { for (let e = el; e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).position === 'fixed') return true; return false; };
+      for (const el of document.querySelectorAll('body *')) {
+        if (el.closest(chrome)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width * r.height < vw * innerHeight * 0.01 || fixed(el)) continue;
+        const classes = [...el.classList].map((c) => c.replace(/\d+/g, '#').replace(/[-_][a-z0-9]{5,}$/i, ''))
+          .filter((c) => c.length < 40 && !/active|current|selected|open|show|post-|page-id/.test(c)).sort().slice(0, 4).join('.');
+        out.add(`${el.tagName}.${classes}@${Math.round((r.width / vw) * 8)}`);
+      }
+      return [...out];
+    },
     page() {
       const txt = document.body ? document.body.innerText : '';
       const thai = (txt.match(/[฀-๿]/g) || []).length, latin = (txt.match(/[A-Za-z]/g) || []).length;
@@ -293,17 +310,43 @@ async function readSections(file, viewport) {
   return { sections: tiles.length, blank };
 }
 
+// Two pages share a layout when this share of the large blocks found on either is found on both.
+export const SAME_LAYOUT_SHARE = 0.75;
+
+const layoutOf = (blocks) => blocks.map((block) => createHash('sha1').update(block).digest('hex').slice(0, 8)).join(' ');
+
+export function alikeLayout(layout, kept) {
+  const blocks = new Set(layout.split(' ').filter(Boolean));
+  return kept.some((other) => {
+    const otherBlocks = other.split(' ').filter(Boolean);
+    const shared = otherBlocks.filter((block) => blocks.has(block)).length;
+    return shared / (blocks.size + otherBlocks.length - shared) >= SAME_LAYOUT_SHARE;
+  });
+}
+
+// A page that sends the browser on after it has loaded destroys what was being read: wait for the next one.
+async function readPage(page) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await page.evaluate(() => __cap.page()); } catch (e) {
+      if (attempt >= 3 || !/context was destroyed|navigation/i.test(e.message)) throw e;
+      await settle(page);
+    }
+  }
+}
+
 // Longest one page may take at one size, from load to shot. A usual page takes 16 to 30 s.
 export const PAGE_TIME_LIMIT_MS = 90_000;
 const BLANK_RETRY_WAIT_MS = 5000;
 
 // ---------- one capture ----------
-// opts: { site, collectLinks, linksOnly, shotsDir, seen, timeLimitMs }. site is the name the shot is filed under (default: the
-// address's host). linksOnly loads the page and reads its links; no shot is taken. seen holds the address keys this site
-// already has at this size: a page that ends up on one of them is not shot.
+// opts: { site, collectLinks, linksOnly, shotsDir, seen, layouts, emptyPage, timeLimitMs }. site is the name the shot is filed
+// under (default: the address's host). linksOnly loads the page and reads its links; no shot is taken. seen holds the address
+// keys this site already has at this size: a page that ends up on one of them is not shot. With layouts (those of the pages
+// kept so far) a page that is blocked, has left its host, asks to sign in or looks like one of them is not shot either.
+// emptyPage marks a page asked for because it is empty by design: 'not-found' or 'empty-cart'.
 export async function capture(browser, url, vpName, pageKind, opts = {}) {
   const ctx = await browser.newContext({ ...VIEWPORTS[vpName], ...THAI });
-  const rec = { site: opts.site ?? slug(url), url, viewport: vpName, pageKind };
+  const rec = { site: opts.site ?? slug(url), url, viewport: vpName, pageKind, ...(opts.emptyPage && { emptyPage: opts.emptyPage }) };
   const vendors = new Set();
   const t0 = Date.now();
   const limit = opts.timeLimitMs ?? PAGE_TIME_LIMIT_MS;
@@ -326,14 +369,17 @@ async function capturePage(ctx, url, vpName, pageKind, opts, rec, vendors) {
   const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
   rec.status = res ? res.status() : null;
   await settle(page);
+  Object.assign(rec, await readPage(page));
   rec.finalUrl = page.url();
-  Object.assign(rec, await page.evaluate(() => __cap.page()));
+  rec.layout = layoutOf(await page.evaluate(() => __cap.layout()));
   rec.overlaysInitial = await page.evaluate(() => __cap.summary());
   if (opts.linksOnly) {
     rec.links = await page.evaluate(PAGE_LINKS);
-  } else if (opts.seen?.has(addressKey(rec.finalUrl))) {
-    rec.shot = 'duplicate';
-    if (opts.collectLinks) rec.links = await page.evaluate(PAGE_LINKS);
+    return;
+  }
+  const skip = whyNoShot(rec, opts);
+  if (skip) {
+    rec.shot = skip;
   } else {
     const file = path.join(opts.shotsDir, `${rec.site}__${pageKind}__${vpName}.jpg`);
     rec.popupLog = []; await removePopups(page, rec.popupLog);
@@ -363,14 +409,23 @@ async function capturePage(ctx, url, vpName, pageKind, opts, rec, vendors) {
       if (read.blank.length === read.sections) { rec.shot = 'blank'; fs.rmSync(file, { force: true }); }
     }
     rec.msShot = Date.now() - tS;
-    if (opts.collectLinks) {
-      rec.links = await page.evaluate(PAGE_LINKS);
-    }
   }
+  if (opts.collectLinks) rec.links = await page.evaluate(PAGE_LINKS);
 }
 
+function whyNoShot(rec, { seen, layouts }) {
+  if (seen?.has(addressKey(rec.finalUrl))) return 'duplicate';
+  if (!layouts) return null;
+  if (isBlocked(rec)) return 'blocked';
+  if (slug(rec.finalUrl) !== slug(rec.url)) return 'off-site';
+  if (NEVER_OPEN.test(rec.finalUrl)) return 'sign-in';
+  return alikeLayout(rec.layout, layouts) ? 'same-layout' : null;
+}
+
+// A not-found page answers 404 or 410 by design: asked for as one, that status is not a block.
 export function isBlocked(r) {
-  return !!(r.error || (r.status && r.status >= 400) || r.blockText || (r.textLen !== undefined && r.textLen < 200));
+  const designed = r.emptyPage === 'not-found' && [404, 410].includes(r.status);
+  return !!(r.error || (r.status >= 400 && !designed) || r.blockText || (r.textLen !== undefined && r.textLen < 200));
 }
 
 // The page kinds taken after the home page, most useful first. 'fund' and 'account' keep their old names:
@@ -394,9 +449,9 @@ const KIND_RULES = {
 };
 export const SECONDARY_KINDS = Object.keys(KIND_RULES);
 export const ALL_KINDS = ['home', ...SECONDARY_KINDS];
-const NEVER_OPEN = /login|log-in|signin|sign-in|register|logout|\.pdf$|#|เข้าสู่ระบบ|ออกจากระบบ/i;
+export const NEVER_OPEN = /login|log-in|signin|sign-in|register|logout|\.pdf$|#|เข้าสู่ระบบ|ออกจากระบบ/i;
 // Legal pages and listings of one author or tag are not any of the kinds above, even when their words match.
-const NOT_A_KIND = /cookie|privacy|policy|terms|pdpa|นโยบาย|ข้อกำหนด|เงื่อนไข|คุกกี้|\/(author|tags?)\//i;
+export const NOT_A_KIND = /cookie|privacy|policy|terms|pdpa|นโยบาย|ข้อกำหนด|เงื่อนไข|คุกกี้|\/(author|tags?)\//i;
 
 // Without www., because a site captured on one of its two addresses may be backfilled from the other.
 const pageKey = (href) => { const u = new URL(href); return u.origin.replace('://www.', '://') + u.pathname.replace(/\/$/, ''); };
