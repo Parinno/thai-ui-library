@@ -1,11 +1,10 @@
 // Daily capture collector, run by launchd with no bot or model in the loop.
-// Grown from scripts/capture-batch.mjs on main (a328eb6 safety + queue520). Same caps and state:
-// hard cap 50 sites, refuses to start under MIN_FREE_GB, checks disk again before every site,
-// one run at a time (lock shared with capture-batch), host ledger, same-day skip, 3-strike quarantine.
+// Hard cap 50 sites, refuses to start under MIN_FREE_GB, checks disk again before every site,
+// one run at a time (capture-batch.lock, a name src/after-collector.mjs waits on too), host ledger, same-day skip, 3-strike quarantine.
 // Two modes, run as two separate jobs: MODE=new takes hosts from the queue that are not in the ledger yet;
 // MODE=backfill revisits ledger hosts that are missing page kinds and captures only the missing kinds.
 // Either way a site gets its home page plus up to 11 more pages, one per page kind, on desktop and mobile.
-// Adds: a run record per run (runs/<runId>.json) with heartbeat, status, exit code and counts,
+// Keeps a run record per run (runs/<runId>.json) with heartbeat, status, exit code and counts,
 // last-run.json / last-success.json, a whole-run watchdog, bounded retries for transient errors only,
 // and immediate quarantine for sites that deny us. Never retries around a denial.
 //
@@ -194,7 +193,7 @@ async function acquireLockWaiting() {
   for (let polls = 0; ; polls++) {
     const lock = acquireLock();
     if (lock.ok || Date.now() >= giveUpAt) return { ...lock, waitedMin: +((Date.now() - (giveUpAt - LOCK_WAIT_MS)) / 60_000).toFixed(1) };
-    if (polls === 0) log(`[collector] mode=${MODE} waiting for the lock held by pid ${lock.holder?.pid ?? '?'} (run ${lock.holder?.runId || '(capture-batch)'}); will wait up to ${LOCK_WAIT_MS / 60_000} min, checking every ${LOCK_POLL_MS / 1000}s`);
+    if (polls === 0) log(`[collector] mode=${MODE} waiting for the lock held by pid ${lock.holder?.pid ?? '?'} (run ${lock.holder?.runId ?? '?'}); will wait up to ${LOCK_WAIT_MS / 60_000} min, checking every ${LOCK_POLL_MS / 1000}s`);
     saveRun();
     await sleep(Math.min(LOCK_POLL_MS, Math.max(0, giveUpAt - Date.now())));
   }
@@ -430,7 +429,7 @@ async function main() {
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => stopAndExit(`signal ${sig}`));
   const lock = await acquireLockWaiting();
   if (!lock.ok) {
-    const reason = `lock held by ${lock.holder ? `pid ${lock.holder.pid} run ${lock.holder.runId || '(capture-batch)'} since ${lock.holder.startedAt}` : 'another process'}; gave up after waiting ${lock.waitedMin} min`;
+    const reason = `lock held by ${lock.holder ? `pid ${lock.holder.pid} run ${lock.holder.runId ?? '?'} since ${lock.holder.startedAt}` : 'another process'}; gave up after waiting ${lock.waitedMin} min`;
     log(`[collector] mode=${MODE} exiting without a run: ${reason}`);
     return finish(reason, 'lock_contention');
   }

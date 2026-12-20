@@ -1,3 +1,3 @@
-# One domain per line (no scheme). Skipped by capture-batch.
-# Appended automatically after 3 hard fails (counts in ~/thai-ui-library-data/state/hard-fails.json).
+# One domain per line (no scheme). Skipped by the scheduled capture jobs and the data service. Kept by hand:
+# the collector writes the hosts it stops taking to its own list, ~/thai-ui-library-data/state/quarantine.txt.
 # Unlike blocklist.txt this is not a takedown: delete a line to let the host back in.

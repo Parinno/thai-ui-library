@@ -2,7 +2,7 @@
 
 The daily run is on GitHub Actions: `.github/workflows/capture.yml` calls this collector (`SPEC.md`, ADR 0011). The launchd jobs described below are the Mac fallback and stay off while the workflow publishes.
 
-The daily capture runs, fired by launchd on this Mac. Plain Node and Playwright; no bot or model takes part in a run. It grew out of `scripts/capture-batch.mjs` (cap 50, disk floor, lock, ledger, same-day skip, 3-strike quarantine) and adds a run record per run, a watchdog, retries for transient errors only, and immediate quarantine for sites that refuse us. It has no stealth mode: a blocked site gets recorded and skipped.
+The daily capture runs, fired by launchd on this Mac. Plain Node and Playwright; no bot or model takes part in a run. It has a cap of 50 sites, a disk floor, a lock, a host ledger, a same-day skip, a 3-strike quarantine, a run record per run, a watchdog, retries for transient errors only, and immediate quarantine for sites that refuse us. It has no stealth mode: a blocked site gets recorded and skipped.
 
 It only captures. Blur, tagging, embeddings, publishing and gallery refresh happen elsewhere. The weekly seed refresh (`scripts/refresh-seed-queue.mjs`) owns the live queue, `~/thai-ui-library-data/seed/queue.jsonl`, and the collector reads that file as one stable snapshot. The Grok Bot routines are retired (2026-11-07); launchd runs the two daily capture jobs and the weekly seed refresh.
 
@@ -43,7 +43,7 @@ Measured on this Mac: 16 to 28 s per page and viewport (load, popups, scroll, sh
 | Path | What |
 |------|------|
 | `collect.mjs` | One run: guards, lock, mode, site loop, run record |
-| `page-capture.mjs` | Captures one page (from `capture-batch.mjs`, stealth removed) and picks the pages of a site |
+| `page-capture.mjs` | Captures one page and picks the pages of a site |
 | `select-sites.mjs` | Which sites a `new` or `backfill` run takes |
 | `own-side-fault.mjs` | Whether a site that gave no answer is at fault, or this computer |
 | `ledger.mjs` | Ledger entries and the migration of old ones |
@@ -60,7 +60,7 @@ Each run writes `<state>/runs/<runId>.json` (plus `<runId>.log`), updates `<stat
 | `failure` | 1 | nothing captured: disk under the floor at start, every site failed, a crash, or the watchdog or a signal stopped it before the first site finished |
 | `partial` | 2 | some sites captured but others failed, or the run stopped early (disk under the floor mid-run, watchdog, signal) |
 | `empty` | 3 | nothing left for this mode to take |
-| `lock_contention` | 4 | another collector or `capture-batch` run holds the lock |
+| `lock_contention` | 4 | another collector run holds the lock |
 
 If a run is killed with no chance to clean up, its record stays `running`. The next run that gets the lock marks it `failure` with reason `abandoned`.
 

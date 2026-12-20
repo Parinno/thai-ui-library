@@ -1,5 +1,7 @@
 # Collector launchd handoff
 
+> **2026-12-20.** `scripts/capture-batch.mjs`, named below, is removed: it opened pages without honouring `robots.txt` and retried blocked ones with stealth. Scheduled or by hand, capture is `collector/collect.mjs`. The sections below are the 2026-11-07 handoff.
+
 Written 2026-11-07, about 16:05 Bangkok. Branch `Parinno/collector-launchd`, local commits only. Nothing pushed.
 
 ## Stage
