@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>บริการของเรา</title>
+<style>
+  body { margin: 0; font: 16px/1.6 sans-serif; overflow: hidden; }
+  .mat-sidenav-content { height: 100vh; overflow-y: auto; }
+  .mat-sidenav-content section { height: 300px; padding: 16px; border-bottom: 1px solid #999; }
+</style>
+<div class="mat-sidenav-content" id="content"></div>
+<script>
+  for (let i = 0; i < 12; i++) {
+    const section = content.appendChild(document.createElement('section'));
+    section.textContent = 'บริการข้อ ' + i + ' ค่าธรรมเนียม อัตราดอกเบี้ย และเงื่อนไขการสมัครสำหรับลูกค้าบุคคลธรรมดา';
+  }
+</script>

@@ -24,11 +24,14 @@ flowchart TD
   load --> pg[("Postgres<br/>service container")]
   load --> seed["seed refresh<br/>first run of the week"]
   seed --> new["collector, MODE=new<br/>12 sites, 40 min"]
+  new --> shot{"each page shot:<br/>address new for the site,<br/>not wholly blank?"}
+  shot -->|no| dropped["no shot kept<br/>results.json says why"]
   new -->|"none of 5 or more taken"| alert
   new --> backfill["collector, MODE=backfill<br/>12 sites, 12 min"]
-  backfill --> check["exclusion check<br/>domain + home page"]
+  backfill --> shot
+  shot -->|yes| check["exclusion check<br/>domain + home page"]
   check -->|"adult, gambling, piracy"| skipped["skipped<br/>no Screen is cut"]
-  check --> ds["data-service run --no-upload<br/>ingest, cut, icons, publish"]
+  check --> ds["data-service run --no-upload<br/>ingest, cut and mark blank Sections,<br/>icons, publish without them"]
   ds --> pg
   ds --> guard{"more than 2% of entries<br/>lost beyond the blocklist?"}
   guard -->|yes| alert
@@ -126,6 +129,10 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 ### Capture
 
 - A site is its home page plus up to 11 more pages (one per page kind), at Desktop and Mobile.
+- Each page load has one 90 s time limit. A page past it is recorded with an error and the site goes on.
+- A page whose final address the site already has at that size is not shot again (`shot: duplicate`). The ledger keeps those addresses.
+- A page that scrolls inside a container instead of the document is grown to the container's height, only when the document itself does not scroll and the container is on screen, so parked menus stay closed.
+- After a shot, each Section it would be cut into is checked. A blank one is at least 97% one colour with at most 0.2% ink (`src/blank-section.mjs`). If any is blank the page is shot once more after 5 s. A shot that is still wholly blank is deleted (`shot: blank`).
 - Only one collector holds `state/capture-batch.lock` at a time. The workflow runs new, then backfill.
 - A `robots.txt` that answers 5xx, times out or cannot be reached closes the site: no page is loaded. It counts as a transient hard fail (a strike), not a denial; a backfill host gets no strike. A missing `robots.txt` (4xx) allows everything.
 - When a site gives no answer at all, the collector asks public DNS (1.1.1.1, then 8.8.8.8) about the name before it counts a strike (`collector/own-side-fault.mjs`). There is no strike when the computer's lookup failed but public DNS finds the name, or when public DNS cannot be reached either. The site is still not loaded, the run record says `no strike` and why, and a later day tries again. A name public DNS does not find, and a server that drops the connection while public DNS answers, still get the strike.
@@ -141,6 +148,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 ### Publish
 
 - The database is restored from the current state set and dumped into the next one. `pg_dump` and `pg_restore` run inside the service container so their version matches the server.
+- Blank Sections are not listed. The blur step judges every image it writes and stores the answer in `section_check`, keyed by the public image key; `node scripts/check-blank-sections.mjs` judges the ones published before that. Publish leaves out each Version marked blank, and a Screen with no Version left. No image file is deleted: `UPDATE section_check SET blank = false` and the next publish lists it again. One publish removes at most 1.5% of the Versions already listed, under the 2% shrink guard on the published store; the rest follow on later runs (`blankStillListed` in the report). The rebuild check before a change of writer lists blank ones too, so hiding them is not read as a database that lost entries.
 - `library.json` is rebuilt from every Version in state `done`, and written minified. A Screen is included when its full and public images are in the staging directory or already in the one `ListObjects` of `published/` (`storeHas` in `library-publish.mjs`). There is no per-file HEAD. Icons use that same listing.
 - If the listing fails, publish writes nothing and upload does not run. Publish also writes nothing when any key named by the current library is neither in the listing nor in the staging directory (a partial listing must not shrink `library.json`), when a done Version's images are in neither place (those bytes would not be cut again), or when B2 has image objects but neither side has a `library.json`. A B2 cap or a wrong prefix cannot drop Screens from prod.
 - Upload finishes only when every staged image key is in the listing. A failed upload or the storage guard fails the run.
@@ -167,6 +175,8 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 | Minutes | No run once capture job attempts have used 1,600 minutes in a month, or when they cannot be counted |
 | Single writer | Only the side named in `published/writer.json` writes, and none when the state does not go with the live library |
 | Shrinking library | No publish when more than 2% of entries would disappear beyond the blocklist |
+| Empty Screens | A wholly blank shot is not kept, and blank Sections are not listed |
+| Hung page | 90 s per page load |
 | Bad host | A refusal or 3 hard fails puts a host on the runner's Thai-connection list |
 | Unwanted content | Adult, gambling and piracy sites are skipped before cutting (the exclusion check) |
 | Refusal unknown | An unreadable `robots.txt` closes the site |

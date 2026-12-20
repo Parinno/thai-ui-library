@@ -78,3 +78,12 @@ CREATE TABLE IF NOT EXISTS product_icon (
   failure     text,
   checked_at  timestamptz NOT NULL DEFAULT now()
 );
+
+-- Blank Sections (src/blank-section.mjs). Keyed by the public image, so one row covers every Version that shows those
+-- bytes, the published sample's included. publish leaves a blank one out of library.json; the image files stay.
+-- To list one again, set blank = false.
+CREATE TABLE IF NOT EXISTS section_check (
+  image_key   text PRIMARY KEY,
+  blank       boolean NOT NULL,
+  checked_at  timestamptz NOT NULL DEFAULT now()
+);

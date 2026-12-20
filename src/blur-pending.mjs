@@ -2,9 +2,11 @@
 // No face detection (ADR 0004). Images land in the published store; a Version only becomes 'done' after both files are written.
 // Cutting error -> 'failed' (never public). Store write error -> stays 'pending' and is retried next time.
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { recordSectionCheck } from './blank-section.mjs';
 
 const WORKER = path.join(path.dirname(fileURLToPath(import.meta.url)), '../scripts/blur_worker.py');
 
@@ -50,6 +52,8 @@ export async function blurPending({ db, storage, storeDir, python, publisherDir,
         tileCount: Number(row.tile_count),
       });
       if (answer.blurState === 'done') {
+        // Before 'done': a Version must never be listable without its check.
+        await recordSectionCheck(db, answer.imageKeyPublic, fs.readFileSync(path.join(storeDir, answer.imageKeyPublic)));
         await db.query(
           `UPDATE screen_version SET blur_state = 'done', image_key_blurred = $2, image_key_public = $3,
                   faces_blurred = $4, width = $5, height = $6, blur_error = NULL

@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>เกี่ยวกับเรา</title>
+<style>
+  body { margin: 0; font: 16px/1.6 sans-serif; }
+  header { height: 56px; background: #f4a81d; }
+  main { box-sizing: border-box; padding: 16px; height: 829px; } /* 56 + 829 = the real document height */
+  #slidemenu-menu { position: fixed; top: 0; left: -312px; width: 312px; height: 100%; }
+  #slidemenu-menu nav { height: 100%; overflow-y: auto; }
+  #slidemenu-menu li { height: 43px; }
+</style>
+<header></header>
+<div id="slidemenu-menu"><nav><ul id="list"></ul></nav></div>
+<main>
+  <h1>เกี่ยวกับเรา</h1>
+  <p>องค์กร บริษัท เว็บไซต์ของเรา เริ่มดำเนินการตั้งแต่ปีที่ก่อตั้งจนถึงปัจจุบัน โดยคณะผู้ก่อตั้งที่มีคุณวุฒิ</p>
+  <p>ประวัติโดยย่อของเรา มีดังนี้ สินค้าและบริการของเรา ประกอบด้วยข้อมูลสมุนไพร สรรพคุณ และงานวิจัยสมุนไพรต่างๆ ที่รวบรวมไว้ให้อ่าน</p>
+  <p>สมุนไพรเป็นสิ่งที่มีความสำคัญในวิถีชีวิตของคนไทยมานาน โดยเฉพาะสมุนไพรไทยที่เป็นส่วนหนึ่งของประวัติศาสตร์ วัฒนธรรม และความเชื่อของเรา</p>
+</main>
+<script>
+  for (let i = 0; i < 940; i++) list.appendChild(document.createElement('li')).textContent = 'สมุนไพร ' + i;
+</script>
