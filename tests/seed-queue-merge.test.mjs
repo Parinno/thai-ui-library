@@ -1,4 +1,6 @@
 // Seed queue merge: the weekly refresh adds new hosts to the capture queue without disturbing it.
+// Intent of the source address tests: issue #93. webike.net is a Japanese shop whose Thai pages are at thai.webike.net, the address
+// in the Chrome list, but the queue kept only webike.net. It waited in the queue when this was found, so old lines need it too.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -40,6 +42,27 @@ test('a queue that does not end in a newline still gets its new line on its own 
 test('nothing new leaves the text unchanged', () => {
   const queueText = `${line('b.com')}\n`;
   assert.equal(mergeIntoQueue({ queueText, products: [product('b.com')], blocklist: [] }).text, queueText);
+});
+
+test('the address a site was found at goes into its line, old or new, and nothing else changes', () => {
+  const webike = '{"url":"https://webike.net/","host":"webike.net","source":"crux"}';
+  const queueText = `${line('b.com')}\n${webike}\nhttps://kex-express.com/\n`;
+  const found = [
+    { ...product('webike.net'), sourceAddress: 'https://thai.webike.net' },
+    { ...product('kex-express.com'), sourceAddress: 'https://th.kex-express.com' },
+    { ...product('my-best.com'), sourceAddress: 'https://th.my-best.com' },
+    product('b.com'),
+  ];
+  const { text, added, readdressed } = mergeIntoQueue({ queueText, products: found, blocklist: [] });
+  assert.deepEqual(text.split('\n'), [
+    line('b.com'),
+    '{"url":"https://webike.net/","host":"webike.net","source":"crux","sourceAddress":"https://thai.webike.net"}',
+    'https://kex-express.com/',
+    '{"url":"https://my-best.com/","host":"my-best.com","source":"crux","sourceAddress":"https://th.my-best.com"}',
+    '',
+  ]);
+  assert.deepEqual([added.length, readdressed], [1, 1]);
+  assert.deepEqual(mergeIntoQueue({ queueText: text, products: found, blocklist: [] }), { text, added: [], readdressed: 0 });
 });
 
 test('the atomic write replaces the file by rename and leaves no temp file behind', () => {

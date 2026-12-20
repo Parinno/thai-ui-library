@@ -1,7 +1,20 @@
 // The address a site is captured from. The weekly seed refresh queues a site as https://<domain>/ (src/seed-queue-merge.mjs),
-// and some sites answer only at www.<domain>.
+// and some sites answer only at www.<domain>, or have their Thai pages only at a subdomain such as th.<domain>.
 import { isIP } from 'node:net';
-import { loadRobots } from './page-capture.mjs';
+import { blockReason, capture, classifyBlock, loadRobots, robotsAllows } from './page-capture.mjs';
+
+// The least share of Thai letters on a Thai page. Of 291 home pages captured outside .th, the foreign ones had at most 0.01 and
+// the Thai ones at least 0.12.
+const THAI_PAGE_RATIO = 0.1;
+// The fewest different links on a public home page. Of 117 subdomains opened from the source list, the back offices and gambling
+// lobbies without a login form on screen had at most 22, and the public home pages at least 29.
+const PUBLIC_HOME_LINKS = 25;
+
+const isThaiPage = (page) => (page.thaiRatio ?? 0) >= THAI_PAGE_RATIO;
+
+// Whether a site that opens with this home page belongs in the library. Under .th it does in any language: the English pages of
+// a Thai organisation are Thai UI.
+export const isThaiSite = (host, homePage) => host.endsWith('.th') || isThaiPage(homePage);
 
 // Returns { home, rules, unanswered }. `home` is the queue's address, or the same page on www when the domain itself gave no
 // answer and www did; `rules` are the robots.txt rules of that address. `unanswered` lists { host, error } for every host that
@@ -18,4 +31,43 @@ export async function findSiteAddress(home) {
   const wwwRules = await loadRobots(www.origin);
   if (!wwwRules.unansweredBy) return { home: www.href, rules: wwwRules, unanswered: [] };
   return { home, rules, unanswered: [...unanswered, { host: wwwRules.unansweredBy, error: wwwRules.unavailable }] };
+}
+
+// The addresses that may hold a site's Thai home page: the one the seed step found it at (`sourceAddress`, when that is neither
+// the domain nor www), then th.<domain>. A digit in the subdomain marks an advert campaign (24431605434.) or one of many
+// servers (reg1., eclaim15.), so such an address is left out.
+function thaiAddresses(home, sourceAddress) {
+  const domain = new URL(home).hostname.replace(/^www\./, '');
+  if (isIP(domain)) return [];
+  const addresses = new Set();
+  const source = sourceAddress && new URL('/', sourceAddress);
+  if (source?.hostname.endsWith(`.${domain}`) && !/\d/.test(source.hostname.slice(0, -domain.length))) addresses.add(source.href);
+  addresses.add(Object.assign(new URL('/', home), { hostname: `th.${domain}` }).href);
+  return [...addresses];
+}
+
+// Why a page is not a site's public Thai home page, or null when it is one.
+function whyNotThaiHome(page) {
+  if (classifyBlock(page)) return blockReason(page);
+  if (!isThaiPage(page)) return 'not in Thai';
+  if (page.asksForPassword) return 'a login page';
+  const links = new Set(page.links.map((link) => link.href)).size;
+  return links < PUBLIC_HOME_LINKS ? `only ${links} links` : null;
+}
+
+// Looks for the site's public Thai home page, loading each candidate without a shot. Returns { home, rules, unanswered } for the
+// first one that is, as findSiteAddress does. Without one, `home` is missing and `problems` says why for each address.
+export async function findThaiAddress(browser, home, sourceAddress) {
+  const problems = [];
+  const unanswered = [];
+  for (const address of thaiAddresses(home, sourceAddress)) {
+    const { origin, hostname } = new URL(address);
+    const rules = await loadRobots(origin);
+    if (rules.unansweredBy) unanswered.push({ host: rules.unansweredBy, error: rules.unavailable });
+    const closed = rules.unavailable ?? (robotsAllows(rules, address) ? null : 'robots.txt disallows the home page');
+    const problem = closed ?? whyNotThaiHome(await capture(browser, address, 'desktop', 'home', { linksOnly: true }));
+    if (!problem) return { home: address, rules, unanswered: [] };
+    problems.push(`${hostname}: ${problem}`);
+  }
+  return { problems, unanswered };
 }

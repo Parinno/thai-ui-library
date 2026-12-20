@@ -17,7 +17,7 @@ export const DELAY_MS = 3000;
 const MAX_SHOT_CSS_HEIGHT = { desktop: 30000, mobile: 15000 };
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const slug = (u) => new URL(u).hostname.replace(/^www\./, '');
+const slug = (u) => new URL(u).hostname.replace(/^www\./, '');
 
 // ---------- robots.txt ----------
 // A robots.txt that cannot be read (5xx, timeout, no connection) closes the whole site: we do not know what it forbids.
@@ -192,6 +192,7 @@ const PAGE_HELPERS = () => {
         scrollHeight: Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0),
         innerScroller,
         blockText: (/just a moment|attention required|access denied|request blocked|captcha|verify you are human|incapsula|forbidden|not available in your (country|region)/i.exec(document.title + ' ' + txt.slice(0, 3000)) || [null])[0],
+        asksForPassword: [...document.querySelectorAll('input[type=password]')].some(vis),
         langPicker: /select (your )?(language|region|country)|เลือกภาษา/i.test(txt.slice(0, 4000)),
       };
     },
@@ -297,11 +298,12 @@ export const PAGE_TIME_LIMIT_MS = 90_000;
 const BLANK_RETRY_WAIT_MS = 5000;
 
 // ---------- one capture ----------
-// opts: { collectLinks, linksOnly, shotsDir, seen, timeLimitMs }. linksOnly loads the page and reads its links; no shot is
-// taken. seen holds the address keys this site already has at this size: a page that ends up on one of them is not shot.
+// opts: { site, collectLinks, linksOnly, shotsDir, seen, timeLimitMs }. site is the name the shot is filed under (default: the
+// address's host). linksOnly loads the page and reads its links; no shot is taken. seen holds the address keys this site
+// already has at this size: a page that ends up on one of them is not shot.
 export async function capture(browser, url, vpName, pageKind, opts = {}) {
   const ctx = await browser.newContext({ ...VIEWPORTS[vpName], ...THAI });
-  const rec = { site: slug(url), url, viewport: vpName, pageKind };
+  const rec = { site: opts.site ?? slug(url), url, viewport: vpName, pageKind };
   const vendors = new Set();
   const t0 = Date.now();
   const limit = opts.timeLimitMs ?? PAGE_TIME_LIMIT_MS;

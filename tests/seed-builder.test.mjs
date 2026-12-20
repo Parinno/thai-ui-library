@@ -71,6 +71,21 @@ test('origins collapse to one Product per domain, keeping the best CrUX rank', a
   assert.equal(rd[0].cruxRank, 5000);
 });
 
+// Intent: issue #93. The probe reads thai.webike.net, but only webike.net, a Japanese shop, went on to the capture queue.
+// Addresses and titles read on 2026-12-20.
+test('a Product keeps the address it was found at when that is neither its domain nor www', async () => {
+  const { probe } = fakeProbe({
+    'https://thai.webike.net': { lang: 'th', title: 'Webike Thailand ร้านอะไหล่มอเตอร์ไซค์และอุปกรณ์ขับขี่ที่ใหญ่ที่สุดในประเทศไทย - Webike Thailand' },
+    'https://www.finnomena.com': { lang: 'th', title: 'FINNOMENA' },
+    'https://sanook.com': { lang: 'th', title: 'Sanook.com : รู้ข่าวก่อนใคร ที่นี่' },
+  });
+  const cruxOrigins = ['https://thai.webike.net', 'https://www.finnomena.com', 'https://sanook.com'].map((origin) => ({ origin, rank: 5000 }));
+  const got = byDomain(await buildSeedList({ cruxOrigins, probe }));
+  assert.equal(got['webike.net'].sourceAddress, 'https://thai.webike.net');
+  assert.ok(!('sourceAddress' in got['finnomena.com']));
+  assert.ok(!('sourceAddress' in got['sanook.com']));
+});
+
 test('categories come from domain rules, page title and the override file', async () => {
   const { products } = await fixtureBuild({ overrides: { 'finnomena.com': 'Fintech/Investment', 'thai-lang.com': 'Travel/Transport' } });
   const got = byDomain(products);

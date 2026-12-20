@@ -38,10 +38,10 @@ try {
   const products = parseSeedEntries(fs.readFileSync(productsFile, 'utf8'));
   const queueText = fs.readFileSync(queueFile, 'utf8');
   const blocklist = parseDomainList(fs.readFileSync(path.resolve(values.blocklist), 'utf8'));
-  const { text, added } = mergeIntoQueue({ queueText, products, blocklist });
+  const { text, added, readdressed } = mergeIntoQueue({ queueText, products, blocklist });
   const before = queueText.split('\n').filter(Boolean).length;
-  if (added.length) writeFileAtomically(queueFile, text);
-  console.log(`queue ${queueFile}: ${before} lines before, ${before + added.length} after, ${added.length} added from ${products.length} Products`);
+  if (added.length || readdressed) writeFileAtomically(queueFile, text);
+  console.log(`queue ${queueFile}: ${before} lines before, ${before + added.length} after, ${added.length} added from ${products.length} Products, ${readdressed} given a source address`);
 } finally {
   fs.rmSync(scratch, { recursive: true, force: true });
 }

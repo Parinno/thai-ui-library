@@ -3,8 +3,10 @@
 // Intent of the strike tests: issue #80. goal.com and 168sky.shop got strikes because the collecting computer's DNS did
 // not know them, though public DNS did. The names below end in .test, which no DNS server knows.
 // Intent of the www tests: baac.or.th hangs up on every request and www.baac.or.th is the bank's site, but the queue holds
-// only the domain, so the bank was on its way into quarantine. This computer answers for localhost and www.localhost alike.
-import { test } from 'node:test';
+// only the domain, so the bank was on its way into quarantine. This computer answers for localhost and its subdomains alike.
+// Intent of the Thai address tests: issue #93. kex-express.com was quarantined although th.kex-express.com is the courier's Thai
+// site, and my-best.com came into the library in Japanese.
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import dgram from 'node:dgram';
@@ -15,6 +17,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { loadRobots, robotsAllows } from '../collector/page-capture.mjs';
+import { isThaiSite } from '../collector/site-address.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -25,30 +28,43 @@ const BAAC_HOME = `<!doctype html><html lang="th"><meta charset="utf-8"><title>�
 <p>ลูกค้าบุคคล ลูกค้าธุรกิจ ลูกค้าสหกรณ์ / กลุ่ม / องค์กร เกี่ยวกับ ธ.ก.ส. คลังความรู้ ติดต่อ</p>
 <p>อัตราดอกเบี้ยเงินกู้ อัตราค่าบริการและค่าธรรมเนียม เอกสารข้อมูลสำคัญของผลิตภัณฑ์ (Sales Sheet) คำถามที่พบบ่อย</p>`;
 
-// A site whose robots.txt answers as told; every other path is a page, or a redirect when `redirect` is set.
+// Home pages as the collector's browser read them on 2026-12-20: the start of their text, whether a login form is on screen, and
+// their links, at most 60. The links lead to the real sites, which the collector does not follow from a page on this computer.
+const REAL_PAGES = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/site-homes.json'), 'utf8'));
+const escapeHtml = (text) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+function homeOf(host) {
+  const { lang, title, text, login, links } = REAL_PAGES[host];
+  return `<!doctype html><html lang="${lang}"><meta charset="utf-8"><title>${escapeHtml(title)}</title><p>${escapeHtml(text)}</p>
+${login ? '<form><input name="user"><input name="password" type="password"></form>' : ''}
+${links.map(([href, label]) => `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`).join('\n')}`;
+}
+
+// A site whose robots.txt answers as told; every other path is `page`, or a redirect when `redirect` is set.
 // `answer` null means it never replies, HANGS_UP that it closes every connection once asked, as baac.or.th does.
-// `www` is the answer at www. of the same host.
+// `at` holds what differs at a subdomain, { www: { answer, page } }. `asked` lists every request as subdomain and path.
 const HANGS_UP = 'hangs up';
-async function site(t, answer, { redirect, www = answer } = {}) {
-  const paths = [];
+async function site(t, answer, { redirect, page = BAAC_HOME, status = 200, at = {} } = {}) {
+  const asked = [];
   const server = http.createServer((req, res) => {
-    paths.push(req.url);
-    const answerHere = req.headers.host.startsWith('www.') ? www : answer;
-    if (answerHere === HANGS_UP) return req.socket.end();
+    const subdomain = req.headers.host.match(/^(.+)\.localhost:/)?.[1] ?? '';
+    asked.push(`${subdomain}${req.url}`);
+    const here = { answer, page, status, ...at[subdomain] };
+    if (here.answer === HANGS_UP) return req.socket.end();
     if (req.url !== '/robots.txt') {
       if (redirect) res.writeHead(302, { location: redirect });
-      return res.end(BAAC_HOME);
+      else res.writeHead(here.status, { 'content-type': 'text/html' });
+      return res.end(here.page);
     }
-    if (!answerHere) return;
-    res.writeHead(answerHere.status);
-    res.end(answerHere.body ?? '');
+    if (!here.answer) return;
+    res.writeHead(here.answer.status);
+    res.end(here.answer.body ?? '');
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   t.after(() => { server.closeAllConnections(); server.close(); });
-  return { origin: `http://127.0.0.1:${server.address().port}`, paths };
+  return { origin: `http://127.0.0.1:${server.address().port}`, asked };
 }
 
-const homeByName = (origin) => `${origin.replace('127.0.0.1', 'localhost')}/`;
+const homeByName = (origin, subdomain = '') => `${origin.replace('127.0.0.1', `${subdomain}localhost`)}/`;
 const allowsHome = async (origin) => robotsAllows(await loadRobots(origin), `${origin}/`);
 
 test('a server error on robots.txt closes the site', async (t) => {
@@ -90,13 +106,13 @@ async function publicDns(t, names) {
   return `127.0.0.1:${server.address().port}`;
 }
 
-// One new-sites run over one home page, whose host already has `strikes` hard fails.
-async function collect(t, home, { strikes = 0, dns } = {}) {
+// One new-sites run over one home page, whose host already has `strikes` hard fails and which the seed step found at `sourceAddress`.
+async function collect(t, home, { strikes = 0, dns, sourceAddress } = {}) {
   const host = new URL(home).hostname;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'collector-robots-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const read = (file) => fs.readFileSync(path.join(dir, file), 'utf8');
-  fs.writeFileSync(path.join(dir, 'queue.jsonl'), `${home}\n`);
+  fs.writeFileSync(path.join(dir, 'queue.jsonl'), `${JSON.stringify({ url: home, host, source: 'crux', sourceAddress })}\n`);
   const past = new Date(Date.now() - 60_000);
   fs.utimesSync(path.join(dir, 'queue.jsonl'), past, past); // the collector waits out a queue still being written
   fs.mkdirSync(path.join(dir, 'state'));
@@ -110,15 +126,16 @@ async function collect(t, home, { strikes = 0, dns } = {}) {
     strikes: JSON.parse(read('state/hard-fails.json'))[host]?.count ?? 0,
     quarantined: read('state/quarantine.txt').split('\n').some((line) => line.startsWith(`${host} `)),
     pagesLoaded: JSON.parse(read('out/results.json')).results.length,
+    shots: fs.readdirSync(path.join(dir, 'out/shots')).sort(),
   };
 }
 
 test('the collector takes no page from such a site and gives it a strike, not a quarantine', async (t) => {
-  const { origin, paths } = await site(t, { status: 503 });
+  const { origin, asked } = await site(t, { status: 503 });
   const { outcome, strikes, quarantined } = await collect(t, homeByName(origin));
   assert.equal(outcome.outcome, 'failed');
   assert.match(outcome.reason, /robots\.txt unavailable: HTTP 503/);
-  assert.deepEqual(paths, ['/robots.txt']);
+  assert.deepEqual(asked, ['/robots.txt', 'th/robots.txt']);
   assert.equal(strikes, 1);
   assert.equal(quarantined, false);
 });
@@ -169,17 +186,17 @@ test('a home page that redirects to a name is judged by that name', async (t) =>
 });
 
 test('a site that answers only on www is captured from www and gets no strike', async (t) => {
-  const { origin } = await site(t, HANGS_UP, { www: { status: 404 } });
+  const { origin } = await site(t, HANGS_UP, { at: { www: { answer: { status: 404 } } } });
   const { outcome, strikes, quarantined } = await collect(t, homeByName(origin), { strikes: 2 });
   assert.equal(outcome.outcome, 'captured', outcome.reason);
-  assert.deepEqual(outcome.captured, { home: homeByName(origin).replace('//', '//www.') });
+  assert.deepEqual(outcome.captured, { home: homeByName(origin, 'www.') });
   assert.equal(outcome.host, 'localhost');
   assert.equal(strikes, 2);
   assert.equal(quarantined, false);
 });
 
 test('a site that answers only on www is closed by the robots.txt on www', async (t) => {
-  const { origin } = await site(t, HANGS_UP, { www: { status: 200, body: 'User-agent: *\nDisallow: /\n' } });
+  const { origin } = await site(t, HANGS_UP, { at: { www: { answer: { status: 200, body: 'User-agent: *\nDisallow: /\n' } } } });
   const { outcome, pagesLoaded } = await collect(t, homeByName(origin));
   assert.equal(outcome.outcome, 'denied');
   assert.equal(pagesLoaded, 0);
@@ -191,4 +208,82 @@ test('a site silent on both addresses gets no strike when public DNS finds only 
   assert.equal(outcome.outcome, 'failed');
   assert.equal(strikes, 2);
   assert.equal(quarantined, false);
+});
+
+// ---------- the address of a site's Thai pages ----------
+const OPEN = { status: 404 }; // no robots.txt
+const CLOSED = { status: 200, body: 'User-agent: *\nDisallow: /\n' };
+
+describe('the address of the Thai pages', { concurrency: 4 }, () => {
+  test('a site silent on its domain and www is captured from its Thai home page at th.', async (t) => {
+    const { origin } = await site(t, HANGS_UP, { at: { th: { answer: OPEN, page: homeOf('th.kex-express.com') } } });
+    const { outcome, strikes, quarantined, shots } = await collect(t, homeByName(origin), { strikes: 2 });
+    assert.equal(outcome.outcome, 'captured', outcome.reason);
+    assert.deepEqual(outcome.captured, { home: homeByName(origin, 'th.') });
+    assert.equal(outcome.host, 'localhost');
+    assert.deepEqual(shots, ['localhost__home__desktop.jpg', 'localhost__home__mobile.jpg']);
+    assert.equal(strikes, 2);
+    assert.equal(quarantined, false);
+  });
+
+  test('a home page that is not in Thai gives way to the Thai one the seed step found', async (t) => {
+    const { origin } = await site(t, OPEN, { page: homeOf('webike.net'), at: { th: { answer: HANGS_UP }, thai: { page: homeOf('thai.webike.net') } } });
+    const { outcome, strikes } = await collect(t, homeByName(origin), { sourceAddress: homeByName(origin, 'thai.') });
+    assert.equal(outcome.outcome, 'captured', outcome.reason);
+    assert.deepEqual(outcome.captured, { home: homeByName(origin, 'thai.') });
+    assert.equal(strikes, 0);
+  });
+
+  test('a foreign site is not captured, and its numbered advert address is never asked', async (t) => {
+    const dns = await publicDns(t, { localhost: '127.0.0.1' });
+    const advert = '24431605434';
+    const { origin, asked } = await site(t, OPEN, {
+      page: homeOf('happytracing.com'), at: { th: { answer: HANGS_UP }, [advert]: { page: homeOf('24431605434.happytracing.com') } },
+    });
+    const { outcome, strikes } = await collect(t, homeByName(origin), { dns, sourceAddress: homeByName(origin, `${advert}.`) });
+    assert.equal(outcome.outcome, 'failed');
+    assert.match(outcome.reason, /^not-thai: /);
+    assert.deepEqual(outcome.captured, {});
+    assert.equal(strikes, 1);
+    assert.deepEqual(asked.filter((request) => request.startsWith(advert)), []);
+  });
+
+  // The first has too few links and no login form on screen; the second has links enough and a login form.
+  for (const office of ['moocs.tsu.ac.th', 'itrading.bualuang.co.th']) {
+    test(`a site is not captured from a back office such as ${office}`, async (t) => {
+      const [subdomain] = office.split('.');
+      const { origin } = await site(t, HANGS_UP, { at: { [subdomain]: { answer: OPEN, page: homeOf(office) } } });
+      const dns = await publicDns(t, { localhost: '127.0.0.1' });
+      const { outcome, strikes } = await collect(t, homeByName(origin), { dns, sourceAddress: homeByName(origin, `${subdomain}.`) });
+      assert.equal(outcome.outcome, 'failed');
+      assert.deepEqual(outcome.captured, {});
+      assert.equal(strikes, 1);
+    });
+  }
+
+  test('a site that refuses is left alone at every address', async (t) => {
+    const { origin, asked } = await site(t, OPEN, { status: 403, at: { th: { status: 200, page: homeOf('th.kex-express.com') } } });
+    const { outcome, quarantined } = await collect(t, homeByName(origin));
+    assert.equal(outcome.outcome, 'denied');
+    assert.equal(quarantined, true);
+    assert.deepEqual(asked.filter((request) => request.startsWith('th/')), []);
+  });
+
+  test('the robots.txt at the Thai address decides there', async (t) => {
+    const dns = await publicDns(t, { localhost: '127.0.0.1' });
+    const { origin, asked } = await site(t, HANGS_UP, { at: { th: { answer: CLOSED, page: homeOf('th.kex-express.com') } } });
+    const { outcome } = await collect(t, homeByName(origin), { dns });
+    assert.equal(outcome.outcome, 'failed');
+    assert.deepEqual(asked.filter((request) => request.startsWith('th/')), ['th/robots.txt']);
+  });
+});
+
+// The shares of Thai letters were read by the collector. patana.ac.th is an international school in Bangkok, and a fifth of
+// mybynt.com is in Thai.
+test('only a site outside .th has to open in Thai', () => {
+  const read = (host) => ({ thaiRatio: REAL_PAGES[host].thaiRatio });
+  assert.equal(isThaiSite('patana.ac.th', read('patana.ac.th')), true);
+  assert.equal(isThaiSite('mybynt.com', { thaiRatio: 0.21 }), true);
+  assert.equal(isThaiSite('my-best.com', read('my-best.com')), false);
+  assert.equal(isThaiSite('happytracing.com', read('happytracing.com')), false);
 });

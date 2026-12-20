@@ -67,3 +67,7 @@ huaysong.net
 ihere.tv
 sianstep.com
 thscore5.com
+# Adult sites whose Thai home page is at th., found on 2026-12-20; the exclusion rule does not catch them.
+stripchat.com
+stripchat.global
+myavlive.com
