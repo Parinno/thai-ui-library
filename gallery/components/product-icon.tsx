@@ -14,7 +14,7 @@ export default function ProductIcon({ name, iconUrl, iconWidth, iconHeight, size
     <span className={`product-icon product-icon-${size}${logo ? ' has-logo' : ''}`} aria-hidden="true">
       {logo
         // eslint-disable-next-line @next/next/no-img-element -- a small file, possibly an SVG, that the optimiser should not touch
-        ? <img src={logo} alt="" width={iconWidth ?? undefined} height={iconHeight ?? undefined} decoding="async"
+        ? <img src={logo} alt="" width={iconWidth ?? undefined} height={iconHeight ?? undefined} loading="lazy" decoding="async"
             ref={(img) => {
               // The request may have failed before hydration.
               if (img?.complete && !img.naturalWidth) setFailedUrl(logo);
