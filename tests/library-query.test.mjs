@@ -309,6 +309,26 @@ test('two records for the same section count once, the newest', () => {
   assert.equal(mobile.sections[0].id, 'dup-of-funds');
 });
 
+// Issue #96: a Section's page asks about every Section in its list, 4,228 of them for the largest. Each answer read the
+// whole library, and the page took 50 seconds to open on the live site.
+test('asking about one section reads no other section once the library has been read', () => {
+  const read = new Set();
+  const screens = library.screens.map((screen) => new Proxy(screen, {
+    get(target, field) {
+      read.add(target.id);
+      return target[field];
+    },
+  }));
+  const watched = createLibraryQuery({ ...library, screens });
+  const oldest = 'example-bank.test__funds__desktop__t0'; // the last one a search through the list would reach
+  watched.getSection({ access: 'public', id: oldest });
+  for (const ask of ['getSection', 'getSectionSize', 'getSectionSource']) {
+    read.clear();
+    watched[ask]({ access: 'public', id: oldest });
+    assert.deepEqual([...read].filter((id) => id !== oldest), [], ask);
+  }
+});
+
 test('a library read from text (no folder) answers the same, and an image key resolves to the key only', () => {
   const remote = createLibraryQuery(parsePublishedLibrary(fs.readFileSync(path.join(fixtureDir, 'library.json'), 'utf8'), { label: 'b2:published/library.json' }));
   assert.deepEqual(remote.listProducts({ access: 'public' }).map((p) => p.id), query.listProducts({ access: 'public' }).map((p) => p.id));
