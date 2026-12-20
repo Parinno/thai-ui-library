@@ -9,7 +9,7 @@ import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import sharp from 'sharp';
-import { REPO } from './support/orchestrator.mjs';
+import { REPO } from './support/repo.mjs';
 
 const QUERY_MODULE = process.env.LIBRARY_QUERY_MODULE
   || path.join(os.homedir(), 'thai-ui-library-data/tooling/library-query-16397a8bf233/src/library-query.mjs');

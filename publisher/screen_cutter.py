@@ -1,9 +1,6 @@
 """Cuts a full-page shot into Screen tiles, with the same rule that produced the tile ids in
 prototypes/flavor-rules/data/screens.json (make_screens.py): 2,576 px tall tiles measured in
 image pixels, at most 4 desktop / 6 mobile, a tail under 400 px dropped.
-
-src/screen-cutter.mjs measures the same numbers in CSS px and multiplies by the device scale.
-For mobile shots (2x) that gives fewer tiles than the prototype ids, so it is not used here.
 """
 TILE_HEIGHT = 2576
 MAX_TILES = {"desktop": 4, "mobile": 6}

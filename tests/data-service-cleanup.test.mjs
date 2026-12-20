@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { freshTestStore } from './support/test-store.mjs';
-import { REPO } from './support/orchestrator.mjs';
+import { REPO } from './support/repo.mjs';
 import { FREE_TIER_LIMIT_BYTES } from '../src/cloud-gates.mjs';
 import { MACHINE_LOCK } from '../src/writer.mjs';
 

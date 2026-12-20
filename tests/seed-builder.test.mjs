@@ -299,7 +299,8 @@ test('re-running updates existing Products instead of duplicating them', async (
   const store = createStore(testStore.db);
   const save = async (products) => { for (const p of products) await store.saveSeedProduct(p); };
 
-  await store.upsertProduct({ domain: 'thai-shop.co.th', source: 'capture-20' }); // a Product the capture run already knew
+  // a Product the daily capture already knew, as capture ingest writes it
+  await testStore.db.query(`INSERT INTO product (name, domain, source) VALUES ('thai-shop.co.th', 'thai-shop.co.th', 'capture')`);
   await save((await fixtureBuild()).products);
   const first = (await testStore.db.query('SELECT count(*)::int AS n FROM product')).rows[0].n;
 

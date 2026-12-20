@@ -4,7 +4,6 @@
   "type": "module",
   "scripts": {
     "db:up": "docker compose up -d --wait && node db/apply-schema.mjs",
-    "run": "node scripts/run.mjs",
     "seed": "node scripts/build-seed.mjs",
     "publish:sample": ".venv/bin/python -m publisher.publish_sample",
     "test:python": ".venv/bin/python -m pytest",
@@ -19,8 +18,6 @@
     "pg": "^8.16.0",
     "playwright": "^1.65.0",
     "sharp": "^0.34.0",
-    "tldts": "^7.4.19",
-    "yaml": "^2.9.1",
     "zod": "4.6.7"
   },
   "devDependencies": {

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
 import { freshTestStore } from './support/test-store.mjs';
-import { REPO } from './support/orchestrator.mjs';
+import { REPO } from './support/repo.mjs';
 import { planTiles, usableShots } from '../src/capture-ingest.mjs';
 import { buildLibrary, publishLibrary, PUBLISHED_BY } from '../src/library-publish.mjs';
 
