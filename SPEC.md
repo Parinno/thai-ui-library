@@ -186,7 +186,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 
 ## Monitoring
 
-The alert step, and the workflow's run page, whose summary lists what each run did. `scripts/capture-health.mjs` reads the Mac jobs' files and applies only while those jobs run.
+The alert step, and the workflow's run page, whose summary lists what each run did. `scripts/capture-health.mjs` runs daily on the Mac. It reads `published/writer.json` with the data service's key and judges the Mac jobs only while the machine is the writer. It is quiet while the workflow is, and reports when it cannot read the writer or a change of writer is unfinished.
 
 ## Open questions
 

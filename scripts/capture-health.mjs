@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Says whether the last day of capture needs a person (or an agent) to look at it.
-// Reads only: the collector's run records, the after-collector status file and launchd's last exit codes.
+// Reads only: which side is the library's writer, and while that is this machine, the collector's run records, the
+// after-collector status file and launchd's last exit codes. The scheduled workflow has its own alert (SPEC.md).
 //
 //   node scripts/capture-health.mjs
 //
@@ -11,11 +12,15 @@
 // Env: COLLECTOR_STATE_DIR (default ~/thai-ui-library-data/state)
 //      DATA_SERVICE_STATE_DIR (default ~/thai-ui-library-data/data-service)
 //      WINDOW_HOURS (default 24)
+//      DATA_SERVICE_ENV_FILE (default ~/thai-ui-library-data/.env), the data service's B2 settings, to read writer.json
+//      WRITER_WAIT_S (default 20), how long to wait for writer.json
 //      LAUNCHD_LABEL_PREFIX (default com.parin.thai-ui-library.), so tests can point launchctl at fake jobs
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { loadEnvFileFromEnv } from '../src/env-file.mjs';
+import { MACHINE, WORKFLOW, writerOf } from '../src/writer.mjs';
 
 const DATA = path.join(os.homedir(), 'thai-ui-library-data');
 const STATE_DIR = process.env.COLLECTOR_STATE_DIR || path.join(DATA, 'state');
@@ -31,6 +36,35 @@ const OK_EXIT_CODES = {
   'data-service-after-collector': ['0'],
   'seed-refresh': ['0'],
 };
+
+// Every failure here has to come back as a reason. A crash exits 1, which the automation reads as all well, so the
+// storage module is imported inside the try: it needs an installed package. The automation also gives up after 60 s.
+async function readWriter() {
+  try {
+    const { b2ConfigFromEnv, createB2Storage } = await import('../src/storage.mjs');
+    loadEnvFileFromEnv({ DATA_SERVICE_ENV_FILE: process.env.DATA_SERVICE_ENV_FILE || path.join(DATA, '.env') });
+    const config = b2ConfigFromEnv();
+    if (!config) throw new Error('no Backblaze B2 settings');
+    const waitSeconds = Number(process.env.WRITER_WAIT_S || 20);
+    const writer = await Promise.race([
+      writerOf(createB2Storage({ ...config, prefix: process.env.B2_PREFIX || 'published/' })),
+      new Promise((_, reject) => setTimeout(() => reject(new Error(`no answer from storage in ${waitSeconds} s`)), waitSeconds * 1000)),
+    ]);
+    return { writer, reason: `writer.json says ${writer}` };
+  } catch (error) {
+    return { reason: error.message || error.code };
+  }
+}
+
+const { writer, reason } = await readWriter();
+if (writer === WORKFLOW) {
+  console.log("all well: the workflow is the library's writer, so this machine's jobs are not judged");
+  process.exit(1);
+}
+if (writer !== MACHINE) {
+  console.log(`cannot tell which side publishes the library, so this machine's jobs were not judged: ${reason}`);
+  process.exit(0);
+}
 
 const now = Date.now();
 const problems = [];
