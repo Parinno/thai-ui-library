@@ -50,10 +50,10 @@ export default function FlavorFinder({ title, productKind, flavors, cards, initi
     <>
       <header className="page-head catalogue-head">
         <h1>{title}</h1>
+        <p className="catalogue-description">Compare how different products design the same part of a page, from navigation to forms.</p>
         <p id={statusId} className="finder-status data" aria-live="polite">
-          {text.trim()
-            ? `${count(shown.length)} of ${count(flavors.length)} patterns`
-            : `${count(flavors.length)} patterns`}
+          {text.trim() ? `${count(shown.length)} of ` : null}
+          {count(flavors.length)} {flavors.length === 1 ? 'pattern' : 'patterns'}
         </p>
       </header>
       <form role="search" className="finder" action={`/${productKind}/patterns`} onSubmit={(event) => event.preventDefault()}>

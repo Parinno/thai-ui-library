@@ -241,6 +241,7 @@ async function run(browser, viewportName, viewport) {
   // The public count is the lead's "· N public" when the sample is capped, else its whole count.
   const listTotal = Number((lead.match(/· (\d+) public/) ?? lead.match(/^(\d+)/))[1]);
   // Product filter: narrows within the device, then clears.
+  await page.locator('.filter-menu summary').click();
   const productOption = page.locator('.filter-group[aria-label="Product"] .filter-option').nth(1);
   const optionCount = Number((await productOption.locator('.filter-count').textContent()).trim());
   await Promise.all([page.waitForURL(/product=/), productOption.click()]);
@@ -253,9 +254,9 @@ async function run(browser, viewportName, viewport) {
   await shot(page, `${v}-04a-flavor-product-filter`);
   await Promise.all([page.waitForURL((url) => !url.href.includes('product=')), page.locator('.results-bar .text-link').click()]);
   check(`${v} filter: Clear keeps the mode`, inMode(page.url()) && page.url().split('#')[0] === listUrl, page.url());
-  // The Product row scrolls sideways on phones: Tab reaches its last option and shows it whole, and a
-  // link to the last product opens with that option in view. Article page has the longest row.
+  // Tab reaches the final Product in the menu. Shared links show the choice even when closed.
   await page.goto(`${BASE}/flavors/article-page${modeQuery}`, { timeout: STEP_MS });
+  await page.locator('.filter-menu summary').click();
   const productOptions = page.locator('.filter-group[aria-label="Product"] .filter-option');
   const lastOption = productOptions.last();
   await productOptions.first().focus();
@@ -263,11 +264,11 @@ async function run(browser, viewportName, viewport) {
   await page.waitForTimeout(300);
   const lastBox = await lastOption.evaluate((option) => { const box = option.getBoundingClientRect(); return { left: Math.round(box.left), right: Math.round(box.right), focused: option === document.activeElement }; });
   const width = page.viewportSize().width;
-  check(`${v} filter: Tab reaches the last product, shown whole and clear of the fade`, lastBox.focused && lastBox.left >= 0 && lastBox.right <= width - 30, JSON.stringify(lastBox));
+  check(`${v} filter: Tab reaches the last product, shown whole`, lastBox.focused && lastBox.left >= 0 && lastBox.right <= width, JSON.stringify(lastBox));
   await page.goto(`${BASE}${await lastOption.getAttribute('href')}`, { timeout: STEP_MS });
   await page.waitForTimeout(300);
-  const chosen = await page.locator('.filter-group[aria-label="Product"] .filter-option[aria-current="true"]').evaluate((option) => { const box = option.getBoundingClientRect(); return { left: Math.round(box.left), right: Math.round(box.right) }; });
-  check(`${v} filter: a link to the last product opens with it in view`, chosen.left >= 0 && chosen.right <= width - 30, JSON.stringify(chosen));
+  const chosen = await page.locator('.filter-group[aria-label="Product"] .filter-clear').evaluate((option) => { const box = option.getBoundingClientRect(); return { left: Math.round(box.left), right: Math.round(box.right) }; });
+  check(`${v} filter: a link to the last product opens with it in view`, chosen.left >= 0 && chosen.right <= width, JSON.stringify(chosen));
   if (v === 'mobile390') await page.screenshot({ path: path.join(OUT, `${v}-04b-last-product-chosen.png`), timeout: STEP_MS });
   await page.goto(listUrl, { timeout: STEP_MS });
   await settleImages(page, `${v} flavor list`);

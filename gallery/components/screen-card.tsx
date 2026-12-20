@@ -7,7 +7,7 @@ import { tileFrame } from '@/lib/tile-frames';
 import { screenImageName } from '@/lib/view-names';
 import ScreenImage from './screen-image';
 
-// One captured page in a list: its first section's image in the device's frame, then three lines.
+// One captured page in a list: three lines above its first section's image in the device's frame.
 // The title and subtitle are whatever the list around the card does not already say; the data line
 // counts the page's sections and says when the list shows only some of them. A source page title is the site's own (`source-text`), in its language.
 export type CardText = { title: string; subtitle: string | null; subtitleIsSource: boolean };
@@ -24,6 +24,11 @@ export default function ScreenCard({ screen, href, text, sectionCount, priority 
     : `${sectionCount} of ${source.sectionCount} sections shown`;
   return (
     <Link href={href} className="screen-card">
+      <span className="card-text">
+        <span className="card-title"><span className="card-copy">{breakAtDots(text.title)}</span></span>
+        {text.subtitle ? <span className={`card-subtitle${text.subtitleIsSource ? ' source-text' : ''}`}><span className="card-copy">{text.subtitle}</span></span> : null}
+        <span className="card-data data"><span className="card-copy">{data}</span></span>
+      </span>
       <ViewTransition name={screenImageName(screen.id)} share="screen-morph" update="card-move" enter="card-enter" exit="card-exit" default="none">
         <span className="well" style={{ aspectRatio: frame.aspectRatio }}>
           {/* The caption names the screen, so the image adds nothing for a screen reader. */}
@@ -39,11 +44,6 @@ export default function ScreenCard({ screen, href, text, sectionCount, priority 
           />
         </span>
       </ViewTransition>
-      <span className="card-text">
-        <span className="card-title">{breakAtDots(text.title)}</span>
-        {text.subtitle ? <span className={`card-subtitle${text.subtitleIsSource ? ' source-text' : ''}`}>{text.subtitle}</span> : null}
-        <span className="card-data data">{data}</span>
-      </span>
     </Link>
   );
 }

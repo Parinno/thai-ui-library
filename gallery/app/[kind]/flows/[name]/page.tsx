@@ -46,8 +46,8 @@ export default async function FlowNamePage({ params }: Props) {
         {flows.map((flow) => (
           <li key={flow.id}>
             <Link href={flowHref(kind, flow, device)}>
-              <span>{query.getProduct({ access: ACCESS, id: flow.productId }).name}</span>
-              <span className="data">{monthName(flow.month)} · {screensLabel(flow.screenCount)}</span>
+              <span><span className="card-copy">{query.getProduct({ access: ACCESS, id: flow.productId }).name}</span></span>
+              <span className="data"><span className="card-copy">{monthName(flow.month)} · {screensLabel(flow.screenCount)}</span></span>
             </Link>
           </li>
         ))}

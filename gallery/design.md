@@ -3,9 +3,11 @@
 The design system for every gallery page. Read it before changing a page; amend it here when the
 system needs to grow, rather than overriding it on one page. Tokens live in `app/globals.css` `:root`.
 
-## Genre
-A printed coastal catalogue. The sunset mark and illustrated catalogue headings carry the colour
-and grain. Product and Screen pages use a quiet paper background. Never tint captured images.
+## Direction
+Catalogue headings pair oversized type with a short description on navy. The animated pixel lettering and counts use gold.
+The selected design combines Rise with ivory cards. The fan, compact list, circular crop
+and coastal illustration were left out. Product and Screen views keep a deep navy canvas
+around the original captures. Never tint captured images. Card links highlight each line of text in lime on hover and keyboard focus.
 
 ## Audience and job
 UX designers looking for how Thai products handle a kind of page: find it, compare examples side by
@@ -27,7 +29,7 @@ there is no "All". A Product with nothing at the chosen size says so and offers 
 ## Page shapes
 - Kind home (/website): Catalogue of Products. Heading with the Product count, a Category filter when
   there is more than one category, then equal cards (a Screen, name, domain, category, Screen count) in
-  the width's frame. Two to four columns, with the count in the illustrated heading.
+  the width's frame. Two to four columns, with the count in the catalogue heading.
 - Product (/website/[product]/[YYYY-MM], then /patterns and /flows): Two columns under a header, with the tabs Pages, Patterns and Flows. Pages is the default: the sidebar lists the product's pages (title, one line) and the pane shows the selected page as one long image of its Sections stacked, 960 px wide at Desktop and 390 px at Mobile; both sizes list the same pages. The header counts pages. Patterns and Flows follow the tree and pane below. Header: a square Screen image, a
   category tag, the name, the domain when it differs, the Screen count. Then one row: the month (a menu
   when there is more than one), a rule, the Patterns and Flows tabs. Left, a sidebar tree (pattern
@@ -46,9 +48,8 @@ there is no "All". A Product with nothing at the chosen size says so and offers 
   promotions · Menus and guides · Company and documents. Labels are not changed; an unlisted type lands
   in Other patterns; capture problems keep their own section.
 - A pattern's results (/website/patterns/[id]): Catalogue. Equal cards in one grid in the width's
-  frame; a Product filter narrows the list. On phones a filter or task row is one line that scrolls
-  sideways and fades over its last 2rem (the row ends with that much padding, so at the end nothing is
-  faded); a focused or chosen option is scrolled fully into view.
+  frame. Category and Product filters open a scrollable menu of links. A removable label shows the
+  current choice. Task links scroll sideways on phones with a fade at the end.
 - Flows across Products (/website/flows, /website/flows/[name]): rows. The first lists the tasks Flows exist for; the
   second lists each Product's Flow for one task.
 - Screen (/screens/[id]): Workbench. The image stage leads; a slim toolbar on it holds Previous/Next and
@@ -56,18 +57,19 @@ there is no "All". A Product with nothing at the chosen size says so and offers 
   Website carries `?kind=` so the header stays in its Kind.
 
 ## Colour
-Use the light theme tokens in `app/globals.css`. Cream paper, dark brown ink and muted teal details.
-Brick red marks current links, selected filters and keyboard focus. Pale blue-green marks tree selections.
+Use the dark theme tokens in `app/globals.css`. Ivory catalogue cards use navy titles and blue-grey
+metadata above the preview. The green accent marks current links, selected filters and keyboard
+focus. Use blue-grey for the selected tree row and device switch.
 
 ## Type
-Georgia with a serif fallback for the wordmark and display headings. IBM Plex Sans Thai for controls,
-captions and source titles in the pane. Keep metadata at least 13 px and counts tabular.
+IBM Plex Sans Thai Looped throughout, including the wordmark and display headings.
+Use tabular figures for counts and keep metadata at least 13 px.
 
 ## Images
 - One frame per device: desktop 16:10, mobile 9:16; pattern and Product previews 3:4 when mobile, 16:10 when desktop. Cards in one grid share a
   frame and a scale. A Screen taller than its frame is cropped where its pattern starts
   (`lib/representative-crops.ts`), not at random.
-- Images sit in a `--color-raised` frame with a 6 px radius and an inset hairline, no drawn browser or phone chrome. In a Product pane the phone frame is 256 by 554 and a desktop frame 480 wide at 16:10, 16 px apart.
+- Images sit in a `--color-raised` frame with a 12 px radius (5 px inside cards) and an inset hairline, no drawn browser or phone chrome. In a Product pane the phone frame is 256 by 554 and a desktop frame 480 wide at 16:10, 16 px apart.
 - One card per captured page; its sections are counted on the card and shown in order on the Screen page.
 - Captures that show a block or blank page are never featured and say what they are.
 - Images are full resolution (ADR 0008). Grids and panes load the 720 px public file through next/image with explicit width and height so nothing shifts; the URL is `/img/...` directly, not Vercel's optimizer. The Screen viewer loads the full file.
@@ -77,12 +79,12 @@ captions and source titles in the pane. Keep metadata at least 13 px and counts 
 `--space-xl` 40 · `--space-2xl` 64. Page gutter 16 px on phones, 32 px from 900 px.
 
 ## Controls
-6 px radius on image frames, fields and the segmented control, 4 px on buttons and rows.
-Search fields have an ink outline. Primary buttons use an ink fill. Focus uses a 2 px accent ring.
+12 px radius on fields, cards and the segmented control, 8 px on buttons and rows.
+Search fields have a blue-grey outline. Primary buttons use an ink fill. Focus uses a 2 px accent ring.
 Desktop/Mobile is a segmented control (see Product Kind and width): a borderless track on `--color-raised`
-about 34 px tall, the chosen option a light thumb with a soft shadow, one weight (500) in
+about 34 px tall, the chosen option a blue-grey thumb, one weight (500) in
 both states, 44 px to hit, vertically centred in the month and tabs row.
-Product logos use 84 px tiles in the header and 28 px in lists. Missing logos show the initial.
+Product logos use 84 px tiles in the header and 28 px in lists (22 px on phones). Missing logos show the initial.
 
 ## Motion
 Built on React `<ViewTransition>` and CSS; no animation library.
@@ -90,6 +92,7 @@ Built on React `<ViewTransition>` and CSS; no animation library.
 - Product filter change: cards that stay move to their new place; new ones fade in (180 ms), leaving ones fade
   out (120 ms).
 - Fit ↔ full size: the image morphs between sizes (240 ms).
+- The device indicator slides to the chosen size. Menu arrows rotate and image previews fade in when loaded (180 ms).
 - Press: buttons scale to 0.97 (120 ms). Hover effects only on hover-capable pointers.
 - Page change: root crossfade 160 ms.
 - `prefers-reduced-motion: reduce` turns every animation and transition off, fades included.
@@ -98,7 +101,7 @@ Built on React `<ViewTransition>` and CSS; no animation library.
 English only for gallery text; labels, not explanations. Counts are exact and come from the data.
 
 ## Navigation and footer
-- The header and content share a centred 1400 px frame. From 900 px, the header holds the wordmark,
+- The header and content share a centred 1376 px frame. From 900 px, the header holds the wordmark,
   Product Kinds, About and pattern search. Smaller screens move Product Kinds to the bottom and search
   to a second row. Patterns has its own search. Below 360 px About is in the footer only.
 - Previous/Next replace the history entry, so the browser's Back returns to the list in one press.
