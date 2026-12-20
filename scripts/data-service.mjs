@@ -22,7 +22,7 @@
 //   PUBLISHED_STORE    staging directory for files this run writes (required for blur, publish, run).
 //                      New images and library.json land here, then upload sends what B2 does not have.
 //                      Readers do not use this folder. It can be empty or missing at the start of a run.
-//   PUBLISHER_DIR      folder holding the gallery-mvp `publisher` package [~/thai-ui-library-data/tooling/publisher-e4546fc]
+//   PUBLISHER_DIR      folder holding the gallery-mvp `publisher` package [this checkout]
 //   PUBLISHER_PYTHON   Python with pillow [python3]
 //   BLOCKLIST          comma-separated domain list files [data/blocklist.txt]
 //   QUARANTINE         comma-separated domain list files [data/quarantine.txt]
@@ -83,7 +83,7 @@ const listFiles = (value, fallback) => (value ? value.split(',') : [fallback]).m
 const config = {
   storage: createLocalFolderStorage(storageDir),
   storeDir: process.env.PUBLISHED_STORE && path.resolve(process.env.PUBLISHED_STORE),
-  publisherDir: process.env.PUBLISHER_DIR || path.join(DATA_ROOT, 'tooling/publisher-e4546fc'),
+  publisherDir: process.env.PUBLISHER_DIR || REPO_ROOT,
   python: process.env.PUBLISHER_PYTHON || 'python3',
   blocklist: loadDomainList(listFiles(process.env.BLOCKLIST, path.join(REPO_ROOT, 'data/blocklist.txt'))),
   quarantine: loadDomainList(listFiles(process.env.QUARANTINE, path.join(REPO_ROOT, 'data/quarantine.txt'))),

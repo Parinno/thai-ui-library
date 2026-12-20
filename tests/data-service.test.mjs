@@ -7,14 +7,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import sharp from 'sharp';
 import { freshTestStore } from './support/test-store.mjs';
 import { REPO } from './support/orchestrator.mjs';
 import { planTiles, usableShots } from '../src/capture-ingest.mjs';
 import { buildLibrary, PUBLISHED_BY } from '../src/library-publish.mjs';
 
 const CAPTURE = path.join(REPO, 'tests/fixtures/capture/2026-11-08');
-const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
-const PUBLISHER_DIR = process.env.PUBLISHER_DIR || path.join(DATA_ROOT, 'tooling/publisher-e4546fc');
+const PUBLISHER_DIR = process.env.PUBLISHER_DIR || REPO;
 const PUBLISHER_PYTHON = process.env.PUBLISHER_PYTHON;
 const canBlur = Boolean(PUBLISHER_PYTHON) && fs.existsSync(path.join(PUBLISHER_DIR, 'publisher'));
 
@@ -150,8 +150,15 @@ test('images are written and listed without face detection running; failed Versi
     assert.equal(version.blurState, 'done');
     assert.ok(fs.existsSync(path.join(scratch, 'store', version.imageKeyPublic)));
     assert.ok(fs.existsSync(path.join(scratch, 'store', version.imageKeyFull)));
-    assert.match(version.imageKeyPublic, /^images\/public\/[0-9a-f]{64}\.jpg$/);
+    // Intent (THUL-15): new images are WebP at the pixel size they had as JPEG (the public one at most 720 px wide).
+    assert.match(version.imageKeyFull, /^images\/full\/[0-9a-f]{64}\.webp$/);
+    assert.match(version.imageKeyPublic, /^images\/public\/[0-9a-f]{64}\.webp$/);
+    const full = await sharp(path.join(scratch, 'store', version.imageKeyFull)).metadata();
+    const small = await sharp(path.join(scratch, 'store', version.imageKeyPublic)).metadata();
+    assert.deepEqual([full.format, full.width, full.height], ['webp', version.width, version.height]);
+    assert.deepEqual([small.format, small.width], ['webp', Math.min(version.width, 720)]);
   }
+  assert.equal(fs.readFileSync(path.join(scratch, 'store/library.json'), 'utf8').trimEnd().split('\n').length, 1, 'library.json is published minified');
   assert.ok(library.flavors.some((f) => f.id === 'untagged'));
   assert.equal(library.screens[0].id, 'old.test__home__desktop__t0');
 

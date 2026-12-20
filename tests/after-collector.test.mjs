@@ -12,8 +12,7 @@ import { REPO } from './support/orchestrator.mjs';
 import { captureNameOf, classifyOutcome, MAX_ATTEMPTS, planWork, recordOutcome, summarize } from '../src/after-collector.mjs';
 
 const FIXTURE = path.join(REPO, 'tests/fixtures/capture/2026-11-08');
-const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
-const PUBLISHER_DIR = process.env.PUBLISHER_DIR || path.join(DATA_ROOT, 'tooling/publisher-e4546fc');
+const PUBLISHER_DIR = process.env.PUBLISHER_DIR || REPO;
 const canBlur = Boolean(process.env.PUBLISHER_PYTHON) && fs.existsSync(path.join(PUBLISHER_DIR, 'publisher'));
 const NOW = new Date('2026-11-08T03:00:00Z');
 

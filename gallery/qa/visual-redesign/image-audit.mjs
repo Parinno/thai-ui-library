@@ -25,7 +25,7 @@ for (const [name, viewport] of [['390', { width: 390, height: 844 }], ['1440', {
     if (checked.has(url.pathname) || response.status() !== 200) return;
     checked.add(url.pathname);
     const body = await response.body().catch(() => null);
-    const expected = path.basename(url.pathname, '.jpg');
+    const expected = path.basename(url.pathname, path.extname(url.pathname));
     if (body && crypto.createHash('sha256').update(body).digest('hex') !== expected) report.requests.hashMismatch.push(url.pathname);
   });
   for (const route of PAGES) {

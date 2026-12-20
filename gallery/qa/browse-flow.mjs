@@ -507,7 +507,7 @@ async function run(browser, viewportName, viewport) {
   await page.goto(`${BASE}/products/scbam.com`, { timeout: STEP_MS });
   await settleImages(page, `${v} product`);
   await shot(page, `${v}-08-product`);
-  const publicSrc = (await (await page.request.get(`${BASE}${screenPath}`)).text()).match(/\/img\/public\/([0-9a-f]{64}\.jpg)/)?.[1];
+  const publicSrc = (await (await page.request.get(`${BASE}${screenPath}`)).text()).match(/\/img\/public\/([0-9a-f]{64}\.(?:jpg|webp))/)?.[1];
   const fullResponse = await page.request.get(`${BASE}/img/full/${publicSrc}`);
   check(`${v} full-res route stays closed`, fullResponse.status() === 404, String(fullResponse.status()));
 

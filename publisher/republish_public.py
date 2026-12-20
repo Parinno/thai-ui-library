@@ -18,9 +18,8 @@ from datetime import datetime, timezone
 
 from PIL import Image
 
-from publisher.blurred_version import PUBLIC_JPEG_QUALITY, jpeg_bytes
 from publisher.public_variant import make_public_variant
-from publisher.published_store import write_atomically, write_image, write_library
+from publisher.published_store import write_atomically, write_library, write_webp
 
 
 def republish(store):
@@ -37,7 +36,7 @@ def republish(store):
             if old_key not in key_map:
                 with Image.open(os.path.join(store, full_key)) as full:
                     public = make_public_variant(full.convert("RGB"))
-                key_map[old_key] = write_image(store, "public", jpeg_bytes(public, PUBLIC_JPEG_QUALITY))
+                key_map[old_key] = write_webp(store, "public", public)
             version["imageKeyPublic"] = key_map[old_key]
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")

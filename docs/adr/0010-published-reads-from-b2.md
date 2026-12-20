@@ -4,7 +4,7 @@ Status: accepted 2026-11-14. Follows ADR 0001 (B2 is the image store) and the op
 
 The local directory (`PUBLISHED_STORE`, today `~/thai-ui-library-data/published-sample`) is about 1.7 GB because it kept every published image. Prod already serves those bytes from B2 prefix `published/`, with `/img/...` cached on Vercel's CDN for a year. The folder stayed only so publish, the local gallery, the MCP server and the icon step could see the files.
 
-- **Staging, not an archive.** The publisher still writes new full and public JPEGs, new icons and `library.json` into `PUBLISHED_STORE`. Upload sends only the keys the bucket does not have, then `library.json` last. It does not delete objects that are not in the local folder.
+- **Staging, not an archive.** The publisher still writes new full and public images, new icons and `library.json` into `PUBLISHED_STORE`. Upload sends only the keys the bucket does not have, then `library.json` last. It does not delete objects that are not in the local folder.
 - **One listing says what is already published.** `storeHas` and the icon step treat a key as present when it is in that listing or a file just written locally. There is no HEAD or GET per image. `library.json` is downloaded only when the staging copy is missing.
 - **A failed or unrelated listing does not publish.** A cap error, or a listing that shares no key with the current library while the local files are gone, writes nothing and does not upload. The previous library on B2 stays.
 - **Gallery.** Vercel reads B2, as it already did. A gallery process that is not on Vercel reads `library.json` from B2 and image bytes from the prod CDN (`/img/...`), one request and no retry.

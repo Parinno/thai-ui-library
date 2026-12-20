@@ -53,14 +53,14 @@ collector (launchd, other worker)          data service (this branch)           
 captures/<date>/results.json  ─ ingest ─▶  Postgres: product/page/screen/screen_version        reads PUBLISHED_STORE
 captures/<date>/shots/*.jpg                 blur_state 'pending', raw shot → STORAGE_DIR/raw/   via src/library-query.mjs
                                  ─ blur ──▶ publisher cutting + 720 px public variant, no face detection
-                                            → PUBLISHED_STORE/images/{full,public}/<sha256>.jpg
+                                            → PUBLISHED_STORE/images/{full,public}/<sha256>.webp
                                             blur_state 'done' | 'failed' | stays 'pending'
                                  ─ publish ▶ PUBLISHED_STORE/library.json (atomic rename)  ───▶ isServable, public cap 12
 ```
 
 - `scripts/data-service.mjs ingest|blur|publish|run`: the CLI. It holds one Postgres advisory lock, so two data-service commands never run at once (exit 4).
 - `src/capture-ingest.mjs`: picks usable shots and records them. Each shot is one transaction.
-- `src/blur-pending.mjs` + `scripts/blur_worker.py`: run the gallery-mvp `publisher` package's cutting, public variant and store (no face detection since 2026-11-07). The package is pinned by `git archive e4546fc publisher` into `~/thai-ui-library-data/tooling/publisher-e4546fc/`. 
+- `src/blur-pending.mjs` + `scripts/blur_worker.py`: run the `publisher` package's cutting, public variant and WebP store (no face detection since 2026-11-07). `PUBLISHER_DIR` defaults to this checkout; a pinned job points it at a `git archive <sha> publisher` of the same commit as its data service.
 - `src/library-publish.mjs`: builds `library.json` from Versions where blur is `done` and both blurred files exist in the store.
 - `db/schema.sql`: additive only (`ADD COLUMN IF NOT EXISTS`) plus a partial unique index on `capture_id`. Existing rows are untouched.
 
@@ -122,8 +122,6 @@ Once per machine:
 
 ```bash
 cd <this checkout> && npm ci
-mkdir -p ~/thai-ui-library-data/tooling/publisher-e4546fc
-git archive e4546fc publisher | tar -x -C ~/thai-ui-library-data/tooling/publisher-e4546fc
 node db/apply-schema.mjs              # additive columns on the dev DB thai_ui (DATABASE_URL unset = compose DB)
 ```
 
@@ -264,7 +262,7 @@ launchctl print gui/$(id -u)/com.parin.thai-ui-library.data-service-after-collec
 launchctl kickstart gui/$(id -u)/com.parin.thai-ui-library.data-service-after-collector   # one tick now
 ```
 
-To deploy a new version: `git archive <sha> | tar -x -C ~/thai-ui-library-data/tooling/data-service-<sha>`, copy `node_modules`, point the plist's three paths at it, then `launchctl bootout` and `bootstrap` the job.
+To deploy a new version: `git archive <sha> | tar -x -C ~/thai-ui-library-data/tooling/data-service-<sha>`, copy `node_modules`, `git archive <sha> publisher | tar -x -C ~/thai-ui-library-data/tooling/publisher-<sha>`, point the plist's three paths and `PUBLISHER_DIR` at them, then `launchctl bootout` and `bootstrap` the job.
 
 **Evidence:**
 

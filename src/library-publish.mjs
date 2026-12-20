@@ -151,7 +151,7 @@ export async function publishLibrary({ db, storeDir, blocklist, remoteKeys = nul
   }
   const { sameImageAsExisting, ...library } = buildLibrary(existing, rows, { blocklist, storeHas, icons: await iconsByDomain(db) });
   fs.mkdirSync(storeDir, { recursive: true });
-  writeAtomically(file, `${JSON.stringify(library, null, 2)}\n`);
+  writeAtomically(file, `${JSON.stringify(library)}\n`);
   const ours = library.screens.filter((screen) => screen.publishedBy === PUBLISHED_BY);
   return {
     store: storeDir,

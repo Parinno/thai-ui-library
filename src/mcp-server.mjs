@@ -15,13 +15,14 @@ import { inDomainList, loadDomainList } from './capture-ingest.mjs';
 // The query module still checks an access argument, but both of its values answer the same (ADR 0005).
 const ACCESS = 'public';
 export const IMAGE_URI_PREFIX = 'thai-ui-library://images/';
-// The two folders of the store that are served, with the file names each may hold and their type.
+// The two folders of the store that are served, with the file types each may hold.
 const SERVED_IMAGES = {
-  full: { file: /^[0-9a-f]{64}\.jpg$/, mimeType: 'image/jpeg' },
-  icons: { file: /^[0-9a-f]{64}\.png$/, mimeType: 'image/png' },
+  full: { jpg: 'image/jpeg', webp: 'image/webp' },
+  icons: { png: 'image/png' },
 };
+const IMAGE_FILE = /^[0-9a-f]{64}\.([a-z]+)$/;
 
-// Image keys look like images/full/<sha256>.jpg; clients see them as thai-ui-library://images/full/<sha256>.jpg.
+// Image keys look like images/full/<sha256>.webp; clients see them as thai-ui-library://images/full/<sha256>.webp.
 // The 720 px variant in images/public is no longer served, so it has no address.
 export function imageUrlFor(key) {
   const folder = Object.keys(SERVED_IMAGES).find((name) => key.startsWith(`images/${name}/`));
@@ -80,8 +81,10 @@ const imageUnavailable = (error) => /unavailable|Not retrying/i.test(error?.mess
 
 export async function readImage({ current, storeDir, folder, file, readRemote = null }) {
   const uri = `${IMAGE_URI_PREFIX}${folder}/${file}`;
-  const served = Object.hasOwn(SERVED_IMAGES, folder) ? SERVED_IMAGES[folder] : null;
-  if (!served || !served.file.test(file)) throw new ResourceNotFoundError(uri, 'No servable image has that address');
+  const types = Object.hasOwn(SERVED_IMAGES, folder) ? SERVED_IMAGES[folder] : {};
+  const extension = IMAGE_FILE.exec(file)?.[1] ?? '';
+  const mimeType = Object.hasOwn(types, extension) ? types[extension] : null;
+  if (!mimeType) throw new ResourceNotFoundError(uri, 'No servable image has that address');
   let resolved;
   try {
     resolved = current().query.resolveImage({ access: ACCESS, key: `images/${folder}/${file}` });
@@ -91,12 +94,12 @@ export async function readImage({ current, storeDir, folder, file, readRemote = 
   if (readRemote) {
     const bytes = await readRemote(resolved.key);
     if (!bytes) throw new ResourceNotFoundError(uri, 'No servable image has that address');
-    return { uri, mimeType: served.mimeType, bytes: Buffer.from(bytes) };
+    return { uri, mimeType, bytes: Buffer.from(bytes) };
   }
   const folderDir = fs.realpathSync(path.join(storeDir, 'images', folder));
   const real = fs.realpathSync(resolved.filePath);
   if (path.dirname(real) !== folderDir) throw new ResourceNotFoundError(uri, 'No servable image has that address');
-  return { uri, mimeType: served.mimeType, bytes: fs.readFileSync(real) };
+  return { uri, mimeType, bytes: fs.readFileSync(real) };
 }
 
 export function createMcpServer({ current, storeDir = null, readRemote = null, beforeRead = async () => {}, version }) {
