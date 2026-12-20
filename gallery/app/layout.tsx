@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { IBM_Plex_Sans_Thai } from 'next/font/google';
+import { IBM_Plex_Sans_Thai_Looped } from 'next/font/google';
 import SiteHeader from '@/components/site-header';
 import SiteFooter from '@/components/site-footer';
 import RowFocus from '@/components/row-focus';
@@ -8,7 +8,7 @@ import './globals.css';
 // The pages read the published store on every request, so none of them are built ahead of time.
 export const dynamic = 'force-dynamic';
 
-const plexThai = IBM_Plex_Sans_Thai({
+const plexThai = IBM_Plex_Sans_Thai_Looped({
   weight: ['400', '500', '600', '700'],
   subsets: ['thai', 'latin'],
   display: 'swap',
@@ -21,7 +21,11 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const DesignTools = process.env.NODE_ENV === 'development'
+    ? (await import('@/components/design-tools')).default
+    : null;
+
   return (
     <html lang="en" suppressHydrationWarning className={`${plexThai.className}`}>
       <body>
@@ -32,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <SiteFooter />
         </div>
         <RowFocus />
+        {DesignTools && <DesignTools />}
       </body>
     </html>
   );

@@ -9,6 +9,10 @@ function Icon({ size = 24, children }: { size?: number; children: React.ReactNod
   );
 }
 
+export function ArrowRightIcon() {
+  return <Icon size={20}><path d="M4 12h16m-7-7 7 7-7 7" /></Icon>;
+}
+
 export function KindIcon({ kind }: { kind: Kind }) {
   if (kind === 'mobile-app') return <Icon><rect x="7" y="3" width="10" height="18" rx="2" /><path d="M11 18h2" /></Icon>;
   if (kind === 'web-app') return <Icon><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M9 20h6M12 16v4" /></Icon>;

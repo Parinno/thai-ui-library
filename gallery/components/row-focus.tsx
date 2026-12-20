@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 
-// On phones the filter and task rows scroll sideways. The browser leaves a focused option that is
+// On phones the task links scroll sideways. The browser leaves a focused option that is
 // partly past the screen edge where it is, so bring it fully into view (clear of the row's end fade).
 export default function RowFocus() {
   useEffect(() => {

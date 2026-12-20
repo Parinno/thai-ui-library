@@ -101,6 +101,7 @@ async function run(browser, reduced, slow = false) {
   await page.waitForTimeout(600);
 
   // Filter change (a product, within the Mobile list): kept cards move, others fade (short).
+  await page.locator('.filter-menu summary').click();
   const filter = await watchAnimations(page, async () => {
     await Promise.all([page.waitForURL(/product=/), page.locator('.filter-group[aria-label="Product"] .filter-option').nth(1).click()]);
   });

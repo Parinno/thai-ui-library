@@ -1,31 +1,30 @@
 import Link from 'next/link';
-import SelectedInView from './selected-in-view';
 import { count } from '@/lib/words';
+import Disclosure from './disclosure';
+import { TreeIcon } from './icons';
 
 export type FilterOption = { label: string; href: string; isCurrent: boolean; count?: number };
 
-// One row of options. On phones it scrolls sideways instead of wrapping, so it stays one line tall.
 export default function FilterGroup({ label, options }: { label: string; options: FilterOption[] }) {
+  const [all, ...choices] = options;
+  const selected = choices.find(option => option.isCurrent);
   return (
     <div className="filter-group" role="group" aria-label={label}>
-      <span className="filter-label" aria-hidden="true">{label}</span>
-      <ul className="filter-options">
-        {options.map((option) => (
-          <li key={option.label}>
-            <Link
-              href={option.href}
-              className="filter-option"
-              aria-current={option.isCurrent ? 'true' : undefined}
-              scroll={false}
-              replace
-            >
+      <Disclosure className="filter-menu" summary={<><TreeIcon name="group" />{label}</>}>
+        {options.map(option => (
+          <li key={option.href}>
+            <Link href={option.href} className="filter-option" aria-current={option.isCurrent ? 'true' : undefined} scroll={false} replace>
               {option.label}
               {option.count !== undefined ? <span className="filter-count">{count(option.count)}</span> : null}
             </Link>
           </li>
         ))}
-      </ul>
-      <SelectedInView selected={options.find((option) => option.isCurrent)?.label ?? ''} />
+      </Disclosure>
+      {selected ? (
+        <Link className="filter-clear" href={all.href} replace scroll={false} aria-label={`Clear ${selected.label} filter`}>
+          <span>{selected.label}</span><span aria-hidden="true">×</span>
+        </Link>
+      ) : null}
     </div>
   );
 }

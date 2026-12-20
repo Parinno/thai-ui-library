@@ -90,7 +90,7 @@ export default function ScreenViewer({ src, alt, width, height, viewport, viewNa
 
   function pan(direction: -1 | 1) {
     const element = stage.current;
-    if (element) element.scrollBy({ left: direction * element.clientWidth * 0.8, behavior: 'smooth' });
+    if (element) element.scrollBy({ left: direction * element.clientWidth * 0.8, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   }
 
   return (

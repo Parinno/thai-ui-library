@@ -28,6 +28,7 @@ export default async function FlowsPage({ params }: Props) {
     <div className="wrap page">
       <header className="page-head catalogue-head">
         <h1>Flows</h1>
+        <p className="catalogue-description">Follow a task from the first screen to the last and compare how different products guide users through it.</p>
         {names.length > 0 ? <p className="page-lead data">{flowsLabel(names.reduce((sum, name) => sum + name.flowCount, 0))}</p> : null}
       </header>
       {names.length === 0 ? (
@@ -37,8 +38,8 @@ export default async function FlowsPage({ params }: Props) {
           {names.map((name) => (
             <li key={name.name}>
               <Link href={flowNameHref(kind, name.name)}>
-                <span>{name.name}</span>
-                <span className="data">{flowsLabel(name.flowCount)} · {count(name.productCount)} {name.productCount === 1 ? 'Product' : 'Products'} · {screensLabel(name.screenCount)}</span>
+                <span><span className="card-copy">{name.name}</span></span>
+                <span className="data"><span className="card-copy">{flowsLabel(name.flowCount)} · {count(name.productCount)} {name.productCount === 1 ? 'Product' : 'Products'} · {screensLabel(name.screenCount)}</span></span>
               </Link>
             </li>
           ))}
