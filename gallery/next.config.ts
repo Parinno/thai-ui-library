@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { NextConfig } from 'next';
+import { BUILT_LIBRARY_FILE } from './lib/built-library.ts';
 
 // The gallery imports the query service from ../src, so the build root is the repo root.
 const repoRoot = path.join(import.meta.dirname, '..');
@@ -7,8 +8,8 @@ const repoRoot = path.join(import.meta.dirname, '..');
 const config: NextConfig = {
   turbopack: { root: repoRoot },
   outputFileTracingRoot: repoRoot,
-  // The bundle reads the name lists from disk at run time, and tracing does not find them by itself.
-  outputFileTracingIncludes: { '/*': ['../data/names/*.tsv'] },
+  // The bundle reads these from disk at run time, and tracing does not find them by itself.
+  outputFileTracingIncludes: { '/*': ['../data/names/*.tsv', BUILT_LIBRARY_FILE] },
   // Hobby image optimization answers 402 once its quota is used, and every thumbnail then fails.
   // /img already serves content-hashed files with a year-long CDN cache, so next/image must emit that URL.
   images: { unoptimized: true },

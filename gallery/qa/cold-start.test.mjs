@@ -8,15 +8,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startBackblaze, startGallery } from './support/hosted-gallery.mjs';
+import { BUILT_LIBRARY_FILE } from '../lib/built-library.ts';
+import { saveLibraryInBuild, startBackblaze, startGallery } from './support/hosted-gallery.mjs';
 
 const libraryFile = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../tests/fixtures/library/library.json');
+const builtCopy = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', BUILT_LIBRARY_FILE);
 const HOUR_MS = 60 * 60 * 1000;
 
 let storage;
 let sharedCache;
 
 before(async () => {
+  fs.rmSync(builtCopy, { force: true });
   storage = await startBackblaze(libraryFile);
   sharedCache = fs.mkdtempSync(path.join(os.tmpdir(), 'gallery-shared-cache-'));
   const earlier = await startGallery({ storage, sharedCache });
@@ -28,6 +31,7 @@ before(async () => {
 
 after(async () => {
   await storage.stop();
+  fs.rmSync(builtCopy, { force: true });
   fs.rmSync(sharedCache, { recursive: true });
 });
 
@@ -69,3 +73,32 @@ for (const { address, status = 200, title, shows, leadsTo } of pages) {
     assert.equal(storage.refused, 1, 'the process asked Backblaze once and was refused');
   });
 }
+
+// Vercel dropped the shared copy twelve minutes after the live site had opened pages from it, and every new process
+// answered 500 until Backblaze gave reads again.
+test('pages open when the shared cache has lost the library and Backblaze refuses reads', async (t) => {
+  storage.refusesReads = false;
+  assert.equal((await saveLibraryInBuild({ storage })).code, 0);
+  storage.refusesReads = true;
+  const emptyCache = fs.mkdtempSync(path.join(os.tmpdir(), 'gallery-empty-cache-'));
+  t.after(() => fs.rmSync(emptyCache, { recursive: true }));
+  const gallery = await startGallery({ storage, sharedCache: emptyCache, clockAheadMs: HOUR_MS });
+  t.after(gallery.stop);
+  for (const address of ['/website', '/website/patterns/fund-list', '/website/example-bank.test/2026-10']) {
+    const response = await fetch(gallery.url + address);
+    assert.equal(response.status, 200, gallery.log.join(''));
+    assert.ok((await response.text()).includes('Example Bank'));
+  }
+});
+
+test('a new process downloads nothing while the library is the one its deployment was built with', async (t) => {
+  storage.refusesReads = false;
+  assert.equal((await saveLibraryInBuild({ storage })).code, 0);
+  const emptyCache = fs.mkdtempSync(path.join(os.tmpdir(), 'gallery-empty-cache-'));
+  t.after(() => fs.rmSync(emptyCache, { recursive: true }));
+  storage.downloads = 0;
+  const gallery = await startGallery({ storage, sharedCache: emptyCache, clockAheadMs: HOUR_MS });
+  t.after(gallery.stop);
+  assert.equal((await fetch(`${gallery.url}/website`)).status, 200);
+  assert.equal(storage.downloads, 0);
+});

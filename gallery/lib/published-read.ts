@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import type { B2Reader } from './b2.ts';
 import { createB2Reader } from './b2.ts';
+import { readBuiltLibrary, type BuiltLibrary } from './built-library.ts';
 import { CACHE_CHUNK_CHARS, LIBRARY_REVALIDATE_SECONDS, MISSING_IMAGE_SECONDS } from './cache-policy.ts';
 import { readStoreSource } from './store-source.ts';
 
@@ -194,6 +195,22 @@ async function readVerified(meta: Meta): Promise<LibraryMemory | undefined> {
   }
 }
 
+// What a process that has no library yet can open pages from without a download: the copy this deployment was built
+// with, which lasts as long as the deployment, and the one in the shared cache, newer at times, which Vercel may drop.
+type SavedCopies = { built?: BuiltLibrary; meta?: Meta };
+
+async function findSavedCopies(): Promise<SavedCopies> {
+  return { built: await readBuiltLibrary(), meta: await readMeta().catch(() => undefined) };
+}
+
+// The copy of that version, or the newest one when no version is asked for.
+async function openSavedCopy({ built, meta }: SavedCopies, etag?: string): Promise<LibraryMemory | undefined> {
+  const fromBuild = built && (!etag || built.etag === etag) ? { ...built, sha: '' } : undefined;
+  if (fromBuild && (etag || !meta || meta.storedAt <= fromBuild.storedAt)) return fromBuild;
+  const fromCache = meta && (!etag || meta.etag === etag) ? await readVerified(meta).catch(() => undefined) : undefined;
+  return fromCache ?? fromBuild;
+}
+
 async function writeLibrary(text: string, etag: string, storedAt: number) {
   const payload = encodeLibrary(text);
   const payloadSha = sha256(payload);
@@ -212,6 +229,7 @@ async function refreshLibrary(): Promise<LibraryMemory> {
     throw new Error('The published library is unavailable after a Backblaze error. Try again shortly.');
   }
   if (state.library && now - state.library.storedAt < LIBRARY_REVALIDATE_MS) return state.library;
+  const saved = state.library ? {} : await findSavedCopies();
 
   try {
     if (state.library) {
@@ -221,22 +239,13 @@ async function refreshLibrary(): Promise<LibraryMemory> {
         state.library = { ...state.library, storedAt: now };
         return state.library;
       }
-    } else {
-      const meta = await readMeta();
-      if (meta) {
-        let etagOk = now - meta.storedAt < LIBRARY_REVALIDATE_MS;
-        if (!etagOk) {
-          const head = await origin.libraryHead();
-          etagOk = Boolean(head?.etag && head.etag === meta.etag);
-        }
-        if (etagOk) {
-          const loaded = await readVerified(meta);
-          if (loaded) {
-            const fresh = etagOk && now - meta.storedAt >= LIBRARY_REVALIDATE_MS ? { ...loaded, storedAt: now } : loaded;
-            state.library = fresh;
-            return fresh;
-          }
-        }
+    } else if (saved.built || saved.meta) {
+      const recent = now - Math.max(saved.built?.storedAt ?? 0, saved.meta?.storedAt ?? 0) < LIBRARY_REVALIDATE_MS;
+      const etag = recent ? undefined : (await origin.libraryHead())?.etag;
+      const copy = recent || etag ? await openSavedCopy(saved, etag) : undefined;
+      if (copy) {
+        state.library = recent ? copy : { ...copy, storedAt: now };
+        return state.library;
       }
     }
     const object = await origin.libraryObject();
@@ -246,19 +255,13 @@ async function refreshLibrary(): Promise<LibraryMemory> {
     state.library = fresh;
     return fresh;
   } catch (error) {
-    // A new process has no memory. The shared copy can still be good: a warm
+    // A new process has no memory. A saved copy can still be good: a warm
     // instance does not bump its storedAt, so this one HEADs, and a cap error
     // on that HEAD must not hide the verified bytes.
     if (!state.library) {
-      try {
-        const meta = await readMeta();
-        if (meta) {
-          const loaded = await readVerified(meta);
-          if (loaded) state.library = loaded;
-        }
-      } catch {
-        // The cache read failed. The Backblaze error is what we surface.
-      }
+      state.library = await openSavedCopy(saved);
+      const opened = state.library ? `the copy saved ${new Date(state.library.storedAt).toISOString()}` : 'no copy, so pages cannot open';
+      console.warn(`Backblaze did not give library.json (${(error as Error).message}). This process has ${opened}.`);
     }
     state.librarySuppressUntil = cacheClock.now() + LIBRARY_REVALIDATE_MS;
     if (state.library) return state.library;

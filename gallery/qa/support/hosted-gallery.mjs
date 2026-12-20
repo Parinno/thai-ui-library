@@ -39,6 +39,23 @@ export async function startBackblaze(libraryFile) {
   return storage;
 }
 
+const storeSettings = (storage) => ({
+  PUBLISHED_STORE_B2_PREFIX: 'published/', B2_BUCKET: bucket, B2_ENDPOINT: storage.url, B2_REGION: 'us-west-004',
+  B2_KEY_ID: 'read-only', B2_APPLICATION_KEY: 'not-a-real-key',
+});
+
+// The step of a Vercel build that saves the library in the deployment, run in `folder` instead of gallery/ when given.
+export function saveLibraryInBuild({ storage, folder = gallery, environment = 'production' }) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [path.join(gallery, 'scripts/save-library.mjs')], {
+      cwd: folder, env: { ...process.env, VERCEL_ENV: environment, ...storeSettings(storage) }, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let log = '';
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (data) => { log += data; });
+    child.on('close', (code) => resolve({ code, log }));
+  });
+}
+
 // One new server process. It shares nothing with an earlier one but the folder that holds the shared cache.
 export async function startGallery({ storage, sharedCache, clockAheadMs = 0 }) {
   if (!fs.existsSync(path.join(gallery, '.next/BUILD_ID'))) throw new Error('No production build. Run `npm run build` in gallery/ first.');
@@ -50,8 +67,7 @@ export async function startGallery({ storage, sharedCache, clockAheadMs = 0 }) {
     cwd: gallery,
     env: {
       ...env, VERCEL: '1', SHARED_CACHE_DIR: sharedCache, CLOCK_AHEAD_MS: String(clockAheadMs),
-      PUBLISHED_STORE_B2_PREFIX: 'published/', B2_BUCKET: bucket, B2_ENDPOINT: storage.url, B2_REGION: 'us-west-004',
-      B2_KEY_ID: 'read-only', B2_APPLICATION_KEY: 'not-a-real-key',
+      ...storeSettings(storage),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
