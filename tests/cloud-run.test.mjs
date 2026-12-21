@@ -327,6 +327,22 @@ globalThis.Date = class extends Real { constructor(...a) { super(...(a.length ? 
   assert.match(result.stdout, /running; 90 workflow minutes used/, result.stderr);
 });
 
+// The captain chose to stay free (issue #106): CI's minutes come out of the same free 2,000, so they count too.
+test('the minutes of every workflow in the repository count toward the month\'s limit', async (t) => {
+  const now = new Date();
+  // 1,600 minutes of CI, started this month whatever the day
+  const ci = { id: 7, name: 'CI', status: 'completed', run_attempt: 1, run_started_at: now.toISOString(), updated_at: new Date(now.getTime() + 1600 * 60_000).toISOString() };
+  const result = await command(t, 'gate', {
+    answer: (req, res) => {
+      if (!req.url.startsWith('/repos/')) return s3(req, res, { objects: { 'state/pointer.json': '{"publishedAt":"2026-01-01T00:00:00Z"}', 'published/writer.json': '{"writer":"workflow"}' } });
+      const listed = req.url.includes('/workflows/') ? [] : [ci];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ total_count: listed.length, workflow_runs: listed }));
+    },
+  });
+  assert.match(result.stdout, /skipped: 1600 workflow minutes used this month/, result.stderr);
+});
+
 // The approved 9 GB ceiling: a trial writes only after a grant found room while no live write was under way.
 test('a trial is allowed to write only after the whole bucket is found to have room and no live write is under way', async (t) => {
   const it = await trial(t);
