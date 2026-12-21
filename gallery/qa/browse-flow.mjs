@@ -1,8 +1,11 @@
-// End-to-end check of the main browse task, against a running gallery. The phone run browses in the
-// default Mobile mode, the desktop run switches to Desktop first; each checks the mode stays in every
-// address and list: home → find a page type → open it → filter → open a Screen → step through →
-// switch device → zoom → back to the same list.
+// End-to-end check of the main browse task, against a running gallery, in a phone and a desktop window:
+// Website's Products → a category → find a pattern → its list → one Product → open a Section → step through →
+// zoom → back to the same list → the Section's Product → Mobile → a Mobile Section → back to the Product.
 //   node qa/browse-flow.mjs [baseUrl]      (default http://localhost:3140)
+// What the pages promise is in design.md; a check that rests on something else names it.
+// It works with any published library. What to open, and which controls must then be there, comes from the counts
+// on the Patterns page, so a control that goes missing fails. A step the library has nothing for is
+// printed as SKIP: the example library in tests/fixtures, for one, has no list to step through.
 // Screenshots go to qa/ux-review/ (not committed). Every step is time-bounded; the run gives up
 // after WATCHDOG_MS instead of hanging.
 import fs from 'node:fs';
@@ -22,495 +25,529 @@ function check(name, ok, detail = '') {
   results.push({ name, ok, detail });
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 }
+function skip(name, reason) {
+  results.push({ name, ok: null, detail: reason });
+  console.log(`SKIP ${name} — ${reason}`);
+}
 
 async function shot(page, name) {
-  await page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: true, timeout: STEP_MS }).catch((error) => check(`screenshot ${name}`, false, error.message));
+  // Chromium cannot draw the full library's longest lists in one picture.
+  const fullPage = await page.evaluate(() => document.documentElement.scrollHeight <= 8000);
+  await page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage, timeout: STEP_MS }).catch((error) => check(`screenshot ${name}`, false, error.message));
 }
 
 // A full-page screenshot does not scroll, so lazy images below the fold would still be loading in it.
-// Scroll every Screen image into view, wait until each has decoded, then go back to the top.
+// Scroll the first images into view, wait until each has decoded, then go back to the top.
+const IMAGES_TO_SETTLE = 24;
 async function settleImages(page, label) {
-  const count = await page.locator('.screen-image').count();
-  for (let index = 0; index < count; index++) {
-    await page.locator('.screen-image').nth(index).scrollIntoViewIfNeeded({ timeout: STEP_MS });
-  }
-  const states = await page.evaluate(() => Promise.all([...document.querySelectorAll('.screen-image img')].map(
-    (image) => image.decode().then(() => image.naturalWidth > 0, () => false),
-  )));
-  const loaded = states.filter(Boolean).length;
-  check(`${label}: every Screen image decodes once scrolled to`, loaded === count, `${loaded}/${count}`);
+  const images = page.locator('.screen-image');
+  const count = Math.min(await images.count(), IMAGES_TO_SETTLE);
+  for (let index = 0; index < count; index++) await images.nth(index).scrollIntoViewIfNeeded({ timeout: STEP_MS });
+  const loaded = await images.evaluateAll((frames, limit) => Promise.all(frames.slice(0, limit).map((frame) => {
+    const image = frame.querySelector('img');
+    return image ? image.decode().then(() => image.naturalWidth > 0, () => false) : false;
+  })), count);
+  check(`${label}: images decode once scrolled to`, count > 0 && loaded.every(Boolean), `${loaded.filter(Boolean).length}/${count}`);
   await page.evaluate(() => window.scrollTo(0, 0));
 }
 
-// A phone-sized view partway down the page, to show below-the-fold images as a visitor sees them.
-async function scrolledShot(page, name, locator) {
-  await locator.scrollIntoViewIfNeeded({ timeout: STEP_MS });
-  await page.screenshot({ path: path.join(OUT, `${name}.png`), timeout: STEP_MS }).catch((error) => check(`screenshot ${name}`, false, error.message));
-}
-
-// Gallery-owned words are English. Source page titles (.source-text) and image pixels keep the site's own language.
+// Gallery-owned words are English. Page titles, and the names of sites and pages, may be the site's own words,
+// so wherever the page repeats one (its title, a label) that name is taken out before looking for Thai.
+const LIBRARY_NAMES = '.source-text, .item-tree-label, .product-head h1, .product-card-title, .screen-card .card-title, .screen-head-source a';
 async function englishOnly(page, label) {
-  const thai = await page.evaluate(() => {
+  const thai = await page.evaluate((libraryNames) => {
     const THAI = /[\u0E00-\u0E7F]/;
+    const names = [...document.querySelectorAll(libraryNames)].map((element) => element.textContent.trim()).filter((name) => THAI.test(name)).sort((a, b) => b.length - a.length);
+    const isThai = (text) => THAI.test(text) && THAI.test(names.reduce((rest, name) => rest.replaceAll(name, ''), text));
     const found = [];
     if (document.documentElement.lang !== 'en') found.push(`html lang=${document.documentElement.lang}`);
-    if (THAI.test(document.title)) found.push(`title: ${document.title}`);
+    if (isThai(document.title)) found.push(`title: ${document.title}`);
     const meta = document.querySelector('meta[name="description"]')?.content ?? '';
-    if (THAI.test(meta)) found.push(`description: ${meta}`);
+    if (isThai(meta)) found.push(`description: ${meta}`);
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (THAI.test(node.textContent) && !node.parentElement.closest('.source-text, script, style, template, noscript')) found.push(node.textContent.trim().slice(0, 40));
+      if (isThai(node.textContent) && !node.parentElement.closest(`${libraryNames}, script, style, template, noscript`)) found.push(node.textContent.trim().slice(0, 40));
     }
     for (const element of document.querySelectorAll('[aria-label], [placeholder], [alt], [title]')) {
       for (const name of ['aria-label', 'placeholder', 'alt', 'title']) {
         const value = element.getAttribute(name);
-        if (value && THAI.test(value) && !element.closest('.source-text')) found.push(`${name}: ${value.slice(0, 40)}`);
+        if (value && isThai(value)) found.push(`${name}: ${value.slice(0, 40)}`);
       }
     }
     return found;
-  });
+  }, LIBRARY_NAMES);
   check(`${label}: gallery text is English`, thai.length === 0, thai.slice(0, 4).join(' | '));
 }
 
 async function pageHealth(page, label) {
   await englishOnly(page, label);
-  const health = await page.evaluate(() => ({
-    overflow: document.documentElement.scrollWidth - window.innerWidth,
-    broken: [...document.images].filter((image) => image.complete && image.naturalWidth === 0).map((image) => image.src),
-  }));
-  check(`${label}: no horizontal overflow`, health.overflow <= 0, `overflow ${health.overflow}px`);
+  const health = await page.evaluate(() => {
+    // The page clips what is wider than the window, so it never scrolls sideways and the cut-off part is just gone.
+    // Lift the clipping while measuring, or this finds nothing.
+    const { documentElement: root, body } = document;
+    root.style.overflowX = body.style.overflowX = 'visible';
+    const overflow = root.scrollWidth - root.clientWidth;
+    const widest = overflow > 0 ? [...body.querySelectorAll('*')].sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0] : null;
+    root.style.overflowX = body.style.overflowX = '';
+    return {
+      overflow,
+      widest: widest ? `, widest <${widest.localName} class="${widest.getAttribute('class') ?? ''}">` : '',
+      broken: [...document.images].filter((image) => image.complete && image.naturalWidth === 0).map((image) => image.src),
+    };
+  });
+  check(`${label}: nothing is cut off sideways`, health.overflow <= 0, `overflow ${health.overflow}px${health.widest}`);
   check(`${label}: no broken images`, health.broken.length === 0, health.broken.join(', '));
 }
 
 async function smallTargets(page) {
-  return page.evaluate(() => [...document.querySelectorAll('a, button, input, summary')]
-    .filter((element) => !element.classList.contains('skip-link'))
+  return page.evaluate(() => [...document.querySelectorAll('main a, main button, main input, main summary')]
     .map((element) => ({ element, box: element.getBoundingClientRect() }))
     .filter(({ box }) => box.width > 0 && box.height > 0 && box.height < 44)
     .map(({ element, box }) => `${element.textContent.trim().slice(0, 24)} (${Math.round(box.width)}×${Math.round(box.height)})`));
 }
 
-async function run(browser, viewportName, viewport) {
-  const context = await browser.newContext({ viewport, hasTouch: viewportName === 'mobile390', locale: 'en-US' });
+const hrefsOf = (links) => links.evaluateAll((elements) => elements.map((element) => element.getAttribute('href')));
+const textsOf = async (elements) => (await elements.allTextContents()).map((text) => text.replace(/\s+/g, ' ').trim());
+const textOf = async (element) => (await element.textContent()).replace(/\s+/g, ' ').trim();
+// "1,204 Sections" → 1204
+const leadingCount = (text) => Number(text.match(/^[\d,]+/)?.[0].replaceAll(',', ''));
+const sum = (numbers) => numbers.reduce((total, number) => total + number, 0);
+
+// Desktop is the default and needs nothing in the address; Mobile says so.
+const isAtSize = (href, size) => (size === 'mobile' ? /[?&]device=mobile/.test(href) : !/[?&]device=/.test(href));
+const isSectionAt = (href, size) => href.startsWith('/screens/') && href.includes(`__${size}__`) && isAtSize(href, size);
+const addressOf = (page) => page.url().slice(new URL(page.url()).origin.length);
+
+const imageIsShown = (page) => page.waitForFunction(() => { const image = document.querySelector('.stage img'); return image?.complete && image.naturalWidth > 0; }, null, { timeout: STEP_MS }).then(() => true, () => false);
+const isOnScreen = (element) => element.evaluate((node) => { const box = node.getBoundingClientRect(); return box.top < window.innerHeight && box.bottom > 0; });
+const focusRing = (page) => page.evaluate(() => { const style = getComputedStyle(document.activeElement); return `${style.outlineStyle} ${style.outlineWidth}`; });
+const isRing = (ring) => ring.startsWith('solid') && !ring.endsWith(' 0px');
+
+async function run(browser, v, viewport) {
+  const context = await browser.newContext({ viewport, hasTouch: v === 'mobile390', locale: 'en-US' });
   const page = await context.newPage();
   page.setDefaultTimeout(STEP_MS);
-  const errors = [];
   page.setDefaultNavigationTimeout(STEP_MS);
+  const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
-  const v = viewportName;
-  // The device this run browses, and a page type with several Screens on it.
-  const mode = viewportName === 'mobile390'
-    ? { device: 'mobile', other: 'desktop', label: 'Mobile', otherLabel: 'Desktop', flavor: 'fund-list', title: 'Fund list', empty: 'awards-and-news-cards' }
-    : { device: 'desktop', other: 'mobile', label: 'Desktop', otherLabel: 'Mobile', flavor: 'article-page', title: 'Article page', empty: 'app-feature-showcase' };
-  const modeQuery = mode.device === 'desktop' ? '?device=desktop' : '';
-  // An address in this run's mode: Desktop says so, Mobile (the default) names no device.
-  const inMode = (href, device = mode.device) => device === 'desktop' ? /[?&]device=desktop/.test(href) : !/[?&]device=/.test(href);
-  const ofDevice = (href, device = mode.device) => href.includes(`__${device}__`);
-  const switchLink = (label) => page.locator('nav[aria-label="Device"] a', { hasText: label });
+  const isPhone = v === 'mobile390';
+  const cards = page.locator('.screen-card');
+  const sizeSwitch = page.getByRole('radiogroup', { name: 'Screen size' });
 
-  // 1. Home, then the device switch
-  await page.goto(`${BASE}/`, { timeout: STEP_MS });
-  check(`${v} home: Mobile is the default mode`, (await switchLink('Mobile').getAttribute('aria-current')) === 'true' && (await switchLink('Desktop').getAttribute('aria-current')) === null);
-  // Keyboard: the other segment takes focus with a visible ring at once.
-  await switchLink('Desktop').focus();
-  const switchFocus = await page.evaluate(() => { const style = getComputedStyle(document.activeElement); return `${style.outlineStyle} ${style.outlineWidth}`; });
-  check(`${v} switch: focus ring shows at once`, switchFocus.startsWith('solid') && !switchFocus.endsWith(' 0px'), switchFocus);
-  if (mode.device === 'desktop') {
-    await Promise.all([page.waitForURL(/device=desktop/), page.keyboard.press('Enter')]);
-    check(`${v} switch: Enter switches to Desktop, marked current`, (await switchLink('Desktop').getAttribute('aria-current')) === 'true');
-  }
-  // Home: page types gathered by task, then products. Every task opens its section of the index.
-  const taskHrefs = await page.locator('.task-card').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-  const productHrefs = await page.locator('.product-list a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-  const headerHrefs = await page.locator('.site-header .brand, .site-nav a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-  check(`${v} home: task, product and header links keep the mode`, taskHrefs.length > 1 && [...taskHrefs, ...productHrefs, ...headerHrefs].every((href) => inMode(href)), [...taskHrefs, ...productHrefs, ...headerHrefs].filter((href) => !inMode(href)).join(' '));
-  check(`${v} home: every task opens its section of the page types`, taskHrefs.every((href) => /^\/flavors(\?[^#]*)?#[a-z-]+$/.test(href)), taskHrefs.join(' '));
-  check(`${v} home: no Screen rail repeating the products`, await page.locator('.screen-card').count() === 0);
-  const homeCounts = await page.locator('.intro-counts').textContent();
-  check(`${v} home: counts name the device`, homeCounts.includes(`${mode.label} Screens`), homeCounts.trim());
-  // The tasks hold every page type but the capture problems, which are never featured.
-  const allTypes = Number((await page.locator('.section-head .text-link').textContent()).match(/All (\d+) page types/)[1]);
-  const taskTypes = (await page.locator('.task-card .card-data').allTextContents()).reduce((sum, text) => sum + Number(text.match(/^(\d+) page type/)[1]), 0);
-  const taskText = (await page.locator('.task-card').allTextContents()).join(' ');
-  const problemTypes = mode.device === 'mobile' ? 2 : 1; // Mobile: error page, blank page; Desktop: error page
-  check(`${v} home: tasks hold every page type but the capture problems`, taskTypes + problemTypes === allTypes && !/Error page|Blank page/.test(taskText), `${taskTypes} + ${problemTypes} vs ${allTypes}`);
-  if (v === 'mobile390') {
-    const firstPreview = await page.locator('.task-card img').first().evaluate((image) => Math.round(image.getBoundingClientRect().top));
-    check(`${v} home: first preview starts in the top 330px`, firstPreview <= 330, `${firstPreview}px`);
-  }
+  // 1. The gallery opens on Website's Products
+  await page.goto(`${BASE}/`);
+  const current = page.locator('nav[aria-label="Product kinds"] a[aria-current="page"], nav[aria-label="Website sections"] a[aria-current="page"]');
+  check(`${v} home: opens on Website, Products`, new URL(page.url()).pathname === '/website' && (await textsOf(current)).join() === 'Website,Products', addressOf(page));
+  const products = page.locator('.product-card');
+  const productHrefs = await hrefsOf(products);
+  check(`${v} home: the heading counts the Products listed`, productHrefs.length > 0 && leadingCount(await textOf(page.locator('.page-head .data'))) === productHrefs.length, `${productHrefs.length} cards`);
+  check(`${v} home: every Product opens at Desktop, the default`, productHrefs.every((href) => href.startsWith('/website/') && isAtSize(href, 'desktop')));
+  check(`${v} home: no size switch on a list`, await sizeSwitch.count() === 0);
+  check(`${v} home: no sign-in link (ADR 0006)`, await page.locator('a[href="/login"]').count() === 0);
   await settleImages(page, `${v} home`);
   await shot(page, `${v}-01-home`);
-  if (v === 'mobile390') await scrolledShot(page, `${v}-01b-home-scrolled`, page.locator('.product-list li').last());
   await pageHealth(page, `${v} home`);
-  check(`${v} home: no sign-in link`, (await page.locator('a[href="/login"]').count()) === 0);
-  // A task opens the index at its section, in the same mode.
-  const secondTask = page.locator('.task-card').nth(1);
-  const taskId = (await secondTask.getAttribute('href')).split('#')[1];
-  await Promise.all([page.waitForURL(new RegExp(`/flavors.*#${taskId}$`)), secondTask.click()]);
-  await page.waitForFunction((id) => { const box = document.getElementById(id)?.getBoundingClientRect(); return box && box.top >= 0 && box.top < 120; }, taskId, { timeout: STEP_MS }).catch(() => {});
-  const sectionTop = await page.locator(`#${taskId}`).evaluate((section) => Math.round(section.getBoundingClientRect().top));
-  check(`${v} task: opens its section at the top of the index, in the same mode`, sectionTop >= 0 && sectionTop < 120 && inMode(page.url()), `${sectionTop}px · ${page.url()}`);
-  await shot(page, `${v}-01c-task-section`);
-  await page.goBack({ timeout: STEP_MS });
-  check(`${v} task: Back returns home`, new URL(page.url()).pathname === '/' && inMode(page.url()), page.url());
 
-  // 2. Find a page type (through the header, so the mode has to travel)
-  await Promise.all([page.waitForURL(/\/flavors(\?|$)/), page.locator('.site-nav a', { hasText: 'Page types' }).click()]);
-  check(`${v} page types: mode kept from the header link`, inMode(page.url()), page.url());
-  const previewFrames = await page.locator('.flavor-card .well').evaluateAll((wells) => [...new Set(wells.map((well) => well.style.aspectRatio))]);
-  check(`${v} page types: previews in the ${mode.label} frame`, previewFrames.length === 1 && previewFrames[0] === (mode.device === 'mobile' ? '3 / 4' : '16 / 10'), previewFrames.join(','));
-  const otherNote = page.locator('.other-device-note');
-  check(`${v} page types: says which types are ${mode.otherLabel} only, with a way there`, await otherNote.isVisible() && inMode(await otherNote.locator('a').getAttribute('href'), mode.other), (await otherNote.textContent().catch(() => '')).trim());
-  const finder = page.getByLabel('Find a page type');
-  await finder.fill('zzzz');
-  check(`${v} finder: no-results message`, await page.getByText('No page types match').isVisible());
-  await shot(page, `${v}-02-finder-empty`);
-  await finder.press('Escape');
-  check(`${v} finder: Escape clears and keeps focus`, (await finder.inputValue()) === '' && await finder.evaluate((element) => element === document.activeElement));
-  await finder.fill('fund list');
-  const status = await page.locator('.finder-status').textContent();
-  check(`${v} finder: English match`, /^[1-9]\d* of \d+ page types$/.test(status.trim()), status);
-  check(`${v} finder: query and mode kept in address`, new URL(page.url()).searchParams.get('q') === 'fund list' && inMode(page.url()), page.url());
-  // Thai names are not shown, but a Thai search still finds the type.
-  await finder.fill('กองทุน');
-  check(`${v} finder: Thai match`, await page.locator('a[href^="/flavors/fund-list"]').first().isVisible());
-  await settleImages(page, `${v} finder`);
-  await shot(page, `${v}-03-finder-results`);
-  if (v === 'mobile390') await scrolledShot(page, `${v}-03b-finder-scrolled`, page.locator('.flavor-grid > li').last());
-  await finder.fill('');
+  // A category narrows the Products, says so, and can be removed.
+  const categories = new Set((await textsOf(products.locator('.card-data'))).filter((text) => text.includes(' · ')).map((text) => text.split(' · ')[0]));
+  if (categories.size > 1) {
+    await page.locator('.filter-group[aria-label="Category"] summary').click();
+    const option = page.locator('.filter-group[aria-label="Category"] .filter-option').nth(1);
+    const expected = Number(await option.locator('.filter-count').textContent());
+    await Promise.all([page.waitForURL(/[?&]category=/), option.click()]);
+    const clear = page.locator('.filter-group[aria-label="Category"] .filter-clear');
+    await clear.waitFor();
+    const shown = await products.count();
+    check(`${v} category: narrows to the number on its option`, shown === expected && shown < productHrefs.length && leadingCount(await textOf(page.locator('.result-count'))) === shown, `${shown} of ${productHrefs.length}, option says ${expected}`);
+    await shot(page, `${v}-01b-category`);
+    await Promise.all([page.waitForURL(/\/website$/), clear.click()]);
+    await clear.waitFor({ state: 'detached' });
+    check(`${v} category: removing it brings every Product back`, await products.count() === productHrefs.length);
+  } else skip(`${v} category filter`, 'fewer than two categories in this library');
+
+  // 2. Find a pattern
+  await Promise.all([page.waitForURL(/\/website\/patterns$/), page.locator('nav[aria-label="Website sections"] a', { hasText: 'Patterns' }).click()]);
+  const finder = page.getByLabel('Find a pattern');
+  await finder.waitFor();
+  const status = page.locator('.finder-status');
+  const patternCards = page.locator('.flavor-grid .flavor-card');
+  const patterns = (await patternCards.evaluateAll((links) => links.map((link) => ({
+    href: link.getAttribute('href'),
+    title: link.querySelector('.card-title').textContent.trim(),
+    counts: link.querySelector('.card-data').textContent.replace(/\s+/g, ' ').trim(),
+    frame: link.querySelector('.well').style.aspectRatio,
+  })))).map((pattern) => {
+    const [, sections, sharedBy] = pattern.counts.match(/^([\d,]+) Sections? · ([\d,]+) products?$/) ?? [];
+    return { ...pattern, sections: leadingCount(sections ?? ''), products: leadingCount(sharedBy ?? '') };
+  });
+  check(`${v} patterns: every card counts its Sections and products`, patterns.length > 0 && patterns.every((pattern) => pattern.sections > 0 && pattern.products > 0), patterns.find((pattern) => !(pattern.sections > 0 && pattern.products > 0))?.counts);
+  check(`${v} patterns: every preview is in the Desktop frame`, patterns.every((pattern) => pattern.frame === '16 / 10'), [...new Set(patterns.map((pattern) => pattern.frame))].join(', '));
+  check(`${v} patterns: no size switch on a list`, await sizeSwitch.count() === 0);
   // Grouped by task: one jump link per section, counts that add up to the cards shown.
   const groups = await page.locator('.page-type-group').evaluateAll((sections) => sections.map((section) => ({ id: section.id, cards: section.querySelectorAll('.flavor-card').length })));
   const jumps = await page.locator('nav[aria-label="Tasks"] a').evaluateAll((links) => links.map((link) => ({ href: link.getAttribute('href'), count: Number(link.querySelector('.filter-count').textContent) })));
-  const cardsShown = await page.locator('.flavor-grid .flavor-card').count();
-  check(`${v} page types: one jump link per task, counts match its section`, groups.length > 1 && jumps.length === groups.length && jumps.every((jump, index) => jump.href === `#${groups[index].id}` && jump.count === groups[index].cards), JSON.stringify({ groups, jumps }));
-  const statusTotal = Number((await page.locator('.finder-status').textContent()).match(/^(\d+) page types$/)[1]);
-  const problemChips = await page.locator('.flavor-problems .chip').count();
-  check(`${v} page types: every page type is in a section or the capture problems`, cardsShown + problemChips === statusTotal, `${cardsShown} + ${problemChips} vs ${statusTotal}`);
-  if (v === 'mobile390') {
+  if (groups.length > 1) {
+    check(`${v} patterns: one jump link per task, counts match its section`, jumps.length === groups.length && jumps.every((jump, index) => jump.href === `#${groups[index].id}` && jump.count === groups[index].cards), JSON.stringify({ groups, jumps }));
+    const last = groups.at(-1).id;
+    await page.locator(`nav[aria-label="Tasks"] a[href="#${last}"]`).click();
+    check(`${v} patterns: a jump link brings its section on screen`, await isOnScreen(page.locator(`#${last} h2`)));
     await page.evaluate(() => window.scrollTo(0, 0));
-    const firstCard = await page.locator('.flavor-grid .flavor-card img').first().evaluate((image) => Math.round(image.getBoundingClientRect().top));
-    check(`${v} page types: task links and first previews in the first screen`, firstCard <= 380, `${firstCard}px`);
-    const jumpRow = await page.locator('nav[aria-label="Tasks"] .filter-options').evaluate((row) => ({ scrolls: row.scrollWidth > row.clientWidth, mask: getComputedStyle(row).maskImage }));
-    check(`${v} page types: the task row scrolls and fades at its end`, jumpRow.scrolls && jumpRow.mask.includes('gradient'), JSON.stringify(jumpRow));
-  }
-  await finder.fill('fund list');
-  check(`${v} finder: a search across tasks hides empty sections and the jump row`, await page.locator('.page-type-group').count() === 1 && await page.locator('nav[aria-label="Tasks"]').count() === 0);
-  await finder.fill('');
-  await settleImages(page, `${v} all page types`);
-  await shot(page, `${v}-03d-all-page-types`);
+    if (isPhone) {
+      const row = await page.locator('nav[aria-label="Tasks"] .filter-options').evaluate((list) => ({ scrolls: list.scrollWidth > list.clientWidth, mask: getComputedStyle(list).maskImage }));
+      if (row.scrolls) check(`${v} patterns: the task row fades at its end`, row.mask.includes('gradient'), row.mask);
+      else skip(`${v} patterns: the task row scrolls sideways`, 'every task fits');
+    }
+  } else skip(`${v} patterns: jump links`, 'one task in this library');
+  const listed = patterns.length + await page.locator('.flavor-problems .chip').count();
+  check(`${v} patterns: the heading counts every pattern listed`, leadingCount(await textOf(status)) === listed, `${listed} listed, "${await textOf(status)}"`);
+  await settleImages(page, `${v} patterns`);
+  await shot(page, `${v}-02-patterns`);
+  await pageHealth(page, `${v} patterns`);
 
-  // The two page types whose old previews showed a banner and a promotion: each now shows its pattern.
-  // Both picks are mobile Screens, so this is a Mobile-mode check.
-  for (const [flavor, expected] of mode.device === 'mobile' ? [['fund-nav-prices', 'bblam.co.th__home__mobile__t1'], ['fund-lineup-grid', 'finnomena.com__account__mobile__t3']] : []) {
-    const preview = page.locator(`a[href="/flavors/${flavor}"] .well`);
-    const shown = await preview.locator('img').evaluate((image) => ({ src: image.getAttribute('src'), position: image.style.objectPosition }));
-    const screenPage = await page.context().newPage();
-    await screenPage.goto(`${BASE}/screens/${expected}`, { timeout: STEP_MS });
-    const expectedSrc = await screenPage.locator('.stage img').getAttribute('src');
-    await screenPage.close();
-    check(`${v} preview ${flavor}: hand-picked Screen, cropped to its pattern`, shown.src === expectedSrc && shown.position !== 'center top', JSON.stringify(shown));
-    await preview.scrollIntoViewIfNeeded();
-    await preview.screenshot({ path: path.join(OUT, `${v}-03c-preview-${flavor}.png`), timeout: STEP_MS });
-  }
-  await pageHealth(page, `${v} finder`);
+  await finder.fill('zzzz');
+  check(`${v} finder: no-results message`, await page.getByText('No patterns match').isVisible());
+  await shot(page, `${v}-02b-finder-empty`);
+  await finder.press('Escape');
+  check(`${v} finder: Escape clears and keeps focus`, (await finder.inputValue()) === '' && await finder.evaluate((element) => element === document.activeElement));
+  await finder.fill('fund list');
+  check(`${v} finder: English match`, /^[1-9]\d* of \d+ patterns?$/.test(await textOf(status)), await textOf(status));
+  check(`${v} finder: search kept in the address`, new URL(page.url()).searchParams.get('q') === 'fund list', addressOf(page));
+  check(`${v} finder: a search hides empty tasks and the jump row`, await page.locator('.page-type-group').count() === 1 && await page.locator('nav[aria-label="Tasks"]').count() === 0);
+  // Thai names are not shown, but a Thai search still finds the pattern.
+  await finder.fill('กองทุน');
+  const fundList = page.locator('.flavor-card[href="/website/patterns/fund-list"]');
+  check(`${v} finder: Thai match`, await fundList.isVisible());
+  await shot(page, `${v}-02c-finder-results`);
   // Keyboard: Tab from the field to the first result and open it with Enter.
   await finder.focus();
   let reached = false;
   for (let index = 0; index < 12 && !reached; index++) {
     await page.keyboard.press('Tab');
-    reached = await page.evaluate(() => document.activeElement?.getAttribute('href')?.startsWith('/flavors/') ?? false);
+    reached = await page.evaluate(() => document.activeElement?.matches('.flavor-card') ?? false);
   }
-  const focusStyle = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle + ' ' + getComputedStyle(document.activeElement).outlineWidth);
-  check(`${v} finder: Tab reaches a result with visible focus`, reached && focusStyle.startsWith('solid'), focusStyle);
-  await page.goto(`${BASE}/flavors?q=${encodeURIComponent('กองทุน')}${modeQuery.replace('?', '&')}`, { timeout: STEP_MS });
-  await page.locator('a[href^="/flavors/fund-list"]').first().focus();
-  await Promise.all([page.waitForURL(/\/flavors\/fund-list/), page.keyboard.press('Enter')]);
-  check(`${v} finder: Enter opens the type in the same mode`, page.url().includes('/flavors/fund-list') && inMode(page.url()), page.url());
+  const resultRing = await focusRing(page);
+  check(`${v} finder: Tab reaches a result with visible focus`, reached && isRing(resultRing), resultRing);
+  await fundList.focus();
+  await Promise.all([page.waitForURL(/\/patterns\/fund-list$/), page.keyboard.press('Enter')]);
+  check(`${v} finder: Enter opens the pattern`, await page.locator('h1', { hasText: 'Fund list' }).waitFor().then(() => true, () => false), addressOf(page));
 
-  // 3. One page type on one device: no device filter, every card and count of this device
-  await page.goto(`${BASE}/flavors/${mode.flavor}${modeQuery}`, { timeout: STEP_MS });
+  // 3. One pattern's list: the one with the most Sections from several products, short enough to look at every card
+  const pattern = patterns.filter(({ sections, products: sharedBy }) => sharedBy > 1 && sections > 2 && sections <= 60).sort((a, b) => b.sections - a.sections)[0] ?? patterns[0];
+  await page.goto(`${BASE}${pattern.href}`);
   const listUrl = page.url();
-  check(`${v} list: no device filter and no "All devices"`, await page.locator('.filter-group[aria-label="Device"]').count() === 0);
-  const listHrefs = await page.locator('.screen-card').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-  check(`${v} list: every card is ${mode.label}, linking in mode`, listHrefs.length > 1 && listHrefs.every((href) => ofDevice(href) && inMode(href)), listHrefs.join(' '));
-  const lead = (await page.locator('.page-lead').textContent()).trim();
-  check(`${v} list: count names the device`, lead.includes(`${mode.label} Screens`), lead);
-  const leadPages = Number((lead.match(/from (\d+) pages?$/) ?? [])[1]);
-  check(`${v} list: "from N pages" is the number of cards`, leadPages === listHrefs.length, `${leadPages} vs ${listHrefs.length} cards`);
-  // The public count is the lead's "· N public" when the sample is capped, else its whole count.
-  const listTotal = Number((lead.match(/· (\d+) public/) ?? lead.match(/^(\d+)/))[1]);
-  // Product filter: narrows within the device, then clears.
-  await page.locator('.filter-menu summary').click();
-  const productOption = page.locator('.filter-group[aria-label="Product"] .filter-option').nth(1);
-  const optionCount = Number((await productOption.locator('.filter-count').textContent()).trim());
-  await Promise.all([page.waitForURL(/product=/), productOption.click()]);
-  await page.waitForFunction(() => document.querySelector('.results-bar:not(.is-quiet)'), null, { timeout: STEP_MS }).catch(() => {});
-  const filteredHrefs = await page.locator('.screen-card').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-  const filteredSections = await page.locator('.screen-card .card-data').allTextContents();
-  const filteredScreens = filteredSections.reduce((sum, text) => sum + Number(text.match(/^(\d+)/)[1]), 0);
-  check(`${v} filter: product narrows within ${mode.label}, counts agree`, filteredScreens === optionCount && filteredHrefs.every((href) => ofDevice(href) && inMode(href)) && inMode(page.url()), `${filteredScreens} cards' Screens vs option ${optionCount} · ${page.url()}`);
-  check(`${v} filter: current option marked`, (await productOption.getAttribute('aria-current')) === 'true');
-  await shot(page, `${v}-04a-flavor-product-filter`);
-  await Promise.all([page.waitForURL((url) => !url.href.includes('product=')), page.locator('.results-bar .text-link').click()]);
-  check(`${v} filter: Clear keeps the mode`, inMode(page.url()) && page.url().split('#')[0] === listUrl, page.url());
-  // Tab reaches the final Product in the menu. Shared links show the choice even when closed.
-  await page.goto(`${BASE}/flavors/article-page${modeQuery}`, { timeout: STEP_MS });
-  await page.locator('.filter-menu summary').click();
-  const productOptions = page.locator('.filter-group[aria-label="Product"] .filter-option');
-  const lastOption = productOptions.last();
-  await productOptions.first().focus();
-  for (let index = 1; index < await productOptions.count(); index++) await page.keyboard.press('Tab');
-  await page.waitForTimeout(300);
-  const lastBox = await lastOption.evaluate((option) => { const box = option.getBoundingClientRect(); return { left: Math.round(box.left), right: Math.round(box.right), focused: option === document.activeElement }; });
-  const width = page.viewportSize().width;
-  check(`${v} filter: Tab reaches the last product, shown whole`, lastBox.focused && lastBox.left >= 0 && lastBox.right <= width, JSON.stringify(lastBox));
-  await page.goto(`${BASE}${await lastOption.getAttribute('href')}`, { timeout: STEP_MS });
-  await page.waitForTimeout(300);
-  const chosen = await page.locator('.filter-group[aria-label="Product"] .filter-clear').evaluate((option) => { const box = option.getBoundingClientRect(); return { left: Math.round(box.left), right: Math.round(box.right) }; });
-  check(`${v} filter: a link to the last product opens with it in view`, chosen.left >= 0 && chosen.right <= width, JSON.stringify(chosen));
-  if (v === 'mobile390') await page.screenshot({ path: path.join(OUT, `${v}-04b-last-product-chosen.png`), timeout: STEP_MS });
-  await page.goto(listUrl, { timeout: STEP_MS });
-  await settleImages(page, `${v} flavor list`);
-  await shot(page, `${v}-04-flavor-list`);
-  if (v === 'mobile390') await scrolledShot(page, `${v}-04b-flavor-list-scrolled`, page.locator('.screen-grid > li').last());
-  // Cards on one page type's list lead with what differs: product, page and section, not the type again.
-  const captions = await page.locator('.screen-card .card-text').allTextContents();
-  check(`${v} cards: captions tell the cards apart`, new Set(captions).size === captions.length, captions.join(' | '));
-  check(`${v} cards: captions do not repeat the page type`, captions.every((text) => !new RegExp(mode.title, 'i').test(text)), captions[0]);
-  await pageHealth(page, `${v} flavor list`);
+  check(`${v} list: no size switch`, await sizeSwitch.count() === 0);
+  const listHrefs = await hrefsOf(cards);
+  check(`${v} list: every card opens a Desktop Section`, listHrefs.length > 0 && listHrefs.every((href) => isSectionAt(href, 'desktop')), listHrefs.join(' '));
+  const lead = await textOf(page.locator('.page-lead'));
+  check(`${v} list: counts Desktop Sections as the Patterns page does, and its cards as pages`, new RegExp(`^${pattern.sections} Desktop Sections?, from ${listHrefs.length} pages?$`).test(lead), `"${lead}", ${pattern.counts}, ${listHrefs.length} cards`);
+  const sectionsOnCards = async () => (await textsOf(cards.locator('.card-data'))).map(leadingCount);
+  const cardSections = await sectionsOnCards();
+  check(`${v} list: the cards' Sections add up to it`, sum(cardSections) === pattern.sections, `${cardSections.join(' + ')} vs ${pattern.sections}`);
+  const captions = await textsOf(cards.locator('.card-text'));
+  check(`${v} list: captions tell the cards apart`, new Set(captions).size === captions.length, captions.join(' | '));
+  await settleImages(page, `${v} list`);
+  await shot(page, `${v}-03-list`);
+  await pageHealth(page, `${v} list`);
 
-  // 4. Open the first page's card (a page of several sections) after scrolling to it
-  const card = page.locator('.screen-grid > li').first();
+  if (pattern.products > 1) {
+    const productFilter = page.locator('.filter-group[aria-label="Product"]');
+    const options = productFilter.locator('.filter-option');
+    const clearFilter = page.locator('.results-bar .text-link');
+    await productFilter.locator('summary').click();
+    check(`${v} filter: one option per product, and all of them`, await options.count() === pattern.products + 1, `${await options.count()} options, ${pattern.products} products`);
+    const expected = Number(await options.nth(1).locator('.filter-count').textContent());
+    await Promise.all([page.waitForURL(/[?&]product=/), options.nth(1).click()]);
+    await clearFilter.waitFor();
+    const filteredHrefs = await hrefsOf(cards);
+    const filteredSections = sum(await sectionsOnCards());
+    check(`${v} filter: narrows to the number on its option`, filteredSections === expected && filteredSections < pattern.sections && filteredHrefs.every((href) => isSectionAt(href, 'desktop') && href.includes('product=')), `${filteredSections} of ${pattern.sections}, option says ${expected}`);
+    check(`${v} filter: the choice is marked`, (await options.nth(1).getAttribute('aria-current')) === 'true');
+    await shot(page, `${v}-03b-one-product`);
+    await Promise.all([page.waitForURL(listUrl), clearFilter.click()]);
+    await clearFilter.waitFor({ state: 'detached' });
+    check(`${v} filter: Clear brings every card back`, await cards.count() === listHrefs.length);
+    // Tab reaches the last product in the menu, and a link to it shows the choice with the menu closed.
+    await productFilter.locator('summary').click();
+    await options.first().focus();
+    for (let index = 1; index < await options.count(); index++) await page.keyboard.press('Tab');
+    const sideways = (element) => element.evaluate((node) => { const box = node.getBoundingClientRect(); return { left: Math.round(box.left), right: Math.round(box.right), focused: node === document.activeElement }; });
+    const last = await sideways(options.last());
+    check(`${v} filter: Tab reaches the last product, shown whole`, last.focused && last.left >= 0 && last.right <= viewport.width, JSON.stringify(last));
+    await page.goto(`${BASE}${await options.last().getAttribute('href')}`);
+    const chosen = await sideways(productFilter.locator('.filter-clear'));
+    check(`${v} filter: a link to the last product opens with it in view`, chosen.left >= 0 && chosen.right <= viewport.width, JSON.stringify(chosen));
+    await page.goto(listUrl);
+  } else skip(`${v} product filter`, 'no pattern of 3 to 60 Sections from several products in this library');
+
+  // 4. Open a page's card, one with several Sections when there is one
+  const cardIndex = Math.max(0, cardSections.findIndex((sections) => sections > 1));
+  const card = page.locator('.screen-grid > li').nth(cardIndex);
   const cardId = await card.getAttribute('id');
-  await card.scrollIntoViewIfNeeded();
-  const listScroll = await page.evaluate(() => window.scrollY);
   await Promise.all([page.waitForURL(/\/screens\//), card.locator('a').click()]);
-  check(`${v} screen: a ${mode.label} Screen, mode kept`, ofDevice(page.url()) && inMode(page.url()), page.url());
-  const image = page.locator('.stage img');
-  await image.waitFor();
-  await page.waitForFunction(() => { const image = document.querySelector('.stage img'); return image?.complete && image.naturalWidth > 0; }, null, { timeout: STEP_MS });
-  check(`${v} screen: real image loaded`, true);
-  check(`${v} screen: image is the public variant`, (await image.getAttribute('src')).startsWith('/img/public/'));
-  const backText = await page.locator('.back-link').textContent();
-  check(`${v} screen: back link names the list`, backText.includes(mode.title) && inMode(await page.locator('.back-link').getAttribute('href')), backText.trim());
-  const scope = await page.locator('.pager-count').textContent();
-  check(`${v} screen: position counted in the ${mode.label} list only`, /^\d+ \/ \d+$/.test(scope.trim()) && Number(scope.trim().split(' / ')[1]) === listTotal, `${scope.replace(/\s+/g, ' ')} vs list ${listTotal}`);
-  const pagerHrefs = await page.locator('.pager a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-  check(`${v} screen: Previous/Next stay on ${mode.label}`, pagerHrefs.length > 0 && pagerHrefs.every((href) => ofDevice(href) && inMode(href)), pagerHrefs.join(' '));
-  await shot(page, `${v}-05-screen`);
-  await pageHealth(page, `${v} screen`);
+  const firstSection = page.url();
+  check(`${v} section: a Desktop Section`, isSectionAt(addressOf(page), 'desktop'), addressOf(page));
+  check(`${v} section: its image loads`, await imageIsShown(page));
+  check(`${v} section: the image is the full file (ADR 0008)`, (await page.locator('.stage img').getAttribute('src')).startsWith('/img/full/'));
+  const backLink = page.locator('.back-link');
+  check(`${v} section: the back link names the list and the card`, (await textOf(backLink)) === `← Back to ${pattern.title}` && (await backLink.getAttribute('href')) === `${pattern.href}#${cardId}`, await backLink.getAttribute('href'));
+  await shot(page, `${v}-04-section`);
+  await pageHealth(page, `${v} section`);
   const tooSmall = await smallTargets(page);
-  check(`${v} screen: targets ≥44px tall`, tooSmall.length === 0, tooSmall.join('; '));
-  // The page's other sections, in order, with this one marked.
-  const sectionLabels = await page.locator('.section-strip li').allTextContents();
-  const sectionNumbers = sectionLabels.map((text) => Number(text.replace(/\D+/g, '')));
-  check(`${v} screen: sections of the page in order, current marked`,
-    sectionNumbers.length > 1 && sectionNumbers.every((n, i) => i === 0 || n > sectionNumbers[i - 1]) && await page.locator('.section-strip a[aria-current="page"]').count() === 1,
-    sectionLabels.join(' | '));
+  check(`${v} section: targets ≥44px tall`, tooSmall.length === 0, tooSmall.join('; '));
+  if (cardSections[cardIndex] > 1) {
+    // The page's other Sections, in order, with this one marked.
+    const numbers = (await textsOf(page.locator('.section-strip li'))).map((text) => Number(text.replace(/\D+/g, '')));
+    check(`${v} section: the page's Sections in order, this one marked`, numbers.length === cardSections[cardIndex] && numbers.every((number, index) => index === 0 || number > numbers[index - 1]) && await page.locator('.section-strip a[aria-current="page"]').count() === 1, numbers.join(', '));
+  } else skip(`${v} section: the page's other Sections`, 'no page with several Sections of this pattern');
 
-  // 5. Arrow key steps within the filtered list
-  const firstScreen = page.url();
-  await page.locator('h1').click();
-  await Promise.all([page.waitForURL((url) => url.href !== firstScreen, { timeout: STEP_MS }).catch(() => {}), page.keyboard.press('ArrowRight')]);
-  const stepped = page.url() !== firstScreen;
-  const secondScreen = page.url();
-  check(`${v} screen: → moves within the ${mode.label} list`, stepped && ofDevice(page.url()) && inMode(page.url()), page.url());
-  if (stepped) {
-    await page.waitForFunction((url) => document.querySelector('a[rel="prev"]')?.href === url, firstScreen, { timeout: STEP_MS }).catch(() => {});
-    await Promise.all([page.waitForURL(firstScreen), page.keyboard.press('ArrowLeft')]);
-    check(`${v} screen: ← moves back`, page.url() === firstScreen);
-  }
+  // 5. Step through the list
+  const pagerCount = () => textOf(page.locator('.pager-count'));
+  const pagerHrefs = () => hrefsOf(page.locator('.pager a'));
+  if (pattern.sections > 1) {
+    const [start, total] = (await pagerCount()).split(' / ').map(Number);
+    check(`${v} steps: the position counts this list`, total === pattern.sections && start >= 1 && start <= total, await pagerCount());
+    const neighbours = await pagerHrefs();
+    check(`${v} steps: Previous and Next stay on Desktop`, neighbours.length > 0 && neighbours.every((href) => isSectionAt(href, 'desktop')), neighbours.join(' '));
+    await page.keyboard.press('ArrowRight');
+    await page.waitForURL((url) => url.href !== firstSection).catch(() => {});
+    const secondSection = page.url();
+    check(`${v} steps: → goes one on`, await pagerCount() === `${start + 1} / ${total}` && secondSection !== firstSection, `${await pagerCount()} · ${addressOf(page)}`);
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForURL(firstSection).catch(() => {});
+    check(`${v} steps: ← goes back`, page.url() === firstSection, addressOf(page));
 
-  // 5b. Quick steps all count, each from where the visitor is heading, and the page catches up:
-  // → ← ends where it started, → → ← ends one on, and two quick clicks on Next go two on.
-  // Pressed straight after landing, while the arrival's view transition may still be running.
-  if (stepped) {
-    const pagerCount = () => page.locator('.pager-count').textContent().then((text) => text.trim());
-    const startCount = await pagerCount();
-    const startIndex = Number(startCount.split(' / ')[0]);
-    const total = Number(startCount.split(' / ')[1]);
-    // The page shown agrees with the address: the pager names the Screen the address names.
-    async function settleOn(expectedUrl, label) {
-      await page.waitForURL(expectedUrl, { timeout: STEP_MS }).catch(() => {});
+    // Quick steps all count, each from where the visitor is heading, and the page catches up:
+    // → ← ends where it started, → → ← ends one on, and two quick clicks on Next go two on.
+    // Pressed straight after landing, while the arrival's view transition may still be running.
+    async function endsOn(url, count, label) {
+      await page.waitForURL(url).catch(() => {});
       await page.waitForTimeout(800); // anything still in flight would land within this
       const shown = await pagerCount();
-      const href = await page.locator('a[rel="prev"], a[rel="next"]').first().getAttribute('href');
-      check(`${v} screen: ${label}`, page.url() === expectedUrl && href !== null, `${page.url()} · ${shown}`);
-      return shown;
+      check(`${v} steps: ${label}`, page.url() === url && shown === count, `${addressOf(page)} · ${shown}`);
     }
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowLeft');
-    await settleOn(firstScreen, 'quick → ← ends on the starting Screen');
-    if (total - startIndex >= 2) {
+    await endsOn(firstSection, `${start} / ${total}`, 'quick → ← ends where it started');
+    if (total - start >= 2) {
       await page.keyboard.press('ArrowRight');
       await page.keyboard.press('ArrowRight');
       await page.keyboard.press('ArrowLeft');
-      const shown = await settleOn(secondScreen, 'quick → → ← ends one Screen on');
-      check(`${v} screen: pager matches after quick keys`, shown === `${startIndex + 1} / ${total}`, shown);
-      // Open the Screen from its list again, so Back has the list to return to.
-      await page.goto(listUrl, { timeout: STEP_MS });
-      await Promise.all([page.waitForURL(firstScreen), page.locator('.screen-grid > li').first().locator('a').click()]);
+      await endsOn(secondSection, `${start + 1} / ${total}`, 'quick → → ← ends one on');
+      // Open the Section from its list again, so Back has the list to return to.
+      await page.goto(listUrl);
+      await Promise.all([page.waitForURL(firstSection), page.locator(`[id="${cardId}"] a`).click()]);
       await page.locator('.stage img').waitFor();
-      const next = page.locator('a[rel="next"]');
-      const box = await next.boundingBox();
+      const box = await page.locator('a[rel="next"]').boundingBox();
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-      await page.waitForFunction((expected) => document.querySelector('.pager-count')?.textContent.trim() === expected, `${startIndex + 2} / ${total}`, { timeout: STEP_MS }).catch(() => {});
+      await page.waitForFunction((expected) => document.querySelector('.pager-count')?.textContent.trim() === expected, `${start + 2} / ${total}`).catch(() => {});
       await page.waitForTimeout(800);
-      const clicked = await pagerCount();
-      check(`${v} screen: two quick clicks on Next go two Screens on`, clicked === `${startIndex + 2} / ${total}` && page.url() !== secondScreen && page.url() !== firstScreen, `${clicked} · ${page.url()}`);
+      check(`${v} steps: two quick clicks on Next go two on`, await pagerCount() === `${start + 2} / ${total}`, await pagerCount());
       // Steps replace the history entry, so the browser's Back returns to the list in one press.
-      await page.goBack({ timeout: STEP_MS });
-      await page.waitForTimeout(500);
-      check(`${v} screen: browser Back after steps returns to the list`, page.url().split('#')[0] === listUrl, page.url());
-    }
-    if (page.url() !== firstScreen) await page.goto(firstScreen, { timeout: STEP_MS });
+      await page.goBack();
+      await page.waitForURL(listUrl).catch(() => {});
+      check(`${v} steps: Back returns to the list in one press`, page.url() === listUrl, addressOf(page));
+      await page.goto(firstSection);
+    } else skip(`${v} steps: two on from here`, 'the list ends too soon');
+  } else {
+    check(`${v} steps: no arrows on a list of one`, await page.locator('.pager').count() === 0);
+    skip(`${v} steps`, 'no list of several Sections in this library');
   }
 
-  // 5c. The switch on a Screen: the same page as captured on the other device, then Back
-  {
-    const [productPart, pagePart] = new URL(firstScreen).pathname.split('/').pop().split('__');
-    // The switch asks for the other device; the Screen page then moves to that device's page or list.
-    const firstPath = new URL(firstScreen).pathname;
-    await Promise.all([page.waitForURL((url) => url.pathname !== firstPath, { timeout: STEP_MS }), switchLink(mode.otherLabel).click()]);
-    const landed = page.url();
-    const samePage = landed.includes(`/screens/${productPart}__${pagePart}__${mode.other}__`);
-    const otherList = new RegExp(`/flavors/${mode.flavor}`).test(landed);
-    check(`${v} switch on a Screen: same page on ${mode.otherLabel}, or that device's list`, (samePage || otherList) && inMode(landed, mode.other), landed);
-    if (samePage) {
-      const otherPager = await page.locator('.pager a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-      check(`${v} switch on a Screen: its Previous/Next are ${mode.otherLabel}`, otherPager.every((href) => ofDevice(href, mode.other) && inMode(href, mode.other)), otherPager.join(' '));
-      check(`${v} switch on a Screen: ${mode.otherLabel} marked current`, (await switchLink(mode.otherLabel).getAttribute('aria-current')) === 'true');
-    }
-    await shot(page, `${v}-05c-switched`);
-    await page.goBack({ timeout: STEP_MS });
-    await page.waitForURL(firstScreen, { timeout: STEP_MS }).catch(() => {});
-    check(`${v} switch on a Screen: Back returns to the ${mode.label} Screen`, page.url() === firstScreen, page.url());
-    // The product link keeps the device too.
-    await Promise.all([page.waitForURL(/\/products\//), page.locator('.facts a[href^="/products/"]').click()]);
-    const productCards = await page.locator('.screen-card').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-    check(`${v} product: ${mode.label} Screens only, mode kept`, inMode(page.url()) && productCards.length > 0 && productCards.every((href) => ofDevice(href) && inMode(href)), page.url());
-    await page.goto(firstScreen, { timeout: STEP_MS });
-  }
-
-  // 6. Zoom the same image when it is shown smaller than its own size
-  const zoom = page.getByRole('button', { name: 'View full size' });
-  if (await zoom.isVisible().catch(() => false)) {
-    await zoom.click();
-    // The switch runs as a view transition; wait for it to land (≤ 300 ms) before measuring.
-    await page.getByRole('button', { name: 'Fit to screen' }).waitFor({ timeout: STEP_MS });
-    await page.waitForTimeout(350);
-    const zoomed = await page.evaluate(() => { const image = document.querySelector('.stage img'); return { shown: image.clientWidth, natural: image.naturalWidth, src: image.getAttribute('src') }; });
-    check(`${v} zoom: same public image at its own width`, zoomed.shown >= zoomed.natural * 0.95 && zoomed.src.startsWith('/img/public/'), JSON.stringify(zoomed));
-    check(`${v} zoom: focus moves to the image`, await page.locator('.stage').evaluate((element) => element === document.activeElement));
+  // 6. Full size, offered only when the page shows the image smaller than its file
+  await imageIsShown(page);
+  const image = await page.locator('.stage img').evaluate((element) => ({ shown: element.clientWidth, natural: element.naturalWidth }));
+  const fullSize = page.getByRole('button', { name: 'View full size' });
+  if (image.shown < image.natural * 0.9) {
+    await fullSize.click();
+    const fit = page.getByRole('button', { name: 'Fit to screen' });
+    await fit.waitFor();
+    await page.waitForTimeout(350); // the image grows for up to 300 ms
+    const stage = page.locator('.stage');
+    const grown = await page.locator('.stage img').evaluate((element) => element.clientWidth);
+    check(`${v} zoom: the image at its own width`, grown >= image.natural * 0.95, `${image.shown}px → ${grown}px of ${image.natural}px`);
+    check(`${v} zoom: focus moves to the image`, await stage.evaluate((element) => element === document.activeElement));
     await pageHealth(page, `${v} zoomed`);
-    await page.waitForTimeout(300); // let the fit button finish its colour change
-    await page.screenshot({ path: path.join(OUT, `${v}-06-screen-zoomed.png`), timeout: STEP_MS });
+    await page.screenshot({ path: path.join(OUT, `${v}-05-zoomed.png`) });
     const zoomedUrl = page.url();
-    const scrollLeft = () => page.locator('.stage').evaluate((element) => element.scrollLeft);
-    const hidden = await page.locator('.stage').evaluate((element) => element.scrollWidth - element.clientWidth);
+    const scrollLeft = () => stage.evaluate((element) => element.scrollLeft);
+    const hidden = await stage.evaluate((element) => element.scrollWidth - element.clientWidth);
+    const right = page.getByRole('button', { name: 'Pan right' });
     if (hidden > 0) {
       check(`${v} zoom: right edge shaded while more is hidden`, await page.locator('.stage-frame[data-more-right]').count() === 1);
       await page.keyboard.press('ArrowRight');
       await page.waitForTimeout(400);
-      check(`${v} zoom: arrows pan the image, not the Screen`, page.url() === zoomedUrl && await scrollLeft() > 0);
-      const right = page.getByRole('button', { name: 'Pan right' });
-      for (let press = 0; press < 5 && !(await right.isDisabled()); press++) {
+      check(`${v} zoom: arrows pan the image, not the list`, page.url() === zoomedUrl && await scrollLeft() > 0);
+      for (let press = 0; press < 8 && !(await right.isDisabled()); press++) {
         await right.click();
         await page.waitForTimeout(600);
       }
-      check(`${v} zoom: › button pans to the rest`, await scrollLeft() >= hidden - 1, `${await scrollLeft()} of ${hidden}`);
+      check(`${v} zoom: Pan right reaches the rest`, await scrollLeft() >= hidden - 1, `${await scrollLeft()} of ${hidden}`);
       check(`${v} zoom: left edge shaded, right edge clear at the end`, await page.locator('.stage-frame[data-more-left]:not([data-more-right])').count() === 1);
-      await page.evaluate(() => window.scrollBy(0, 900));
-      await page.waitForTimeout(200);
-      await page.screenshot({ path: path.join(OUT, `${v}-06b-screen-zoomed-panned.png`), timeout: STEP_MS });
     } else {
       await page.keyboard.press('ArrowRight');
       await page.waitForTimeout(400);
-      check(`${v} zoom: arrows do not change Screen`, page.url() === zoomedUrl);
-      check(`${v} zoom: pan buttons off when nothing is hidden sideways`, await page.getByRole('button', { name: 'Pan right' }).isDisabled());
+      check(`${v} zoom: arrows do not leave the image`, page.url() === zoomedUrl);
+      check(`${v} zoom: Pan right is off when nothing is hidden sideways`, await right.isDisabled());
     }
-    const fit = page.getByRole('button', { name: 'Fit to screen' });
-    const fitBox = await fit.boundingBox();
-    check(`${v} zoom: fit button stays on screen while scrolling`, fitBox && fitBox.y >= 0 && fitBox.y < viewport.height, JSON.stringify(fitBox));
+    // Scrolled to the end of a long image, the way back out is still there and nothing covers it.
+    const isTall = await stage.evaluate((element) => { window.scrollBy(0, element.getBoundingClientRect().bottom - window.innerHeight); return element.clientHeight > window.innerHeight; });
+    if (isTall) {
+      await page.waitForTimeout(200);
+      const isReachable = await fit.evaluate((button) => { const box = button.getBoundingClientRect(); return button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)); });
+      check(`${v} zoom: Fit to screen stays in reach at the end of a long image`, isReachable, JSON.stringify(await fit.boundingBox()));
+    } else skip(`${v} zoom: the toolbar on a long image`, 'the image fits in the window');
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'View full size' }).waitFor({ timeout: STEP_MS }).catch(() => {});
-    check(`${v} zoom: Escape fits it again`, await page.getByRole('button', { name: 'View full size' }).isVisible());
+    check(`${v} zoom: Escape fits it again`, await fullSize.waitFor().then(() => true, () => false));
   } else {
-    check(`${v} zoom: not offered (image already at its own width)`, true);
+    check(`${v} zoom: not offered for an image at its own width`, await fullSize.count() === 0, `${image.shown}px of ${image.natural}px`);
+    skip(`${v} zoom`, 'the image is no wider than the page');
   }
 
-  // 7. Back link returns to the same list, at the card
-  await Promise.all([page.waitForURL(new RegExp(`/flavors/${mode.flavor}`)), page.locator('.back-link').click()]);
-  check(`${v} return: mode kept`, inMode(page.url()), page.url());
-  check(`${v} return: anchored at the card`, page.url().endsWith(`#${cardId}`), page.url());
-  await page.waitForTimeout(300);
-  const cardVisible = await page.locator(`[id="${cardId}"]`).evaluate((element) => { const box = element.getBoundingClientRect(); return box.top < window.innerHeight && box.bottom > 0; });
-  check(`${v} return: card is on screen`, cardVisible);
+  // 7. The back link returns to the same list, at the card
+  await Promise.all([page.waitForURL((url) => url.pathname === pattern.href), backLink.click()]);
+  await page.waitForTimeout(400);
+  check(`${v} return: the back link lands on the card`, page.url() === `${listUrl}#${cardId}` && await isOnScreen(page.locator(`[id="${cardId}"]`)), addressOf(page));
 
-  // 8. Browser Back keeps the list and its scroll
-  await page.locator(`[id="${cardId}"] a`).click();
-  await page.waitForURL(/\/screens\//);
-  await page.goBack({ timeout: STEP_MS });
-  await page.waitForURL(new RegExp(`/flavors/${mode.flavor}`));
+  // 8. The browser's Back returns to the last card of the list, where the visitor had scrolled to
+  await page.goto(listUrl);
+  const lastCard = page.locator('.screen-grid > li').last();
+  await lastCard.scrollIntoViewIfNeeded();
+  const listScroll = await page.evaluate(() => window.scrollY);
+  await Promise.all([page.waitForURL(/\/screens\//), lastCard.locator('a').click()]);
+  await page.locator('.stage img').waitFor();
+  await page.goBack();
+  await page.waitForURL(listUrl);
   await page.waitForTimeout(400);
   const backScroll = await page.evaluate(() => window.scrollY);
-  check(`${v} browser back: mode and scroll kept`, inMode(page.url()) && Math.abs(backScroll - listScroll) < 400 || backScroll > 0, `list ${listScroll}px, after back ${backScroll}px`);
+  check(`${v} return: Back keeps the list and its scroll`, Math.abs(backScroll - listScroll) < 100 && await isOnScreen(lastCard), `list ${listScroll}px, after Back ${backScroll}px`);
 
-  // 9. No-results recovery on a filter combination
-  const products = await page.locator('.filter-group[aria-label="Product"] .filter-option').allTextContents();
-  check(`${v} filter: product options offered`, products.length > 1, products.map((text) => text.trim()).join(' | '));
+  // 9. The Section's Product, at Desktop and Mobile
+  await page.goto(firstSection);
+  const productLink = page.locator('.facts a[href^="/website/"]');
+  const productName = await textOf(productLink);
+  await Promise.all([page.waitForURL(/\/website\/[^/]+\/\d{4}-\d{2}$/), productLink.click()]);
+  await page.locator('h1', { hasText: productName }).waitFor();
+  const productUrl = page.url();
+  const strip = page.locator('.page-strip a');
+  const checkedSize = () => textOf(sizeSwitch.locator('[aria-checked="true"]'));
+  check(`${v} product: opens on Pages at Desktop`, await checkedSize() === 'Desktop' && (await textOf(page.locator('.tabs a[aria-current="page"]'))) === 'Pages', addressOf(page));
+  const desktopStrip = await hrefsOf(strip);
+  check(`${v} product: the page's Sections are Desktop`, desktopStrip.length > 0 && desktopStrip.every((href) => isSectionAt(href, 'desktop')), desktopStrip.join(' '));
+  await settleImages(page, `${v} product`);
+  await shot(page, `${v}-06-product`);
+  await pageHealth(page, `${v} product`);
 
-  // 9b. A page type with nothing on this device says so and offers the other device
-  await page.goto(`${BASE}/flavors/${mode.empty}${modeQuery}`, { timeout: STEP_MS });
-  const empty = page.locator('.empty');
-  check(`${v} empty: says there are no ${mode.label} Screens`, (await empty.textContent()).includes(`no ${mode.label} Screens`) && await page.locator('.screen-card').count() === 0, (await empty.textContent()).trim());
-  await shot(page, `${v}-09-empty-mode`);
-  await Promise.all([page.waitForURL((url) => inMode(url.href, mode.other)), empty.getByRole('link', { name: `Show ${mode.otherLabel} Screens` }).click()]);
-  const switchedCards = await page.locator('.screen-card').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-  check(`${v} empty: the switch lands on ${mode.otherLabel} Screens`, switchedCards.length > 0 && switchedCards.every((href) => ofDevice(href, mode.other)), page.url());
+  // The sidebar picks a page; on phones it is a select. The choice is in the address, and Back undoes it.
+  const pageItems = page.locator('.item-tree a');
+  const pageCount = await pageItems.count();
+  check(`${v} product: the header counts the pages listed`, leadingCount(await textOf(page.locator('.product-lead'))) === pageCount, `${pageCount} pages`);
+  if (pageCount > 1) {
+    const second = await pageItems.nth(1).getAttribute('href');
+    const name = await textOf(pageItems.nth(1).locator('.item-tree-label'));
+    const pick = isPhone ? page.locator('.item-select select').selectOption({ index: 1 }) : pageItems.nth(1).click();
+    await Promise.all([page.waitForURL(`${BASE}${second}`), pick]);
+    check(`${v} product: picking a page shows it`, await page.locator('.pane-head h2', { hasText: name }).waitFor().then(() => true, () => false), name);
+    await page.goBack();
+    await page.waitForURL(productUrl).catch(() => {});
+    check(`${v} product: Back returns to the page before`, page.url() === productUrl, addressOf(page));
+  } else skip(`${v} product: picking a page`, 'one page in this Product');
 
-  // 10. Direct entry with no context, and an edited context
-  const screenPath = new URL(firstScreen).pathname;
-  await page.goto(`${BASE}${screenPath}`, { timeout: STEP_MS });
-  const directBack = await page.locator('.back-link').getAttribute('href');
-  check(`${v} direct entry: back to the type, on the Screen's device`, directBack.startsWith(`/flavors/${mode.flavor}`) && inMode(directBack), directBack);
-  check(`${v} direct entry: the switch marks the Screen's device`, (await switchLink(mode.label).getAttribute('aria-current')) === 'true' && inMode(page.url()), page.url());
-  await page.goto(`${BASE}${screenPath}?in=https://example.com&product=example.com`, { timeout: STEP_MS });
-  const hrefs = await page.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
-  check(`${v} edited context: no outside links built`, !hrefs.some((href) => href?.includes('example.com')));
+  // The switch is one tab stop; an arrow key moves it.
+  await sizeSwitch.getByRole('radio', { name: 'Desktop' }).focus();
+  await Promise.all([page.waitForURL(/[?&]device=mobile/), page.keyboard.press('ArrowRight')]);
+  const switchRing = await focusRing(page);
+  const mobileFocused = await sizeSwitch.getByRole('radio', { name: 'Mobile' }).evaluate((element) => element === document.activeElement);
+  check(`${v} switch: → chooses Mobile, focused and marked`, await checkedSize() === 'Mobile' && mobileFocused && isRing(switchRing), switchRing);
+  await page.locator('.page-strip-mobile, .product-pane .empty').waitFor();
+  const inProduct = await hrefsOf(page.locator('.tabs a, .item-tree a'));
+  check(`${v} switch: tabs and pages stay on Mobile`, inProduct.length >= 3 && inProduct.every((href) => isAtSize(href, 'mobile')), inProduct.filter((href) => !isAtSize(href, 'mobile')).join(' '));
+  const mobileStrip = await hrefsOf(strip);
+  const mobileUrl = page.url();
+  if (mobileStrip.length > 0) {
+    check(`${v} switch: the page's Sections are Mobile`, mobileStrip.every((href) => isSectionAt(href, 'mobile')), mobileStrip.join(' '));
+    await settleImages(page, `${v} product at Mobile`);
+    await shot(page, `${v}-07-product-mobile`);
+    await pageHealth(page, `${v} product at Mobile`);
 
-  // Steps 11 and 12 fail on purpose (blocked image, 404s), so judge console errors here.
+    // A Mobile Section steps through its page and goes back to the Product at Mobile.
+    await Promise.all([page.waitForURL(/\/screens\//), strip.first().click()]);
+    check(`${v} mobile section: opens at Mobile`, isSectionAt(addressOf(page), 'mobile') && await imageIsShown(page), addressOf(page));
+    await shot(page, `${v}-08-mobile-section`);
+    await pageHealth(page, `${v} mobile section`);
+    if (mobileStrip.length > 1) {
+      check(`${v} mobile section: the position counts its page`, await pagerCount() === `1 / ${mobileStrip.length}`, await pagerCount());
+      await page.keyboard.press('ArrowRight');
+      await page.waitForURL(`${BASE}${mobileStrip[1]}`).catch(() => {});
+      check(`${v} mobile section: → stays on the page at Mobile`, addressOf(page) === mobileStrip[1], addressOf(page));
+      await page.keyboard.press('ArrowLeft');
+      await page.waitForURL(`${BASE}${mobileStrip[0]}`).catch(() => {});
+    } else skip(`${v} mobile section: steps`, 'one Mobile Section on this page');
+    const mobilePath = new URL(page.url()).pathname;
+    await Promise.all([page.waitForURL((url) => url.pathname === new URL(productUrl).pathname), backLink.click()]);
+    check(`${v} mobile section: the back link returns to the Product at Mobile`, isAtSize(page.url(), 'mobile') && await checkedSize() === 'Mobile', addressOf(page));
+    // Patterns are listed at Desktop only, so a Mobile Section opened with no list goes back to its Product.
+    await page.goto(`${BASE}${mobilePath}`);
+    const mobileBack = await backLink.getAttribute('href');
+    check(`${v} direct entry: a Mobile Section goes back to its Product at Mobile`, mobileBack.startsWith(new URL(productUrl).pathname) && isAtSize(mobileBack, 'mobile'), mobileBack);
+  } else skip(`${v} mobile section`, `${productName} has no Mobile pages`);
+  // The switch replaces the history entry, so one Back leaves the Product.
+  await page.goto(firstSection);
+  await Promise.all([page.waitForURL(productUrl), productLink.click()]);
+  await Promise.all([page.waitForURL(mobileUrl), sizeSwitch.getByRole('radio', { name: 'Mobile' }).click()]);
+  await page.goBack();
+  await page.waitForURL(firstSection).catch(() => {});
+  check(`${v} switch: Back returns to the Section it was opened from`, page.url() === firstSection, addressOf(page));
+
+  // 10. A Product with nothing at the chosen size says so and offers the other. No page lists these Products, so
+  // they are named here: the first is in the example library, the others in the full one.
+  let isOffered = false;
+  for (const id of ['example-shop.test', 'lemon8-app.com', 'psschool.in.th']) {
+    const response = await page.request.get(`${BASE}/website/${id}?device=mobile`);
+    if (response.status() === 404 || !(await response.text()).includes('No Mobile pages')) continue;
+    await page.goto(response.url());
+    check(`${v} empty size: says the Product has no Mobile pages`, /has no Mobile pages in \w+ \d{4}; it has \d+ pages? at Desktop size\./.test(await textOf(page.locator('.product-pane .empty'))) && await strip.count() === 0, await textOf(page.locator('.product-pane .empty')));
+    await shot(page, `${v}-09-empty-size`);
+    await Promise.all([page.waitForURL((url) => isAtSize(url.href, 'desktop')), page.getByRole('link', { name: 'Show Desktop' }).click()]);
+    await strip.first().waitFor();
+    check(`${v} empty size: the link shows Desktop`, (await hrefsOf(strip)).every((href) => isSectionAt(href, 'desktop')), addressOf(page));
+    isOffered = true;
+    break;
+  }
+  if (!isOffered) skip(`${v} empty size`, 'every named Product has Mobile pages, or is not in this library');
+
+  // 11. Direct entry with no list, and an edited address
+  const sectionPath = new URL(firstSection).pathname;
+  await page.goto(`${BASE}${sectionPath}`);
+  check(`${v} direct entry: a Desktop Section goes back to its pattern`, (await backLink.getAttribute('href')) === `${pattern.href}#${cardId}`, await backLink.getAttribute('href'));
+  const edited = await page.goto(`${BASE}${sectionPath}?in=https://example.com&product=example.com&month=example.com`);
+  const allHrefs = await hrefsOf(page.locator('a'));
+  check(`${v} edited address: the Section still opens, and no link is built from it`, edited.status() === 200 && await backLink.count() === 1 && !allHrefs.some((href) => href.includes('example.com')));
+
+  for (const other of ['/about', '/takedown']) {
+    await page.goto(`${BASE}${other}`);
+    await pageHealth(page, `${v} ${other}`);
+  }
+
+  // The steps below fail on purpose (a blocked image, 404s), so judge console errors here.
   check(`${v} no console or page errors`, errors.length === 0, errors.slice(0, 3).join(' | '));
 
-  // 11. A failed image says so and can be retried
-  await page.route('**/img/public/**', (route) => route.abort());
-  await page.goto(`${BASE}${screenPath}`, { timeout: STEP_MS });
-  const failed = page.locator('.stage').getByText("Image didn't load");
-  await failed.waitFor({ timeout: STEP_MS }).catch(() => {});
-  check(`${v} failed image: message shown`, await failed.isVisible());
-  await shot(page, `${v}-07-image-failed`);
-  await page.unroute('**/img/public/**');
+  // 12. A failed image says so and can be retried
+  await page.route('**/img/full/**', (route) => route.abort());
+  await page.goto(`${BASE}${sectionPath}`);
+  check(`${v} failed image: message shown`, await page.locator('.stage').getByText("Image didn't load").waitFor().then(() => true, () => false));
+  await shot(page, `${v}-10-image-failed`);
+  await page.unroute('**/img/full/**');
   await page.getByRole('button', { name: 'Try again' }).click();
-  await page.waitForFunction(() => { const image = document.querySelector('.stage img'); return image?.complete && image.naturalWidth > 0; }, null, { timeout: STEP_MS }).then(() => check(`${v} failed image: retry loads it`, true), () => check(`${v} failed image: retry loads it`, false));
+  check(`${v} failed image: retry loads it`, await imageIsShown(page));
 
-  // 12. Unknown addresses stay real 404s; full-res stays closed
-  for (const missing of ['/flavors/nope', '/screens/nope', '/products/nope']) {
-    const response = await page.goto(`${BASE}${missing}`, { timeout: STEP_MS });
+  // 13. Unknown addresses are real 404s
+  for (const missing of ['/nope', '/website/nope', '/website/patterns/nope', '/screens/nope']) {
+    const response = await page.goto(`${BASE}${missing}`);
     check(`${v} ${missing} is 404`, response.status() === 404, String(response.status()));
   }
   await englishOnly(page, `${v} 404 page`);
-  for (const other of ['/about', '/takedown', '/login', '/products/scbam.com']) {
-    await page.goto(`${BASE}${other}`, { timeout: STEP_MS });
-    await pageHealth(page, `${v} ${other}`);
-  }
-  await page.goto(`${BASE}/products/scbam.com`, { timeout: STEP_MS });
-  await settleImages(page, `${v} product`);
-  await shot(page, `${v}-08-product`);
-  const publicSrc = (await (await page.request.get(`${BASE}${screenPath}`)).text()).match(/\/img\/public\/([0-9a-f]{64}\.(?:jpg|webp))/)?.[1];
-  const fullResponse = await page.request.get(`${BASE}/img/full/${publicSrc}`);
-  check(`${v} full-res route stays closed`, fullResponse.status() === 404, String(fullResponse.status()));
 
   await context.close();
 }
@@ -528,7 +565,8 @@ try {
   await browser.close();
   clearTimeout(watchdog);
 }
-const failed = results.filter((result) => !result.ok);
+const failed = results.filter((result) => result.ok === false);
+const skipped = results.filter((result) => result.ok === null);
 fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));
-console.log(`\n${results.length - failed.length}/${results.length} checks passed; screenshots in ${OUT}`);
+console.log(`\n${results.length - failed.length - skipped.length}/${results.length - skipped.length} checks passed, ${skipped.length} skipped; screenshots in ${OUT}`);
 process.exit(failed.length ? 1 : 0);
