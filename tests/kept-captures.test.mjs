@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { KEPT_ARTIFACT_LIMIT_BYTES, KEPT_TRIAL_SHARE_BYTES, keptFits, keptName, newestKept } from '../src/kept-captures.mjs';
+import { KEPT_ARTIFACT_LIMIT_BYTES, KEPT_MARK_ROOM_BYTES, KEPT_TRIAL_SHARE_BYTES, keptFits, keptName, newestKept, rejectedName } from '../src/kept-captures.mjs';
 import { freshTestStore } from './support/test-store.mjs';
 import { PUBLISHED_BY } from '../src/library-publish.mjs';
 
@@ -56,10 +56,8 @@ async function world(t) {
     if (url.pathname.startsWith('/repos/')) {
       const download = /\/artifacts\/(\d+)\/zip$/.exec(url.pathname);
       if (download) { it.downloads++; res.writeHead(200); return res.end(it.zips.get(Number(download[1]))); }
-      const named = url.searchParams.get('name');
-      const listed = it.artifacts.filter((a) => !named || a.name === named);
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ total_count: listed.length, artifacts: listed }));
+      return res.end(JSON.stringify({ total_count: it.artifacts.length, artifacts: it.artifacts }));
     }
     const listing = url.searchParams.has('versions') ? 'Version' : url.searchParams.has('list-type') ? 'Contents' : null;
     if (listing) {
@@ -104,7 +102,7 @@ async function world(t) {
   let runs = 0;
   it.json = (key) => JSON.parse(it.objects.get(key).toString('utf8'));
   // One run of the workflow, on a runner of its own.
-  it.run = async () => {
+  it.run = async (extra = {}) => {
     const store = await freshTestStore();
     const runner = path.join(dir, `runner-${++runs}`);
     fs.mkdirSync(runner);
@@ -120,7 +118,7 @@ async function world(t) {
           GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/main', GITHUB_API_URL: `http://127.0.0.1:${port}`, GITHUB_REPOSITORY: 'owner/repo',
           B2_BUCKET: 'b', B2_ENDPOINT: `http://127.0.0.1:${port}`, B2_REGION: 'r', B2_KEY_ID: 'id', B2_APPLICATION_KEY: 'key',
           PG_CONTAINER: 'stand-in', DATABASE_URL: store.databaseUrl, PUBLISHER_PYTHON: process.env.PUBLISHER_PYTHON,
-          CLOUD_WORK: runner, CLOUD_KEEP: keep, GITHUB_OUTPUT: output, CAPTURE_LIMIT: '1',
+          CLOUD_WORK: runner, CLOUD_KEEP: keep, GITHUB_OUTPUT: output, CAPTURE_LIMIT: '1', ...extra,
         },
       }).then(({ stdout, stderr }) => ({ failed: false, stdout, stderr }), (error) => ({ failed: true, stdout: error.stdout, stderr: error.stderr }));
       return { ...result, keptFile: path.join(keep, 'kept-captures.tar.gz'), markFile: path.join(keep, 'rejected.txt'), output: fs.readFileSync(output, 'utf8') };
@@ -146,10 +144,11 @@ test('captures a refused publish keeps are published by the next run, once, with
   const before = it.json('state/pointer.json');
 
   it.capAfterVisit = true;
-  const refused = await it.run();
+  // a re-run, whose first attempt may already hold a name in the same run
+  const refused = await it.run({ GITHUB_RUN_ATTEMPT: '2' });
   assert.equal(refused.failed, true);
   assert.match(refused.stderr, /cap exceeded/);
-  assert.match(refused.output, /^kept=kept-captures-s1$/m);
+  assert.match(refused.output, /^kept=kept-captures-s1\.2$/m);
   assert.deepEqual(it.json('state/pointer.json'), before);
   assert.deepEqual(it.json('published/library.json').products, []);
   const visits = it.visits;
@@ -213,28 +212,30 @@ test('captures refused for good are marked, and a later run captures again', { s
   assert.ok(it.visits > visits, after.stderr);
 });
 
-// Issue #106: nothing is charged. A live and a trial run are admitted against the same listing when they overlap.
+// Issue #106: nothing is charged. A live and a trial run are admitted against the same listing when they overlap, and
+// a mark is uploaded without being admitted, so each side leaves room for it.
 test('a live and a trial run admitted at once cannot together pass the limit', () => {
-  const live = KEPT_ARTIFACT_LIMIT_BYTES - KEPT_TRIAL_SHARE_BYTES;
+  const live = KEPT_ARTIFACT_LIMIT_BYTES - KEPT_TRIAL_SHARE_BYTES - KEPT_MARK_ROOM_BYTES;
+  const share = KEPT_TRIAL_SHARE_BYTES - KEPT_MARK_ROOM_BYTES;
   assert.equal(keptFits([], live, ''), true);
   assert.equal(keptFits([], live + 1, ''), false);
-  assert.equal(keptFits([], KEPT_TRIAL_SHARE_BYTES, 'trial/'), true);
-  assert.equal(keptFits([], KEPT_TRIAL_SHARE_BYTES + 1, 'trial/'), false);
-  const other = [{ name: 'check', expired: false, size_in_bytes: live }];
-  assert.equal(keptFits(other, KEPT_TRIAL_SHARE_BYTES + 1, 'trial/'), false);
-  const trial = [{ name: keptName('trial/', 's1'), expired: false, size_in_bytes: KEPT_TRIAL_SHARE_BYTES }];
-  assert.equal(keptFits(trial, live, ''), true, 'a trial\'s artifact does not take the live share');
+  assert.equal(keptFits([], share, 'trial/'), true);
+  assert.equal(keptFits([], share + 1, 'trial/'), false);
+  const other = [{ name: 'check', expired: false, size_in_bytes: live + KEPT_MARK_ROOM_BYTES }];
+  assert.equal(keptFits(other, share + 1, 'trial/'), false);
+  const trial = [keptName('trial/', 's1'), rejectedName('trial/', 1)].map((name) => ({ name, expired: false, size_in_bytes: share / 2 }));
+  assert.equal(keptFits(trial, live, ''), true, 'a trial\'s captures and marks do not take the live share');
 });
 
 test('only an unexpired artifact of this branch of this repository is taken, the newest first', () => {
   const artifact = (id, changes = {}) => ({ id, name: 'kept-captures', expired: false, created_at: `2026-01-0${id}T00:00:00Z`,
     workflow_run: { head_branch: 'main', repository_id: 1, head_repository_id: 1 }, ...changes });
   const found = newestKept([
-    artifact(1), artifact(2),
+    artifact(1), artifact(2, { name: 'kept-captures.2' }),
     artifact(3, { expired: true }),
     artifact(4, { workflow_run: { head_branch: 'other', repository_id: 1, head_repository_id: 1 } }),
     artifact(5, { workflow_run: { head_branch: 'main', repository_id: 1, head_repository_id: 2 } }),
-    artifact(6, { name: 'kept-captures-trial' }),
+    artifact(6, { name: 'kept-captures-other.1' }),
   ], { name: 'kept-captures', branch: 'main' });
   assert.equal(found.id, 2);
 });

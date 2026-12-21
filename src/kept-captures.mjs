@@ -13,20 +13,24 @@ export const KEPT_ARTIFACT_LIMIT_BYTES = 400 * 1024 ** 2;
 // A live and a trial run are in separate concurrency groups and can be admitted at once, so neither takes the
 // other's room: this much of the limit is the trial's.
 export const KEPT_TRIAL_SHARE_BYTES = 100 * 1024 ** 2;
+// Left free on each side for the marks that retire kept captures, which are uploaded without being counted first.
+export const KEPT_MARK_ROOM_BYTES = 1024 ** 2;
 const META = 'kept.json';
 
 // The state set is in the name, so captures made from an older state are never even downloaded. A trial's captures
 // must never reach the live library.
-const TRIAL_PREFIX = 'trial-kept-captures-';
-export const keptName = (root, set) => `${root ? TRIAL_PREFIX : 'kept-captures-'}${set}`;
-export const rejectedName = (id) => `kept-rejected-${id}`;
+const TRIAL_PREFIX = 'trial-kept-';
+const prefix = (root) => (root ? TRIAL_PREFIX : 'kept-');
+// A run's attempts share its artifacts and a name can be taken once in a run, so the workflow adds `.<attempt>`.
+export const keptName = (root, set) => `${prefix(root)}captures-${set}`;
+export const rejectedName = (root, id) => `${prefix(root)}rejected-${id}`;
 
 export function keptFits(artifacts, size, root) {
   const held = artifacts.filter((a) => !a.expired);
   const bytes = (list) => list.reduce((sum, a) => sum + a.size_in_bytes, 0) + size;
   const trial = held.filter((a) => a.name.startsWith(TRIAL_PREFIX));
-  if (root) return bytes(trial) <= KEPT_TRIAL_SHARE_BYTES && bytes(held) <= KEPT_ARTIFACT_LIMIT_BYTES;
-  return bytes(held.filter((a) => !trial.includes(a))) <= KEPT_ARTIFACT_LIMIT_BYTES - KEPT_TRIAL_SHARE_BYTES;
+  if (root) return bytes(trial) <= KEPT_TRIAL_SHARE_BYTES - KEPT_MARK_ROOM_BYTES && bytes(held) <= KEPT_ARTIFACT_LIMIT_BYTES - KEPT_MARK_ROOM_BYTES;
+  return bytes(held.filter((a) => !trial.includes(a))) <= KEPT_ARTIFACT_LIMIT_BYTES - KEPT_TRIAL_SHARE_BYTES - KEPT_MARK_ROOM_BYTES;
 }
 
 const tar = (args) => promisify(execFile)('tar', args, { env: { ...process.env, COPYFILE_DISABLE: '1' } });
@@ -54,7 +58,7 @@ export async function unpackKept({ file, work, base }) {
 // The newest unexpired kept artifact of this branch, or null. An artifact of another branch or of a fork is never taken.
 export function newestKept(artifacts, { name, branch }) {
   return artifacts
-    .filter((a) => a.name === name && !a.expired && a.workflow_run?.head_branch === branch
+    .filter((a) => (a.name === name || a.name.startsWith(`${name}.`)) && !a.expired && a.workflow_run?.head_branch === branch
       && a.workflow_run.head_repository_id === a.workflow_run.repository_id)
     .sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null;
 }

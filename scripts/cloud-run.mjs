@@ -186,11 +186,12 @@ async function capture(work, startedAt) {
 async function takeKept(work, base) {
   if (!env.GITHUB_REPOSITORY) return null;
   const branch = (env.GITHUB_REF ?? '').replace('refs/heads/', '');
-  const usable = async (name) => newestKept(await paged(`/actions/artifacts?name=${name}`, 'artifacts'), { name, branch });
-  const found = await usable(keptName(ROOT, base));
+  const artifacts = await paged('/actions/artifacts', 'artifacts');
+  const usable = (name) => newestKept(artifacts, { name, branch });
+  const found = usable(keptName(ROOT, base));
   if (!found) return null;
   // marked by a run that met a refusal these captures would meet every time
-  if (await usable(rejectedName(found.id))) {
+  if (usable(rejectedName(ROOT, found.id))) {
     log(`kept captures of artifact ${found.id} were refused for good; they are left out`);
     return null;
   }
@@ -211,7 +212,7 @@ async function keep(work, out, { base, seedRefreshedAt }) {
       fs.rmSync(file);
       return summary(`the captures were not kept: ${size} bytes do not fit in the free artifact storage left for them`);
     }
-    output(`kept=${keptName(ROOT, base)}`);
+    output(`kept=${keptName(ROOT, base)}.${env.GITHUB_RUN_ATTEMPT || 1}`);
     summary(`kept the captures for the next run (${size} bytes)`);
   } catch (error) {
     summary(`the captures could not be kept: ${error.message}`);
@@ -223,7 +224,7 @@ function reject(id) {
   if (!env.CLOUD_KEEP) return;
   fs.mkdirSync(env.CLOUD_KEEP, { recursive: true });
   fs.writeFileSync(path.join(env.CLOUD_KEEP, 'rejected.txt'), `${id}\n`);
-  output(`rejected=${rejectedName(id)}`);
+  output(`rejected=${rejectedName(ROOT, id)}`);
   summary('the kept captures can never be published; a later run captures again');
 }
 
