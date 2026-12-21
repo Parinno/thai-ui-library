@@ -34,7 +34,7 @@ export default async function ProductPagesPage({ params, searchParams }: Props) 
   const screens = query.listScreens({ access: ACCESS, kind, product: product.id, month, viewport: device });
   const otherCount = kind === 'website' ? query.listScreens({ access: ACCESS, kind, product: product.id, month, viewport: other }).length : 0;
 
-  const items: TreeItem[] = screens.map((screen) => ({ id: screen.pageId, label: screen.pageTitle ?? screen.pagePath, icon: 'page' }));
+  const items: TreeItem[] = screens.map((screen) => ({ id: screen.pageId, label: screen.pageName, icon: 'page' }));
   const asked = Array.isArray(search.item) ? search.item[0] : search.item;
   const selected = selectedItem(items, asked);
   const screen = screens.find((candidate) => candidate.pageId === selected?.id);
@@ -47,7 +47,7 @@ export default async function ProductPagesPage({ params, searchParams }: Props) 
       {screen ? (
         <>
           <header className="pane-head">
-            <h2 className="source-text">{screen.pageTitle ?? screen.pagePath}</h2>
+            <h2 className="source-text">{screen.pageName}</h2>
             {screen.pagePath !== '/' ? <p className="data">{screen.pagePath}</p> : null}
           </header>
           <PageStrip screen={screen} context={{ kind: 'page', productKind: kind, productId: product.id, month, pageId: screen.pageId, device }} />

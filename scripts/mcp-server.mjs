@@ -11,7 +11,7 @@
 //                          read-only key. The data-service file holds the write key; do not use it here.
 //   PUBLISHED_STORE        local folder, only when B2 is not configured [~/thai-ui-library-data/published-sample]
 //   GALLERY_ORIGIN         CDN origin for images [https://thai-ui-library.vercel.app]
-//   LIBRARY_QUERY_MODULE   gallery-ia src/library-query.mjs, pinned [~/thai-ui-library-data/tooling/library-query-16397a8bf233/src/library-query.mjs]
+//   LIBRARY_QUERY_MODULE   another copy of the query module [this checkout's src/library-query.mjs]
 //   BLOCKLIST, QUARANTINE  comma-separated domain list files; listed hosts are never served
 //                          [main checkout's data/blocklist.txt and data/quarantine.txt, this repo's, and the collector's
 //                           ~/thai-ui-library-data/state/quarantine.txt]
@@ -32,7 +32,7 @@ const list = (value, fallback) => (value ? value.split(',') : fallback).map((fil
 
 loadEnvFileFromEnv();
 
-const queryModule = process.env.LIBRARY_QUERY_MODULE || path.join(DATA_ROOT, 'tooling/library-query-16397a8bf233/src/library-query.mjs');
+const queryModule = process.env.LIBRARY_QUERY_MODULE || path.join(REPO_ROOT, 'src/library-query.mjs');
 const denyListFiles = [
   ...list(process.env.BLOCKLIST, [path.join(HOME, 'thai-ui-library/data/blocklist.txt'), path.join(REPO_ROOT, 'data/blocklist.txt')]),
   ...list(process.env.QUARANTINE, [path.join(HOME, 'thai-ui-library/data/quarantine.txt'), path.join(REPO_ROOT, 'data/quarantine.txt'), path.join(DATA_ROOT, 'state/quarantine.txt')]),

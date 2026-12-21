@@ -42,8 +42,9 @@ from the data. Independent of the products it shows.
 ## Accessibility & Inclusion
 WCAG 2.2 AA: full keyboard use with an immediately visible focus ring, 44 px controls, text contrast
 at or above AA. `prefers-reduced-motion: reduce` turns off every animation, fades included. English
-interface; Thai product names and source page titles stay in their original language and must
-render and search well in Thai and English.
+interface; a Product goes by its short English name (Thai only when it has none), and a page by
+its job in English followed by the site's own words in their language. The source page title stays
+unchanged in a Section's details, and names must render and search well in Thai and English.
 
 <!-- Derived by Impeccable init (2026-11-07) from CONTEXT.md, GLOSSARY.md, gallery/design.md,
 gallery/README.md, docs/adr and the owner's t42u/t43u brief. The visual system lives in

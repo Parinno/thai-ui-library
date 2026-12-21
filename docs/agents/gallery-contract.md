@@ -79,6 +79,15 @@ A Version is servable when `blurState = "done"` AND it is not blocked (hook only
 
 A Flow lists only its servable Screens, in its own order, each as it looked in the Flow's capture month; a Flow with none does not exist.
 
+## Names
+
+`library.json` keeps what was captured: the Product's own name and each page's `pageTitle`. The query service names them when it reads (`SPEC.md`, "Names"):
+
+- A Product's `name` in every result is its short English product name (Thai only when it has none), from `data/names/sites.tsv`, else by rule, else its domain.
+- `pageName` says what a page is for: an English job (`Careers`, `News article`), then `: ` and the site's own words where the job alone does not say which page, or only those words when no job is sure. From `data/names/pages.tsv`, else by rule. No two pages of a Product share one.
+- `pageName` and `pageTitle` are both on `listScreens`, `getScreen` and `getSectionSource`.
+- `searchSections` text matches the page name, the job's Thai name, the Product's name, the name in `library.json`, the domain and the title, besides the Flavor names and tile text.
+
 ## Query service results
 
 Every Screen result: `{ id, flavor, product, viewport, capturedAt, imageUrl, thaiRatio }` (latest servable Version). `imageUrl` is the full-resolution image for everyone, and nothing is capped: every match is returned, up to the `limit` asked for. The gallery's lists, grids and thumbnails show that version's `imageKeyPublic` (the 720 px file) instead, and fall back to `imageUrl` when the public file is missing. The Screen page keeps `imageUrl`. There is no membership (ADR 0008), so `public` and `member` answer the same; the `access` argument is only checked.

@@ -11,7 +11,7 @@ import ScreenImage from './screen-image';
 export default function PageStrip({ screen, context }: { screen: ScreenSections; context: BrowseContext }) {
   const sizes = screen.viewport === 'mobile' ? '390px' : '(min-width: 56.25rem) 960px, 100vw';
   return (
-    <ol className={`page-strip page-strip-${screen.viewport}`} aria-label={`${screen.pageTitle ?? screen.pagePath}, sections in order`}>
+    <ol className={`page-strip page-strip-${screen.viewport}`} aria-label={`${screen.pageName}, sections in order`}>
       {screen.sections.map((section, index) => {
         const size = query.getSectionSize({ access: ACCESS, id: section.id });
         return (

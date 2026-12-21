@@ -208,6 +208,9 @@ body { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
 .product-icon-small.has-logo { padding: 4px; }
 .product-card-title { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; }
 .product-card-title > span[title] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A name shown over its domain is words, which wrap; a bare domain is one word, which is cut. */
+.product-card-title:has(+ .card-subtitle) { align-items: flex-start; }
+.product-card-title:has(+ .card-subtitle) > span[title] { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .product-card-title > svg { flex: none; margin-left: auto; transition: transform var(--dur-short) var(--ease-out); }
 @media (hover: hover) and (pointer: fine) {
   .product-card:hover .product-card-title > svg { transform: translateX(3px); }
@@ -366,8 +369,6 @@ details[open] .chevron { transform: translateY(2px) rotate(225deg); }
   .product-intro .data { position: absolute; right: 0; top: 18px; font-size: 11px; }
 }
 @media (max-width: 32rem) {
-  .product-card-title:has(+ .card-subtitle) > span[title] { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-  .product-card-title { align-items: flex-start; }
   .product-card-title .product-icon { width: 22px; height: 22px; }
 }
 .website-title svg { color: #ffcb80; display: inline-block; height: .75em; width: auto; margin-left: .055em; vertical-align: baseline; overflow: hidden; }

@@ -12,10 +12,10 @@ export type SectionResult = {
   thaiRatio: number | null;
 };
 
-export type SectionSource = { kind: Kind; pageId: string; pageTitle: string | null; pagePath: string; section: number; sectionCount: number };
+export type SectionSource = { kind: Kind; pageId: string; pageName: string; pageTitle: string | null; pagePath: string; section: number; sectionCount: number };
 export type FlavorResult = { id: string; name: string; nameTh: string | null; sectionCount: number };
 export type ScreenSections = {
-  id: string; pageId: string; product: string; kind: Kind; viewport: Viewport; pageTitle: string | null; pagePath: string;
+  id: string; pageId: string; product: string; kind: Kind; viewport: Viewport; pageName: string; pageTitle: string | null; pagePath: string;
   capturedAt: string; sectionCount: number; sections: SectionResult[];
 };
 export type ProductResult = { id: string; name: string; domain: string; category: string | null; kinds: Kind[]; sectionCount: number; pageCount: number; iconUrl: string | null; iconWidth: number | null; iconHeight: number | null };
@@ -79,5 +79,6 @@ export function createLibraryQuery(
   options?: {
     imageUrlFor?: (key: string) => string;
     isBlocked?: (entry: { screen: unknown; version: unknown }) => boolean;
+    names?: { sites: Map<string, string>; pages: Map<string, { job: string; words: string }> };
   },
 ): LibraryQuery;

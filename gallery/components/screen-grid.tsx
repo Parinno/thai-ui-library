@@ -9,13 +9,13 @@ import { widthWord } from '@/lib/words';
 import ScreenCard, { type CardText } from './screen-card';
 
 // What a card says depends on what its list already says:
-// a pattern's list → product, then the source page's title;
-// a product's list, grouped by pattern → the page's path, then the source page's title.
+// a pattern's list → product, then the page's name;
+// a product's list, grouped by pattern → the page's path, then the page's name.
 function cardText(screen: SectionResult, context: BrowseContext): CardText {
   const source = query.getSectionSource({ access: ACCESS, id: screen.id });
-  if (context.kind === 'product') return { title: source.pagePath, subtitle: source.pageTitle, subtitleIsSource: true };
+  if (context.kind === 'product') return { title: source.pagePath, subtitle: source.pageName, subtitleIsSource: true };
   const product = query.getProduct({ access: ACCESS, id: screen.product }).name;
-  return { title: product, subtitle: source.pageTitle, subtitleIsSource: true };
+  return { title: product, subtitle: source.pageName, subtitleIsSource: true };
 }
 
 // The section that shows a page best: the one hand-picked for its pattern, else the first not
