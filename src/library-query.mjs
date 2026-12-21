@@ -107,6 +107,13 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
   const pageKey = (screen) => `${screen.productId}|${screen.pageUrl}|${screen.viewport}`;
   const blockPages = new Set(library.screens.filter((screen) => screen.flavor === BLOCK_PAGE).map(pageKey));
 
+  // Counted over every slice of the page, including ones never served.
+  const sectionCounts = new Map();
+  for (const screen of library.screens) {
+    const key = pageKey(screen);
+    sectionCounts.set(key, Math.max(sectionCounts.get(key) ?? 0, screen.tileIndex + 1));
+  }
+
   // A capture whose page answered with an error status (a block or challenge page, 4xx or 5xx).
   function isErrorCapture(screen, version) {
     return blockPages.has(pageKey(screen)) || version.httpStatus >= 400;
@@ -131,6 +138,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
   // A query answers over one library that does not change, so what it works out once it keeps.
   // Pages ask many questions per request; without this each one re-sorted every Screen.
   const servableByMonth = new Map();
+  const servableByIdByMonth = new Map();
   const productsByFilter = new Map();
 
   // Every Screen that has at least one servable Version, newest first.
@@ -143,6 +151,22 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
       servableByMonth.set(month, screens);
     }
     return screens;
+  }
+
+  // The same Screens by id. A page asks about thousands of Screens one at a time, so each must be a lookup, not a scan.
+  function servableById({ month } = {}) {
+    let byId = servableByIdByMonth.get(month);
+    if (!byId) {
+      byId = new Map(servableScreens({ month }).map((entry) => [entry.screen.id, entry]));
+      servableByIdByMonth.set(month, byId);
+    }
+    return byId;
+  }
+
+  function servableSection(id) {
+    const entry = servableById().get(id);
+    if (!entry) throw new LibraryError('unknown_section', `No section "${id}" in the library`);
+    return entry;
   }
 
   function computeServableScreens(month) {
@@ -336,8 +360,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
 
   function getSection({ access, id }) {
     checkAccess(access);
-    const entry = servableScreens().find(({ screen }) => screen.id === id);
-    if (!entry) throw new LibraryError('unknown_section', `No section "${id}" in the library`);
+    const entry = servableSection(id);
     return {
       ...screenView(entry, access),
       versions: entry.versions.map((version) => versionView(entry.screen, version, version.id, access)),
@@ -347,8 +370,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
   // The pixel size of the Screen's latest servable image, so pages can reserve its space. Not part of the seven-field result.
   function getSectionSize({ access, id }) {
     checkAccess(access);
-    const entry = servableScreens().find(({ screen }) => screen.id === id);
-    if (!entry) throw new LibraryError('unknown_section', `No section "${id}" in the library`);
+    const entry = servableSection(id);
     return { width: entry.versions[0].width, height: entry.versions[0].height };
   }
 
@@ -357,11 +379,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
   // Not part of the seven-field result.
   function getSectionSource({ access, id }) {
     checkAccess(access);
-    const entry = servableScreens().find(({ screen }) => screen.id === id);
-    if (!entry) throw new LibraryError('unknown_section', `No section "${id}" in the library`);
-    const { screen } = entry;
-    const samePage = library.screens.filter((other) => other.productId === screen.productId
-      && other.pageUrl === screen.pageUrl && other.viewport === screen.viewport);
+    const { screen } = servableSection(id);
     return {
       kind: kindOf(screen),
       pageId: pageIdOf(screen),
@@ -369,7 +387,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
       pageTitle: screen.pageTitle ?? null,
       pagePath: new URL(screen.pageUrl).pathname,
       section: screen.tileIndex + 1,
-      sectionCount: Math.max(...samePage.map((other) => other.tileIndex)) + 1,
+      sectionCount: sectionCounts.get(pageKey(screen)),
     };
   }
 
@@ -428,7 +446,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
   // A Flow's Screens in its own order, each as it looked in the Flow's capture month. Screens that
   // cannot be served are left out; a Flow with none left does not exist.
   function flowScreens(flow) {
-    const byId = new Map(servableScreens({ month: monthOf(flow.capturedAt) }).map((entry) => [entry.screen.id, entry]));
+    const byId = servableById({ month: monthOf(flow.capturedAt) });
     return flow.screenIds.filter((id) => byId.has(id)).map((id) => byId.get(id));
   }
 
