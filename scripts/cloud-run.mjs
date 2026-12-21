@@ -14,7 +14,7 @@
 //   PG_CONTAINER (the Postgres container pg_dump and pg_restore run in), DATABASE_URL, CLOUD_WORK (scratch folder),
 //   DATA_ROOT (handover only) [~/thai-ui-library-data], PUBLISHED_STORE (resume-machine),
 //   CLOUD_KEEP (run: folder for captures that could not be published, for the workflow to keep),
-//   FORCE=1, CAPTURE_LIMIT [12], FAIL_FOR_DRILL=1,
+//   FORCE=1, CAPTURE_LIMIT [12], FAIL_FOR_DRILL=1, UNLISTED_NAMES_FILE (where run writes the names with no line),
 //   GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL, ALERT_ISSUE [73], ALERT_AFTER_HOURS [48].
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { ALERT_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, hasTrialHeadroom, alertDue, collectorEnv, forgetFailedHosts, hoursSince, minutesOfJobs, seedRefreshDue, skipReason } from '../src/cloud-gates.mjs';
 import { downloadKept, keptFits, keptName, newestKept, packKept, rejectedName, unpackKept } from '../src/kept-captures.mjs';
+import { writeUnlistedReport } from '../src/unlisted-names.mjs';
 import { MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW, assertWriter, setWriter, unclaimedWriter, writerOf } from '../src/writer.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -350,6 +351,9 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
 
   let manifest;
   let uploaded;
+  // The library this run published, for the weekly name read (docs/agents/weekly-names.md).
+  let publishedLibrary = null;
+  let publishedMd5 = libraryMd5;
   try {
     const staged = path.join(work, 'staging/library.json');
     const report = fs.existsSync(path.join(out, 'results.json')) ? await cutAndPublishLocally(work, out) : null;
@@ -367,6 +371,8 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
     const problem = next && cloud.lossProblem(live, next, loadDomainList([repoFile('data/blocklist.txt')]));
     if (problem) throw refusal(`refusing to publish: ${problem}. Nothing was written.`);
 
+    publishedLibrary = next ?? live;
+    if (next) publishedMd5 = cloud.libraryMd5Of(fs.readFileSync(staged));
     manifest = cloud.manifestOf({
       id: cloud.setIdOf(new Date(), env.GITHUB_RUN_ID || process.pid),
       libraryMd5: next ? cloud.libraryMd5Of(fs.readFileSync(staged)) : libraryMd5,
@@ -395,6 +401,12 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
   } catch (error) {
     summary(`saved state ${manifest.id}; old state sets could not be removed: ${error.message}`);
   }
+  // After the publish, for the weekly name read (docs/agents/weekly-names.md). Its failure is only reported.
+  const names = env.UNLISTED_NAMES_FILE && publishedLibrary ? writeUnlistedReport(env.UNLISTED_NAMES_FILE, publishedLibrary, {
+    libraryMd5: publishedMd5, generatedAt: publishedLibrary.generatedAt,
+  }) : null;
+  if (names?.written) summary('names with no line written for the weekly name read');
+  if (names && !names.written) summary(`names with no line could not be written: ${names.error}`);
 }
 
 async function alert() {

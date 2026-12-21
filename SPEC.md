@@ -210,6 +210,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 - A site or page with no line is named by rule from what the library holds. A rule that is not sure shows the site's own words or the domain. No two pages of one Product share a name.
 - `.vercelignore` uploads `data/names/` with the gallery, so a change to a list reaches the gallery with its deployment, not with a capture run.
 - `node scripts/unlisted-names.mjs` prints the sites and pages that have no line yet.
+- After each publish, the Capture run also writes the same list, with the library's md5 and time in its first line, as the artifact `unlisted-names-<run id>` (`UNLISTED_NAMES_FILE` in `scripts/cloud-run.mjs`). It is made from the library in memory, reads nothing more from B2, and a failure to write it is only noted in the run's summary. `docs/agents/weekly-names.md` reads it.
 
 ## Guards
 

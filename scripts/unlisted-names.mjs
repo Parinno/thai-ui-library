@@ -7,10 +7,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createLibraryQuery, parsePublishedLibrary } from '../src/library-query.mjs';
-import { nameLists } from '../src/name-lists.mjs';
+import { parsePublishedLibrary } from '../src/library-query.mjs';
 import { createRemoteLibrary } from '../src/remote-published.mjs';
 import { b2ConfigFromEnv, createB2Storage } from '../src/storage.mjs';
+import { unlistedReport } from '../src/unlisted-names.mjs';
 
 async function libraryText(file) {
   const b2 = file ? null : b2ConfigFromEnv();
@@ -20,18 +20,7 @@ async function libraryText(file) {
   return remote.text();
 }
 
-const library = parsePublishedLibrary(await libraryText(process.argv[2]));
-const query = createLibraryQuery(library);
-const listed = nameLists();
-
-const sites = query.listProducts({ access: 'public' }).filter((product) => !listed.sites.has(product.domain));
-console.log(`# ${sites.length} websites not in data/names/sites.tsv: domain, name today`);
-for (const product of sites) console.log([product.domain, product.name].join('\t'));
-
-// A screen's page id is a hash of the page's address, which is what pages.tsv is keyed by.
-const addresses = new Map(library.screens.map((screen) => [crypto.createHash('sha1').update(screen.pageUrl).digest('hex').slice(0, 8), screen.pageUrl]));
-const pages = new Map(query.listScreens({ access: 'public' })
-  .map((screen) => [addresses.get(screen.pageId), screen])
-  .filter(([url]) => !listed.pages.has(url)));
-console.log(`# ${pages.size} pages not in data/names/pages.tsv: address, name today, page title`);
-for (const [url, screen] of pages) console.log([url, screen.pageName, (screen.pageTitle ?? '').replace(/\s+/g, ' ')].join('\t'));
+const text = await libraryText(process.argv[2]);
+const library = parsePublishedLibrary(text);
+const libraryMd5 = crypto.createHash('md5').update(text).digest('hex');
+process.stdout.write(unlistedReport(library, { libraryMd5, generatedAt: library.generatedAt }));
