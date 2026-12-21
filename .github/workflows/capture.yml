@@ -8,8 +8,6 @@ name: Capture
 on:
   schedule:
     # GitHub starts scheduled runs late, sometimes by hours. A later slot does nothing when an earlier one published.
-    - cron: '17 6 * * *'
-      timezone: Asia/Bangkok
     # Just after Backblaze's daily caps reset at 00:00 GMT, never before it.
     - cron: '7 7 * * *'
       timezone: Asia/Bangkok
@@ -97,13 +95,20 @@ jobs:
           CLOUD_KEEP: ${{ runner.temp }}/kept
         run: node scripts/cloud-run.mjs run
       - name: Keep the captures that could not be published
-        if: failure() && steps.capture.outputs.kept == 'true'
+        if: failure() && steps.capture.outputs.kept != ''
         uses: actions/upload-artifact@v4
         with:
-          name: kept-captures${{ github.ref != 'refs/heads/main' && '-trial' || '' }}
+          name: ${{ steps.capture.outputs.kept }}
           path: ${{ runner.temp }}/kept/kept-captures.tar.gz
           retention-days: 3
           compression-level: 0
+      - name: Mark kept captures that can never be published
+        if: failure() && steps.capture.outputs.rejected != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.capture.outputs.rejected }}
+          path: ${{ runner.temp }}/kept/rejected.txt
+          retention-days: 3
       - name: Alert when nothing new has been published
         # Of the trials only the drill comments, and only once its deliberate failure happened.
         if: always() && (github.ref == 'refs/heads/main' || (startsWith(github.ref_name, 'tmp/capture-drill') && steps.capture.outputs.drill == 'reached'))

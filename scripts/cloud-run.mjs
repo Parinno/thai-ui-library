@@ -23,8 +23,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { ALERT_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, hasTrialHeadroom, alertDue, collectorEnv, forgetFailedHosts, hoursSince, minutesOfRuns, seedRefreshDue, skipReason } from '../src/cloud-gates.mjs';
-import { KEPT_ARTIFACT_LIMIT_BYTES, KEPT_FILE, keptName, newestKept, packKept, unpackKept } from '../src/kept-captures.mjs';
+import { ALERT_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, hasTrialHeadroom, alertDue, collectorEnv, forgetFailedHosts, hoursSince, minutesOfJobs, seedRefreshDue, skipReason } from '../src/cloud-gates.mjs';
+import { downloadKept, keptFits, keptName, newestKept, packKept, rejectedName, unpackKept } from '../src/kept-captures.mjs';
 import { MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW, assertWriter, setWriter, unclaimedWriter, writerOf } from '../src/writer.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -66,24 +66,26 @@ async function github(route, options = {}) {
   return response.json();
 }
 
-// Every workflow's runs, since the free minutes are the repository's. A run with parallel jobs counts its longest
-// job only; the margin of MONTHLY_MINUTE_LIMIT covers that.
+async function paged(route, key) {
+  const all = [];
+  for (let page = 1; ; page++) {
+    const body = await github(`${route}${route.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
+    all.push(...body[key]);
+    if (all.length >= body.total_count || !body[key].length) return all;
+  }
+}
+
+// Every workflow's jobs, since the free minutes are the repository's. One request for each run of the month.
 async function minutesThisMonth(now) {
   const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   // A run can be re-run for 30 days, so one created up to 31 days before the month can still bill attempts in it.
   const since = new Date(month.getTime() - 31 * 86_400_000).toISOString().slice(0, 10);
-  const runs = [];
-  for (let page = 1; ; page++) {
-    const body = await github(`/actions/runs?created=%3E%3D${since}&per_page=100&page=${page}`);
-    runs.push(...body.workflow_runs);
-    if (runs.length >= body.total_count || !body.workflow_runs.length) break;
+  const jobs = [];
+  for (const run of await paged(`/actions/runs?created=%3E%3D${since}`, 'workflow_runs')) {
+    // filter=all keeps the jobs of a re-run's earlier attempts, which were billed too.
+    if (Date.parse(run.updated_at) >= month.getTime()) jobs.push(...await paged(`/actions/runs/${run.id}/jobs?filter=all`, 'jobs'));
   }
-  // The list shows a run's latest attempt; earlier attempts of a re-run were billed too.
-  const earlier = [];
-  for (const run of runs) {
-    for (let attempt = 1; attempt < run.run_attempt; attempt++) earlier.push(await github(`/actions/runs/${run.id}/attempts/${attempt}`));
-  }
-  return minutesOfRuns([...runs, ...earlier], { currentRunId: env.GITHUB_RUN_ID, currentAttempt: Number(env.GITHUB_RUN_ATTEMPT || 1), now, since: month });
+  return minutesOfJobs(jobs, { currentRunId: env.GITHUB_RUN_ID, currentAttempt: Number(env.GITHUB_RUN_ATTEMPT || 1), now, since: month });
 }
 
 async function trialAllowed(state, now) {
@@ -179,53 +181,50 @@ async function capture(work, startedAt) {
   return out;
 }
 
-async function artifacts(query = '') {
-  const all = [];
-  for (let page = 1; ; page++) {
-    const body = await github(`/actions/artifacts?per_page=100&page=${page}${query}`);
-    all.push(...body.artifacts);
-    if (all.length >= body.total_count || !body.artifacts.length) return all;
-  }
-}
-
 // What an earlier run captured from the state `base` and could not publish. A failure to fetch it ends the run:
 // publishing something newer first would leave those captures behind for good.
 async function takeKept(work, base) {
   if (!env.GITHUB_REPOSITORY) return null;
-  const name = keptName(ROOT);
   const branch = (env.GITHUB_REF ?? '').replace('refs/heads/', '');
-  const found = newestKept(await artifacts(`&name=${name}`), { name, branch });
+  const usable = async (name) => newestKept(await paged(`/actions/artifacts?name=${name}`, 'artifacts'), { name, branch });
+  const found = await usable(keptName(ROOT, base));
   if (!found) return null;
-  const response = await fetch(`${env.GITHUB_API_URL || 'https://api.github.com'}/repos/${env.GITHUB_REPOSITORY}/actions/artifacts/${found.id}/zip`, {
-    headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, 'User-Agent': 'capture-workflow' },
-    signal: AbortSignal.timeout(600_000),
-  });
-  if (!response.ok) throw new Error(`GitHub answered ${response.status} to the kept captures`);
-  const zip = path.join(work, 'kept.zip');
-  fs.writeFileSync(zip, Buffer.from(await response.arrayBuffer()));
-  const unzipped = path.join(work, 'kept');
-  await promisify(execFile)('unzip', ['-q', zip, '-d', unzipped]);
-  const kept = await unpackKept({ file: path.join(unzipped, KEPT_FILE), work, base });
-  if (!kept) log(`kept captures of artifact ${found.id} were made from an older state; they are left out`);
-  return kept;
+  // marked by a run that met a refusal these captures would meet every time
+  if (await usable(rejectedName(found.id))) {
+    log(`kept captures of artifact ${found.id} were refused for good; they are left out`);
+    return null;
+  }
+  const file = await downloadKept({ api: env.GITHUB_API_URL, repository: env.GITHUB_REPOSITORY, token: env.GITHUB_TOKEN, id: found.id, folder: work });
+  const kept = await unpackKept({ file, work, base });
+  return kept && { ...kept, id: found.id };
 }
+
+const output = (line) => env.GITHUB_OUTPUT && fs.appendFileSync(env.GITHUB_OUTPUT, `${line}\n`);
 
 // Failing to keep them must not hide why the run failed.
 async function keep(work, out, { base, seedRefreshedAt }) {
   if (!env.CLOUD_KEEP || !fs.existsSync(path.join(out, 'results.json'))) return;
   try {
     const file = await packKept({ work, out, base, seedRefreshedAt, folder: env.CLOUD_KEEP });
-    const held = (await artifacts()).filter((a) => !a.expired).reduce((sum, a) => sum + a.size_in_bytes, 0);
     const size = fs.statSync(file).size;
-    if (held + size > KEPT_ARTIFACT_LIMIT_BYTES) {
+    if (!keptFits(await paged('/actions/artifacts', 'artifacts'), size, ROOT)) {
       fs.rmSync(file);
-      return summary(`the captures were not kept: artifacts hold ${held} bytes, this adds ${size}, limit is ${KEPT_ARTIFACT_LIMIT_BYTES} bytes`);
+      return summary(`the captures were not kept: ${size} bytes do not fit in the free artifact storage left for them`);
     }
-    if (env.GITHUB_OUTPUT) fs.appendFileSync(env.GITHUB_OUTPUT, 'kept=true\n');
+    output(`kept=${keptName(ROOT, base)}`);
     summary(`kept the captures for the next run (${size} bytes)`);
   } catch (error) {
     summary(`the captures could not be kept: ${error.message}`);
   }
+}
+
+// The workflow uploads this mark, so that later runs capture again instead of repeating the refusal.
+function reject(id) {
+  if (!env.CLOUD_KEEP) return;
+  fs.mkdirSync(env.CLOUD_KEEP, { recursive: true });
+  fs.writeFileSync(path.join(env.CLOUD_KEEP, 'rejected.txt'), `${id}\n`);
+  output(`rejected=${rejectedName(id)}`);
+  summary('the kept captures can never be published; a later run captures again');
 }
 
 // A refusal that the same captures would meet again, so they are not kept.
@@ -323,7 +322,7 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
   const kept = await takeKept(work, pointer.set);
   if (kept) {
     ({ out, seedRefreshedAt } = kept);
-    summary('publishing the captures an earlier run kept; no site is visited');
+    summary('publishing the captures an earlier run kept; no site is captured again');
   } else {
     if (ROOT === '' && seedRefreshDue(seedRefreshedAt, new Date())) {
       const code = await inherit([repoFile('scripts/refresh-seed-queue.mjs'),
@@ -373,6 +372,7 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
   } catch (error) {
     // Captures that were already kept are still there for the next run.
     if (!kept && !error.recurs) await keep(work, out, { base: pointer.set, seedRefreshedAt });
+    if (kept && error.recurs) reject(kept.id);
     throw error;
   }
   summary(uploaded

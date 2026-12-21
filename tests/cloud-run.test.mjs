@@ -11,7 +11,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { clearTrialLeftovers, commitRun, loadState, lossProblem, movePointer, pruneSets, readPointer, saveSet, manifestOf, setIdOf, KEPT_SETS } from '../src/cloud-state.mjs';
-import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, forgetFailedHosts, minutesOfRuns, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, hasTrialHeadroom, seedRefreshDue, skipReason, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, forgetFailedHosts, minutesOfJobs, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, hasTrialHeadroom, seedRefreshDue, skipReason, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
 import { createB2Storage, md5Of } from '../src/storage.mjs';
 import { setWriter, writerOf, MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW } from '../src/writer.mjs';
 import { freshTestStore } from './support/test-store.mjs';
@@ -321,26 +321,30 @@ globalThis.Date = class extends Real { constructor(...a) { super(...(a.length ? 
       const since = decodeURIComponent(req.url).match(/created=>=([\d-]+)/)?.[1];
       const listed = since && again.created_at.slice(0, 10) >= since ? [again] : [];
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(req.url.includes('/attempts/') ? first : { total_count: listed.length, workflow_runs: listed }));
+      const jobs = [first, again].map((run) => ({ run_id: run.id, run_attempt: run.run_attempt, status: run.status, started_at: run.run_started_at, completed_at: run.updated_at }));
+      res.end(JSON.stringify(req.url.includes('/jobs') ? { total_count: jobs.length, jobs } : { total_count: listed.length, workflow_runs: listed }));
     },
   });
   assert.match(result.stdout, /running; 90 workflow minutes used/, result.stderr);
 });
 
-// The captain chose to stay free (issue #106): CI's minutes come out of the same free 2,000, so they count too.
-test('the minutes of every workflow in the repository count toward the month\'s limit', async (t) => {
+// Issue #106: stay inside the free 2,000 minutes. CI's come out of the same allowance, and GitHub bills each of its
+// three side-by-side jobs.
+test('the minutes of every job of every workflow count toward the month\'s limit', async (t) => {
   const now = new Date();
-  // 1,600 minutes of CI, started this month whatever the day
-  const ci = { id: 7, name: 'CI', status: 'completed', run_attempt: 1, run_started_at: now.toISOString(), updated_at: new Date(now.getTime() + 1600 * 60_000).toISOString() };
+  const after = (minutes) => new Date(now.getTime() + minutes * 60_000).toISOString();
+  // one CI run, started this month whatever the day: 600 minutes on the clock, 1,800 billed
+  const ci = { id: 7, name: 'CI', status: 'completed', run_attempt: 1, run_started_at: now.toISOString(), updated_at: after(600) };
+  const jobs = [1, 2, 3].map((id) => ({ id, run_id: 7, run_attempt: 1, status: 'completed', conclusion: 'success', started_at: now.toISOString(), completed_at: after(600) }));
   const result = await command(t, 'gate', {
     answer: (req, res) => {
       if (!req.url.startsWith('/repos/')) return s3(req, res, { objects: { 'state/pointer.json': '{"publishedAt":"2026-01-01T00:00:00Z"}', 'published/writer.json': '{"writer":"workflow"}' } });
       const listed = req.url.includes('/workflows/') ? [] : [ci];
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ total_count: listed.length, workflow_runs: listed }));
+      res.end(JSON.stringify(req.url.includes('/jobs') ? { total_count: jobs.length, jobs } : { total_count: listed.length, workflow_runs: listed }));
     },
   });
-  assert.match(result.stdout, /skipped: 1600 workflow minutes used this month/, result.stderr);
+  assert.match(result.stdout, /skipped: 1800 workflow minutes used this month/, result.stderr);
 });
 
 // The approved 9 GB ceiling: a trial writes only after a grant found room while no live write was under way.
@@ -552,18 +556,21 @@ test('a run is skipped after a publish within 18 hours and at the cost limits, w
 });
 
 test('each job attempt counts its minutes rounded up, running ones so far', () => {
-  const run = (id, from, to, status = 'completed') => ({ id, status, run_started_at: `2026-01-01T${from}Z`, updated_at: `2026-01-01T${to}Z` });
-  const runs = [run(1, '00:00:00', '00:30:01'), run(2, '01:00:00', '01:00:20'), run(3, '02:00:00', '02:10:00', 'in_progress')];
+  const job = (id, from, to, status = 'completed') => ({ run_id: id, run_attempt: 1, status, started_at: `2026-01-01T${from}Z`, completed_at: status === 'completed' ? `2026-01-01T${to}Z` : null });
+  const jobs = [job(1, '00:00:00', '00:30:01'), job(2, '01:00:00', '01:00:20'), job(3, '02:00:00', null, 'in_progress')];
   const now = new Date('2026-01-01T02:04:30Z');
-  assert.equal(minutesOfRuns(runs, { now }), 37);
-  assert.equal(minutesOfRuns(runs, { currentRunId: 3, now }), 32);
+  assert.equal(minutesOfJobs(jobs, { now }), 37);
+  assert.equal(minutesOfJobs(jobs, { currentRunId: 3, now }), 32);
+  // a skipped job, and one still waiting for a runner, are not billed
+  const unbilled = [{ ...job(5, '00:00:00', '00:00:00'), conclusion: 'skipped' }, job(6, '00:00:00', null, 'queued')];
+  assert.equal(minutesOfJobs([...jobs, ...unbilled], { now }), 37);
   // a second attempt of run 2 is under way: its first attempt was billed
-  const attempts = [...runs, { ...run(2, '00:00:00', '00:03:00'), run_attempt: 1 }, { ...run(2, '02:00:00', '02:00:00', 'in_progress'), run_attempt: 2 }];
-  assert.equal(minutesOfRuns(attempts, { currentRunId: 2, currentAttempt: 2, now }), 31 + 1 + 3 + 5);
-  // last month's run, re-run this month: only the attempt that ran this month is billed to it
-  const rerun = [{ ...run(4, '00:00:00', '00:09:00'), run_started_at: '2025-12-31T23:00:00Z', updated_at: '2025-12-31T23:09:00Z' },
-    { ...run(4, '01:00:00', '01:04:00'), run_attempt: 2 }];
-  assert.equal(minutesOfRuns(rerun, { now, since: new Date('2026-01-01T00:00:00Z') }), 4);
+  const attempts = [...jobs, job(2, '00:00:00', '00:03:00'), { ...job(2, '02:00:00', null, 'in_progress'), run_attempt: 2 }];
+  assert.equal(minutesOfJobs(attempts, { currentRunId: 2, currentAttempt: 2, now }), 31 + 1 + 3 + 5);
+  // last month's job of a run re-run this month: only the attempt that ran this month is billed to it
+  const rerun = [{ ...job(4, '00:00:00', '00:09:00'), started_at: '2025-12-31T23:00:00Z', completed_at: '2025-12-31T23:09:00Z' },
+    { ...job(4, '01:00:00', '01:04:00'), run_attempt: 2 }];
+  assert.equal(minutesOfJobs(rerun, { now, since: new Date('2026-01-01T00:00:00Z') }), 4);
 });
 
 test('new sites are searched once per week, from Monday in Bangkok', () => {

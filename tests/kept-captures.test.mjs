@@ -11,8 +11,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { KEPT_ARTIFACT_LIMIT_BYTES, newestKept } from '../src/kept-captures.mjs';
+import { KEPT_ARTIFACT_LIMIT_BYTES, KEPT_TRIAL_SHARE_BYTES, keptFits, keptName, newestKept } from '../src/kept-captures.mjs';
 import { freshTestStore } from './support/test-store.mjs';
+import { PUBLISHED_BY } from '../src/library-publish.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const canBlur = Boolean(process.env.PUBLISHER_PYTHON);
@@ -39,7 +40,7 @@ async function listen(t, answer) {
 async function world(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kept-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const it = { dir, objects: new Map(), artifacts: [], zip: null, visits: 0, capAfterVisit: false };
+  const it = { dir, objects: new Map(), artifacts: [], zips: new Map(), downloads: 0, visits: 0, capAfterVisit: false };
 
   const sitePort = await listen(t, (req, res) => {
     if (req.url === '/robots.txt') { res.writeHead(404); return res.end(); }
@@ -53,9 +54,12 @@ async function world(t) {
   const answer = (req, res, body) => {
     const url = new URL(req.url, 'http://stand-in');
     if (url.pathname.startsWith('/repos/')) {
-      if (url.pathname.endsWith('/zip')) { res.writeHead(200); return res.end(it.zip); }
+      const download = /\/artifacts\/(\d+)\/zip$/.exec(url.pathname);
+      if (download) { it.downloads++; res.writeHead(200); return res.end(it.zips.get(Number(download[1]))); }
+      const named = url.searchParams.get('name');
+      const listed = it.artifacts.filter((a) => !named || a.name === named);
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ total_count: it.artifacts.length, artifacts: it.artifacts }));
+      return res.end(JSON.stringify({ total_count: listed.length, artifacts: listed }));
     }
     const listing = url.searchParams.has('versions') ? 'Version' : url.searchParams.has('list-type') ? 'Contents' : null;
     if (listing) {
@@ -119,23 +123,25 @@ async function world(t) {
           CLOUD_WORK: runner, CLOUD_KEEP: keep, GITHUB_OUTPUT: output, CAPTURE_LIMIT: '1',
         },
       }).then(({ stdout, stderr }) => ({ failed: false, stdout, stderr }), (error) => ({ failed: true, stdout: error.stdout, stderr: error.stderr }));
-      return { ...result, keptFile: path.join(keep, 'kept-captures.tar.gz'), output: fs.readFileSync(output, 'utf8') };
+      return { ...result, keptFile: path.join(keep, 'kept-captures.tar.gz'), markFile: path.join(keep, 'rejected.txt'), output: fs.readFileSync(output, 'utf8') };
     } finally {
       await store.close();
     }
   };
-  // What actions/upload-artifact does with the file the run kept.
-  it.upload = (file, { id = 1, branch = 'main' } = {}) => {
+  // What actions/upload-artifact does with a file, under the name the run's output gives it.
+  it.upload = (run, key, file) => {
+    const name = new RegExp(`^${key}=(.+)$`, 'm').exec(run.output)[1];
+    const id = it.artifacts.length + 1;
     const zip = path.join(dir, `artifact-${id}.zip`);
     execFileSync('zip', ['-qj', zip, file]);
-    it.zip = fs.readFileSync(zip);
-    it.artifacts = [{ id, name: 'kept-captures', expired: false, size_in_bytes: it.zip.length, created_at: '2026-01-02T00:00:00Z',
-      workflow_run: { head_branch: branch, repository_id: 1, head_repository_id: 1 } }];
+    it.zips.set(id, fs.readFileSync(zip));
+    it.artifacts.push({ id, name, expired: false, size_in_bytes: it.zips.get(id).length, created_at: `2026-01-02T00:00:0${id}Z`,
+      workflow_run: { head_branch: 'main', repository_id: 1, head_repository_id: 1 } });
   };
   return it;
 }
 
-test('captures a refused publish keeps are published by the next run, once, without visiting the site again', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
+test('captures a refused publish keeps are published by the next run, once, without capturing the site again', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
   const it = await world(t);
   const before = it.json('state/pointer.json');
 
@@ -143,14 +149,14 @@ test('captures a refused publish keeps are published by the next run, once, with
   const refused = await it.run();
   assert.equal(refused.failed, true);
   assert.match(refused.stderr, /cap exceeded/);
-  assert.match(refused.output, /^kept=true$/m);
+  assert.match(refused.output, /^kept=kept-captures-s1$/m);
   assert.deepEqual(it.json('state/pointer.json'), before);
   assert.deepEqual(it.json('published/library.json').products, []);
   const visits = it.visits;
   assert.ok(visits);
 
   it.capAfterVisit = false;
-  it.upload(refused.keptFile);
+  it.upload(refused, 'kept', refused.keptFile);
   const next = await it.run();
   assert.equal(next.failed, false, next.stderr);
   assert.equal(it.visits, visits);
@@ -161,10 +167,11 @@ test('captures a refused publish keeps are published by the next run, once, with
   assert.notEqual(after.set, before.set);
   assert.ok(Date.parse(after.publishedAt) > Date.parse(before.publishedAt), 'the 18-hour rule counts this publish');
 
-  // the artifact is still there, but what it was made from is no longer the newest state
+  // the artifact is still there, but what it was made from is no longer the newest state: it is not even asked for
+  const downloads = it.downloads;
   const later = await it.run();
   assert.equal(later.failed, false, later.stderr);
-  assert.match(later.stdout, /made from an older state/);
+  assert.equal(it.downloads, downloads);
   assert.equal(it.json('published/library.json').screens.length, library.screens.length);
 });
 
@@ -175,8 +182,48 @@ test('captures are not kept once artifacts would pass the free storage', { skip:
   const result = await it.run();
   assert.equal(result.failed, true);
   assert.match(result.stdout, /were not kept/);
-  assert.doesNotMatch(result.output, /kept=true/);
+  assert.doesNotMatch(result.output, /^kept=/m);
   assert.equal(fs.existsSync(result.keptFile), false);
+});
+
+// Issue #106: kept captures that can never be published must not stop every later run until they expire.
+test('captures refused for good are marked, and a later run captures again', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
+  const it = await world(t);
+  it.capAfterVisit = true;
+  const refused = await it.run();
+  it.capAfterVisit = false;
+  it.upload(refused, 'kept', refused.keptFile);
+  // the live library now lists a screen the kept database does not have, so publishing from it would lose it
+  const live = { sample: false, sampleNote: null, flavors: [], products: [{ id: 'gone.invalid', domain: 'gone.invalid' }],
+    screens: [{ id: 'gone', productId: 'gone.invalid', pageUrl: 'https://gone.invalid/', publishedBy: PUBLISHED_BY, versions: [{ id: 'gone@1' }] }] };
+  const bytes = Buffer.from(JSON.stringify(live));
+  it.objects.set('published/library.json', bytes);
+  it.objects.set('state/pointer.json', Buffer.from(JSON.stringify({ ...it.json('state/pointer.json'), libraryMd5: md5(bytes) })));
+
+  const replay = await it.run();
+  assert.equal(replay.failed, true);
+  assert.match(replay.stderr, /would disappear/);
+  assert.match(replay.output, /^rejected=kept-rejected-1$/m);
+  it.upload(replay, 'rejected', replay.markFile);
+
+  const visits = it.visits;
+  const downloads = it.downloads;
+  const after = await it.run();
+  assert.equal(it.downloads, downloads);
+  assert.ok(it.visits > visits, after.stderr);
+});
+
+// Issue #106: nothing is charged. A live and a trial run are admitted against the same listing when they overlap.
+test('a live and a trial run admitted at once cannot together pass the limit', () => {
+  const live = KEPT_ARTIFACT_LIMIT_BYTES - KEPT_TRIAL_SHARE_BYTES;
+  assert.equal(keptFits([], live, ''), true);
+  assert.equal(keptFits([], live + 1, ''), false);
+  assert.equal(keptFits([], KEPT_TRIAL_SHARE_BYTES, 'trial/'), true);
+  assert.equal(keptFits([], KEPT_TRIAL_SHARE_BYTES + 1, 'trial/'), false);
+  const other = [{ name: 'check', expired: false, size_in_bytes: live }];
+  assert.equal(keptFits(other, KEPT_TRIAL_SHARE_BYTES + 1, 'trial/'), false);
+  const trial = [{ name: keptName('trial/', 's1'), expired: false, size_in_bytes: KEPT_TRIAL_SHARE_BYTES }];
+  assert.equal(keptFits(trial, live, ''), true, 'a trial\'s artifact does not take the live share');
 });
 
 test('only an unexpired artifact of this branch of this repository is taken, the newest first', () => {
