@@ -64,6 +64,22 @@ const isThaiPage = (host, page) =>
   || /^th\b/.test(page.lang || '')
   || (thaiRatio([page.title, page.description].filter(Boolean).join(' ')) ?? 0) >= THAI_TITLE_RATIO;
 
+// Runs `work` on each item, `limit` at a time, and yields the answers in the items' order. The next item starts as soon as
+// any running one ends. In fixed groups, each group would take as long as its slowest site.
+async function* inOrder(items, limit, work) {
+  const started = [];
+  let stopped = false;
+  const startNext = () => {
+    if (!stopped && started.length < items.length) started.push(work(items[started.length]).finally(startNext));
+  };
+  for (let n = 0; n < limit; n++) startNext();
+  try {
+    for (let n = 0; n < items.length; n++) yield await started[n];
+  } finally {
+    stopped = true;
+  }
+}
+
 export async function buildSeedList({
   cruxOrigins,
   probe,
@@ -94,13 +110,14 @@ export async function buildSeedList({
 
   const probeStats = { tried: 0, errors: 0, sampleError: null };
   const tryProbe = async (origin) => {
-    probeStats.tried++;
     try {
       return await probe(origin);
     } catch (error) {
       probeStats.errors++;
       probeStats.sampleError ??= `${origin}: ${error.message}`;
       return null;
+    } finally {
+      probeStats.tried++; // once it has ended: one still under way would hide a network that is down
     }
   };
   const failIfProbesAreDown = () => {
@@ -111,23 +128,24 @@ export async function buildSeedList({
   const buckets = new Map(CATEGORIES.map((category) => [category, []]));
   const quotaFull = () => CATEGORIES.every((category) => buckets.get(category).length >= perCategory)
     && [...buckets.values()].reduce((n, list) => n + list.length, 0) >= total;
+  const addPage = (domain, row, page) => {
+    if (!page || !isThaiPage(hostOf(row.origin), page)) return;
+    const category = assignCategory({ domain, ...page }, overrides);
+    if (category === EXCLUDED) return;
+    if (hostOf(row.origin).replace(/^www\./, '') !== domain) onSourceAddress({ domain, sourceAddress: row.origin });
+    buckets.get(checkCategory(category, `rules for ${domain}`)).push({
+      domain, name: page.siteName || domain, category, kinds: ['website'], source: 'crux', cruxRank: row.rank,
+    });
+  };
   const toScan = [...origins].filter(([domain]) => !seeds.has(domain)).slice(0, scanLimit);
 
-  for (let start = 0; start < toScan.length && !quotaFull(); start += concurrency) {
-    const batch = toScan.slice(start, start + concurrency);
-    const pages = await Promise.all(batch.map(([, row]) => tryProbe(row.origin)));
-    batch.forEach(([domain, row], i) => {
-      const page = pages[i];
-      if (!page || !isThaiPage(hostOf(row.origin), page)) return;
-      const category = assignCategory({ domain, ...page }, overrides);
-      if (category === EXCLUDED) return;
-      if (hostOf(row.origin).replace(/^www\./, '') !== domain) onSourceAddress({ domain, sourceAddress: row.origin });
-      buckets.get(checkCategory(category, `rules for ${domain}`)).push({
-        domain, name: page.siteName || domain, category, kinds: ['website'], source: 'crux', cruxRank: row.rank,
-      });
-    });
+  let scanned = 0;
+  for await (const page of inOrder(toScan, concurrency, ([, row]) => tryProbe(row.origin))) {
+    const [domain, row] = toScan[scanned++];
+    addPage(domain, row, page);
     failIfProbesAreDown();
-    onProgress({ scanned: Math.min(start + concurrency, toScan.length), of: toScan.length, probeErrors: probeStats.errors });
+    onProgress({ scanned, of: toScan.length, probeErrors: probeStats.errors });
+    if (quotaFull()) break;
   }
 
   const picked = [];
