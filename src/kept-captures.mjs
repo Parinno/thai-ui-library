@@ -13,8 +13,10 @@ export const KEPT_ARTIFACT_LIMIT_BYTES = 400 * 1024 ** 2;
 // A live and a trial run are in separate concurrency groups and can be admitted at once, so neither takes the
 // other's room: this much of the limit is the trial's.
 export const KEPT_TRIAL_SHARE_BYTES = 100 * 1024 ** 2;
-// Left free on each side for the marks that retire kept captures, which are uploaded without being counted first.
+// The captures leave this much of their side free, for the marks that retire kept captures.
 export const KEPT_MARK_ROOM_BYTES = 1024 ** 2;
+// An artifact is counted as the zip GitHub wraps around the file, which adds this much at most to one file.
+const ZIP_BYTES = 4096;
 const META = 'kept.json';
 
 // The state set is in the name, so captures made from an older state are never even downloaded. A trial's captures
@@ -25,12 +27,13 @@ const prefix = (root) => (root ? TRIAL_PREFIX : 'kept-');
 export const keptName = (root, set) => `${prefix(root)}captures-${set}`;
 export const rejectedName = (root, id) => `${prefix(root)}rejected-${id}`;
 
-export function keptFits(artifacts, size, root) {
+// `room` is what has to stay free afterwards: a mark passes 0, since the room is there for it.
+export function keptFits(artifacts, size, root, room = KEPT_MARK_ROOM_BYTES) {
   const held = artifacts.filter((a) => !a.expired);
-  const bytes = (list) => list.reduce((sum, a) => sum + a.size_in_bytes, 0) + size;
+  const bytes = (list) => list.reduce((sum, a) => sum + a.size_in_bytes, 0) + size + ZIP_BYTES;
   const trial = held.filter((a) => a.name.startsWith(TRIAL_PREFIX));
-  if (root) return bytes(trial) <= KEPT_TRIAL_SHARE_BYTES - KEPT_MARK_ROOM_BYTES && bytes(held) <= KEPT_ARTIFACT_LIMIT_BYTES - KEPT_MARK_ROOM_BYTES;
-  return bytes(held.filter((a) => !trial.includes(a))) <= KEPT_ARTIFACT_LIMIT_BYTES - KEPT_TRIAL_SHARE_BYTES - KEPT_MARK_ROOM_BYTES;
+  if (root) return bytes(trial) <= KEPT_TRIAL_SHARE_BYTES - room && bytes(held) <= KEPT_ARTIFACT_LIMIT_BYTES - room;
+  return bytes(held.filter((a) => !trial.includes(a))) <= KEPT_ARTIFACT_LIMIT_BYTES - KEPT_TRIAL_SHARE_BYTES - room;
 }
 
 const tar = (args) => promisify(execFile)('tar', args, { env: { ...process.env, COPYFILE_DISABLE: '1' } });

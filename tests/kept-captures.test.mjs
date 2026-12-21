@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { KEPT_ARTIFACT_LIMIT_BYTES, KEPT_MARK_ROOM_BYTES, KEPT_TRIAL_SHARE_BYTES, keptFits, keptName, newestKept, rejectedName } from '../src/kept-captures.mjs';
+import { KEPT_ARTIFACT_LIMIT_BYTES, keptFits, keptName, newestKept, rejectedName } from '../src/kept-captures.mjs';
 import { freshTestStore } from './support/test-store.mjs';
 import { PUBLISHED_BY } from '../src/library-publish.mjs';
 
@@ -199,6 +199,14 @@ test('captures refused for good are marked, and a later run captures again', { s
   it.objects.set('published/library.json', bytes);
   it.objects.set('state/pointer.json', Buffer.from(JSON.stringify({ ...it.json('state/pointer.json'), libraryMd5: md5(bytes) })));
 
+  // artifacts that hold the whole live share leave no free room for a mark
+  it.artifacts.push({ id: 9, name: 'check', expired: false, size_in_bytes: 300 * 1024 ** 2, created_at: '2026-01-02T00:00:00Z' });
+  const full = await it.run();
+  assert.match(full.stderr, /would disappear/);
+  assert.match(full.stdout, /no free artifact storage is left to mark them/);
+  assert.doesNotMatch(full.output, /^rejected=/m);
+  it.artifacts.pop();
+
   const replay = await it.run();
   assert.equal(replay.failed, true);
   assert.match(replay.stderr, /would disappear/);
@@ -212,19 +220,27 @@ test('captures refused for good are marked, and a later run captures again', { s
   assert.ok(it.visits > visits, after.stderr);
 });
 
-// Issue #106: nothing is charged. A live and a trial run are admitted against the same listing when they overlap, and
-// a mark is uploaded without being admitted, so each side leaves room for it.
+// Issue #106: nothing is charged. Of 400 MB of artifacts a trial has 100, and on each side the captures leave 1 MB for
+// marks. A live and a trial run are admitted against the same listing when they overlap.
 test('a live and a trial run admitted at once cannot together pass the limit', () => {
-  const live = KEPT_ARTIFACT_LIMIT_BYTES - KEPT_TRIAL_SHARE_BYTES - KEPT_MARK_ROOM_BYTES;
-  const share = KEPT_TRIAL_SHARE_BYTES - KEPT_MARK_ROOM_BYTES;
-  assert.equal(keptFits([], live, ''), true);
-  assert.equal(keptFits([], live + 1, ''), false);
-  assert.equal(keptFits([], share, 'trial/'), true);
-  assert.equal(keptFits([], share + 1, 'trial/'), false);
-  const other = [{ name: 'check', expired: false, size_in_bytes: live + KEPT_MARK_ROOM_BYTES }];
-  assert.equal(keptFits(other, share + 1, 'trial/'), false);
-  const trial = [keptName('trial/', 's1'), rejectedName('trial/', 1)].map((name) => ({ name, expired: false, size_in_bytes: share / 2 }));
-  assert.equal(keptFits(trial, live, ''), true, 'a trial\'s captures and marks do not take the live share');
+  const MB = 1024 ** 2;
+  const held = (name, size) => ({ name, expired: false, size_in_bytes: size });
+  // GitHub counts the zip it wraps around a file, so a file that exactly fills the room is too big
+  for (const [root, room] of [['', 299 * MB], ['trial/', 99 * MB]]) {
+    assert.equal(keptFits([], room, root), false);
+    assert.equal(keptFits([], room - 4096, root), true);
+  }
+  assert.equal(keptFits([held('check', 300 * MB + 1)], 99 * MB - 4096, 'trial/'), false, 'the two sides share one limit');
+
+  // each side's captures fill their part, and marks of both are already there
+  const marks = [held(rejectedName('', 1), 200), held(rejectedName('trial/', 2), 200)];
+  const full = [held(keptName('', 's1'), 299 * MB - 4096), held(keptName('trial/', 's1'), 99 * MB - 4096), ...marks];
+  for (const root of ['', 'trial/']) {
+    assert.equal(keptFits(full, 100, root, 0), true, 'a mark still fits');
+    assert.equal(keptFits(full, MB, root, 0), false, 'but nothing past its own part');
+  }
+  assert.equal(keptFits([held('check', 300 * MB - 100)], 100, '', 0), false, 'no mark past the limit');
+  assert.equal(keptFits([held(rejectedName('trial/', 2), 100 * MB)], 299 * MB - 4096, ''), true, 'a trial\'s marks do not take the live part');
 });
 
 test('only an unexpired artifact of this branch of this repository is taken, the newest first', () => {

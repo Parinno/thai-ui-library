@@ -220,12 +220,21 @@ async function keep(work, out, { base, seedRefreshedAt }) {
 }
 
 // The workflow uploads this mark, so that later runs capture again instead of repeating the refusal.
-function reject(id) {
+async function reject(id) {
   if (!env.CLOUD_KEEP) return;
-  fs.mkdirSync(env.CLOUD_KEEP, { recursive: true });
-  fs.writeFileSync(path.join(env.CLOUD_KEEP, 'rejected.txt'), `${id}\n`);
-  output(`rejected=${rejectedName(ROOT, id)}`);
-  summary('the kept captures can never be published; a later run captures again');
+  try {
+    fs.mkdirSync(env.CLOUD_KEEP, { recursive: true });
+    const file = path.join(env.CLOUD_KEEP, 'rejected.txt');
+    fs.writeFileSync(file, `${id}\n`);
+    // Without the mark, later runs repeat the refusal until the captures expire. A charge would be worse.
+    if (!keptFits(await paged('/actions/artifacts', 'artifacts'), fs.statSync(file).size, ROOT, 0)) {
+      return summary('the kept captures can never be published, but no free artifact storage is left to mark them');
+    }
+    output(`rejected=${rejectedName(ROOT, id)}`);
+    summary('the kept captures can never be published; a later run captures again');
+  } catch (error) {
+    summary(`the kept captures could not be marked: ${error.message}`);
+  }
 }
 
 // A refusal that the same captures would meet again, so they are not kept.
@@ -373,7 +382,7 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
   } catch (error) {
     // Captures that were already kept are still there for the next run.
     if (!kept && !error.recurs) await keep(work, out, { base: pointer.set, seedRefreshedAt });
-    if (kept && error.recurs) reject(kept.id);
+    if (kept && error.recurs) await reject(kept.id);
     throw error;
   }
   summary(uploaded
