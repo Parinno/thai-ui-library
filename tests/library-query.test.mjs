@@ -321,8 +321,11 @@ test('asking about one section reads no other section once the library has been 
   }));
   const watched = createLibraryQuery({ ...library, screens });
   const oldest = 'example-bank.test__funds__desktop__t0'; // the last one a search through the list would reach
-  watched.getSection({ access: 'public', id: oldest });
-  for (const ask of ['getSection', 'getSectionSize', 'getSectionSource']) {
+  const asks = ['getSection', 'getSectionSize', 'getSectionSource'];
+  // The library is read once for each index, by the first question that needs it, so every question is asked once
+  // first: about another site's Section, so that work repeated for each Section or site still shows up below.
+  for (const ask of asks) watched[ask]({ access: 'public', id: 'example-gov.test__login__mobile__t0' });
+  for (const ask of asks) {
     read.clear();
     watched[ask]({ access: 'public', id: oldest });
     assert.deepEqual([...read].filter((id) => id !== oldest), [], ask);
