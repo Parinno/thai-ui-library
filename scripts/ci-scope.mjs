@@ -1,6 +1,7 @@
-// Decides whether CI runs its checks. ci.yml runs this first and skips the checks when it prints run=false.
-// Checks are skipped for a Markdown or docs-only change, and on main when the tree a merged pull request
-// ran with CI passing is exactly main's tree. Any doubt runs the checks.
+// Decides which CI checks run. ci.yml runs this first and gates each group of steps on its output.
+// Nothing runs for a Markdown or docs-only change, or on main when the tree a merged pull request
+// ran with CI passing is exactly main's tree. The Node tests skip a gallery-only change, and the gallery
+// checks skip a collector-only change. Any doubt runs everything.
 
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
@@ -8,20 +9,34 @@ import { pathToFileURL } from 'node:url';
 
 const DOCS_ONLY = [/^[^/]+\.md$/, /^docs\//];
 const ZERO_SHA = /^0+$/;
+const NOTHING = { node: false, gallery: false };
+const EVERYTHING = { node: true, gallery: true };
 
 export function isDocsOnly(files) {
   return files.length > 0 && files.every((file) => DOCS_ONLY.some((pattern) => pattern.test(file)));
 }
 
+function onlyUnder(files, directory) {
+  return files.length > 0 && files.every((file) => file.startsWith(`${directory}/`));
+}
+
 // pulls: the merged pull requests that produced this push, each with the tree of its head and whether CI passed on that head.
 export function decide({ event, changedFiles, mainTree, pulls }) {
   if (changedFiles && isDocsOnly(changedFiles)) {
-    return { run: false, reason: 'only Markdown or docs changed' };
+    return { ...NOTHING, reason: 'only Markdown or docs changed' };
   }
   if (event === 'push' && pulls.some((pull) => pull.ciPassed && pull.tree === mainTree)) {
-    return { run: false, reason: "main's tree is one a merged pull request already passed CI with" };
+    return { ...NOTHING, reason: "main's tree is one a merged pull request already passed CI with" };
   }
-  return { run: true, reason: 'checks needed, or the change could not be read' };
+  if (changedFiles && onlyUnder(changedFiles, 'gallery')) {
+    // The Node tests import nothing under gallery/ (tests/ci-scope.test.mjs keeps that true).
+    return { node: false, gallery: true, reason: 'only gallery changed' };
+  }
+  if (changedFiles && onlyUnder(changedFiles, 'collector')) {
+    // The gallery imports nothing under collector/ (tests/ci-scope.test.mjs keeps that true).
+    return { node: true, gallery: false, reason: 'only collector changed' };
+  }
+  return { ...EVERYTHING, reason: changedFiles ? 'code changed' : 'changed files could not be read' };
 }
 
 async function github(path, token) {
@@ -62,6 +77,11 @@ function changedFiles(base, head) {
   }
 }
 
+function writeOutputs({ node, gallery }) {
+  if (!process.env.GITHUB_OUTPUT) return;
+  appendFileSync(process.env.GITHUB_OUTPUT, `node=${node}\ngallery=${gallery}\ninstall=${node || gallery}\n`);
+}
+
 async function main() {
   const event = process.env.GITHUB_EVENT_NAME;
   const base = event === 'push' ? process.env.BEFORE_SHA : process.env.BASE_SHA;
@@ -78,15 +98,15 @@ async function main() {
     }
   }
 
-  const { run, reason } = decide({ event, changedFiles: files, mainTree, pulls });
-  console.log(`run=${run}: ${reason}`);
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `run=${run}\n`);
+  const { node, gallery, reason } = decide({ event, changedFiles: files, mainTree, pulls });
+  console.log(`node=${node} gallery=${gallery}: ${reason}`);
+  writeOutputs({ node, gallery });
 }
 
-// Any failure here must leave the checks running, so the scope step never fails the job itself.
+// Any failure here must leave every check running, so the scope step never fails the job itself.
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((error) => {
     console.warn(`Could not decide the scope, so the checks run: ${error.message}`);
-    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'run=true\n');
+    writeOutputs(EVERYTHING);
   });
 }
