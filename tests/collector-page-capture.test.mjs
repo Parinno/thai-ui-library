@@ -76,7 +76,7 @@ test('a slide-out menu parked off screen stays closed, so the shot is the page a
 
 // Intent: THUL-34's answer, a Thai home page for th.uptodown.com at both sizes. Its shot came out blank.
 test('the close button of a menu parked beside the screen is not pressed', async () => {
-  const record = await take('/parked-panel', 'desktop', 'news');
+  const record = await take('/parked-panel', 'mobile', 'news');
   assert.equal(record.shot, 'ok');
   assert.deepEqual(record.blankSections, []);
 });
