@@ -24,7 +24,12 @@ flowchart TD
   load --> pg[("Postgres<br/>service container")]
   load --> seed["seed refresh<br/>first run of the week"]
   seed --> new["collector, MODE=new<br/>12 sites, 40 min"]
-  new --> shot{"each page shot:<br/>address new for the site,<br/>not wholly blank?"}
+  new --> thai{"home page in Thai,<br/>or a .th site?"}
+  thai -->|yes| shot
+  thai -->|"no, or no usable page"| address{"public Thai home at the address<br/>the seed refresh found, or at th.?"}
+  address -->|yes| shot
+  address -->|no| strike["strike<br/>nothing is captured"]
+  shot{"each page shot:<br/>address new for the site,<br/>not wholly blank?"}
   shot -->|no| dropped["no shot kept<br/>results.json says why"]
   new -->|"none of 5 or more taken"| alert
   new --> backfill["collector, MODE=backfill<br/>12 sites, 12 min"]
@@ -138,9 +143,12 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 - A page that scrolls inside a container instead of the document is grown to the container's height, only when the document itself does not scroll and the container is on screen, so parked menus stay closed.
 - After a shot, each Section it would be cut into is checked. A blank one is at least 97% one colour with at most 0.2% ink (`src/blank-section.mjs`). If any is blank the page is shot once more after 5 s. A shot that is still wholly blank is deleted (`shot: blank`).
 - Only one collector holds `state/capture-batch.lock` at a time. The workflow runs new, then backfill.
-- A `robots.txt` that answers 5xx, or that gives no answer at the domain or at `www.`, closes the site: no page is loaded. It counts as a transient hard fail (a strike), not a denial; a backfill host gets no strike. A missing `robots.txt` (4xx) allows everything.
+- A `robots.txt` that answers 5xx, or that gives no answer at the domain or at `www.`, closes that address: no page is loaded from it. It counts as a transient hard fail (a strike), not a denial; a backfill host gets no strike. A missing `robots.txt` (4xx) allows everything.
 - The weekly refresh queues a site by its domain alone. When the domain gives no answer (no address, no connection, a bad certificate or a timeout), the collector asks `www.` of the same domain, and if that answers, the site is captured from there under the `robots.txt` it finds there (`collector/site-address.mjs`). Any HTTP status is an answer, so a refusal or a server error on the domain never sends the collector to `www.`.
-- When a site gives no answer at either address, the collector asks public DNS (1.1.1.1, then 8.8.8.8) about both names before it counts a strike (`collector/own-side-fault.mjs`). There is no strike when the computer's lookup failed but public DNS finds the name, or when public DNS cannot be reached either. The site is still not loaded, the run record says `no strike` and why, and a later day tries again. A name public DNS does not find, and a server that drops the connection while public DNS answers, still get the strike.
+- Some sites have their Thai pages at another address. For a new site, the collector looks for one when the home page gives a 5xx, another 4xx that is not a refusal or no answer, and when a site outside `.th` opens in another language (under 10% Thai letters). It tries the address the seed refresh found the site at (`sourceAddress` in the queue line), then `th.<domain>`, and captures the site from the first that is a public Thai home page under that address's own `robots.txt`: in Thai, no login form on screen and at least 25 different links. A site whose `sourceAddress` starts with a bare number (`24431605434.`) was found through an advert. It counts as having no Thai address, because such sites answer at `th.` in machine translation. The Product and its shots keep the site's domain as their name. A refusal or a near-empty page at the home page never leads to another address.
+- A site outside `.th` that opens in another language and has no such Thai address is not captured. It gets a strike (`not-thai`). A `.th` site may be in any language.
+- The weekly refresh probes each site at its best-ranked address in the Chrome list. When it finds a Thai page there and the address is neither the domain nor `www.`, the address goes into the queue line as `sourceAddress`, also for a site already in the queue.
+- When a site gives no answer at an address, the collector asks public DNS (1.1.1.1, then 8.8.8.8) about each silent name before it counts a strike (`collector/own-side-fault.mjs`). There is no strike when the computer's lookup failed but public DNS finds the name, or when public DNS cannot be reached either. The site is still not loaded, the run record says `no strike` and why, and a later day tries again. A name public DNS does not find, and a server that drops the connection while public DNS answers, still get the strike.
 - The collector keeps each home page's title, description and first 6,000 characters of text in `results.json`, for the exclusion check.
 - Every run writes a record to `state/runs/<runId>.json` with its status (`success`, `partial`, or a failure), counts, heartbeat, and free disk. Exit 2 means `partial` and is a normal outcome.
 

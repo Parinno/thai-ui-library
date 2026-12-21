@@ -99,6 +99,15 @@ test('new mode takes queue hosts that are not in the ledger, up to the limit', (
   assert.equal(skipped.captured, 1);
 });
 
+// Intent: issue #93. The seed step knows where a site's Thai pages are, and the collector must hear it.
+test('the address the seed step found a site at goes with the site', () => {
+  const lines = ['{"url":"https://webike.net/","host":"webike.net","source":"crux","sourceAddress":"https://thai.webike.net"}'];
+  const webike = { host: 'webike.net', url: 'https://webike.net/', sourceAddress: 'https://thai.webike.net' };
+  assert.deepEqual(selectSites(lines, noSkips, { mode: 'new', limit: 1 }).sites, [webike]);
+  const ledger = { 'webike.net': { capturedOn: '2026-11-01', kinds: {}, complete: false } };
+  assert.deepEqual(selectSites(lines, { ...noSkips, ledger }, { mode: 'backfill', limit: 1 }).sites, [webike]);
+});
+
 test('backfill takes only ledger hosts that are not complete, least recently backfilled first', () => {
   const ledger = {
     'a.co.th': { capturedOn: '2026-11-01', kinds: { home: 'https://a.co.th/' }, complete: true },

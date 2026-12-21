@@ -11,7 +11,7 @@ $0 plan: Playwright screenshots + CSV/JSON metrics only. **No** Anthropic Batch 
 | `collector/collect.mjs` | Queue-driven capture, scheduled or by hand (`collector/README.md`) |
 | `scripts/analyze-capture.mjs` | Summarize a results.json |
 | `scripts/refresh-seed-queue.mjs` | Weekly seed refresh: runs the seed builder and appends new hosts to the live queue |
-| `~/thai-ui-library-data/seed/queue.jsonl` | The live queue the collector reads and the weekly refresh grows (`{"url","host","source"}` or bare URL); not in git |
+| `~/thai-ui-library-data/seed/queue.jsonl` | The live queue the collector reads and the weekly refresh grows (`{"url","host","source","sourceAddress"?}` or bare URL); not in git |
 | `data/seed/queue.jsonl` | Frozen starting queue (459 hosts). Nothing writes it; `collect.mjs` still defaults to it |
 | `data/blocklist.txt` | Domains to skip (takedowns) |
 | `data/quarantine.txt` | Hosts to skip that are not takedowns, kept by hand; the scheduled jobs read it, nothing writes it |
@@ -33,7 +33,7 @@ The Grok Bot routines are retired (Parin decided 2026-11-07). launchd owns both 
 
 ## Weekly seed refresh
 
-Runs `scripts/build-seed.mjs --dry-run` (CrUX Thailand top list plus `data/seed/clusters.jsonl`; nothing goes to Postgres, so the job needs no Docker), then merges the result into the live queue: existing lines keep their order, new hosts go on the end, blocklisted hosts and hosts already in the queue are not added, and the file is replaced by rename. The collector reads the queue once at the start of a run, so a refresh during a run does not disturb it and takes no lock. Each new line's URL is `https://<domain>/`; a site that answers only at `www.` is captured from there (`SPEC.md`, Capture).
+Runs `scripts/build-seed.mjs --dry-run` (CrUX Thailand top list plus `data/seed/clusters.jsonl`; nothing goes to Postgres, so the job needs no Docker), then merges the result into the live queue: existing lines keep their order and gain only a `sourceAddress`, new hosts go on the end, blocklisted hosts and hosts already in the queue are not added, and the file is replaced by rename. The collector reads the queue once at the start of a run, so a refresh during a run does not disturb it and takes no lock. Each new line's URL is `https://<domain>/`; a site that answers only at `www.` is captured from there. `sourceAddress` is the address the refresh found the site at, when that is neither the domain nor `www.`; the collector may take the site's Thai pages from it (`SPEC.md`, Capture).
 
 ```bash
 node scripts/refresh-seed-queue.mjs --queue /tmp/queue-copy.jsonl --crux-dir /tmp/crux   # try it on a copy

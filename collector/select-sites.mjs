@@ -8,41 +8,45 @@ export function hostOf(u) {
 
 export const inDomainList = (list, host) => [...list].some((b) => host === b || host.endsWith('.' + b));
 
-function queueUrls(lines) {
-  const urls = new Map();
+// The queue by host: { host, url, sourceAddress }, the last only when the seed step found the site at another address (src/seed-queue-merge.mjs).
+function readQueue(lines) {
+  const queued = new Map();
   for (const t of lines) {
     let url = t;
-    try { const j = JSON.parse(t); url = j.url || j.home || j.origin || t; } catch {}
+    let sourceAddress;
+    try { const j = JSON.parse(t); url = j.url || j.home || j.origin || t; ({ sourceAddress } = j); } catch {}
     if (!/^https?:\/\//i.test(url)) url = 'https://' + url.replace(/^\/\//, '');
     const host = hostOf(url);
-    if (host && !urls.has(host)) urls.set(host, url);
+    if (host && !queued.has(host)) queued.set(host, { host, url, ...(sourceAddress && { sourceAddress }) });
   }
-  return urls;
+  return queued;
 }
 
-// skip: { blocklist, quarantine, ledger, doneToday }. Returns { sites: [{ host, url }], skipped }.
+// skip: { blocklist, quarantine, ledger, doneToday }. Returns { sites: [{ host, url, sourceAddress }], skipped }.
 export function selectSites(lines, skip, { mode, limit }) {
-  const urls = queueUrls(lines);
+  const queue = readQueue(lines);
   const skipped = { blocked: 0, quarantined: 0, captured: 0, complete: 0, noHome: 0, doneToday: 0 };
   const sites = [];
-  const consider = (host, url, counter) => {
+  const consider = (site, counter) => {
+    const { host } = site;
     if (inDomainList(skip.blocklist, host)) { skipped.blocked++; return; }
     if (inDomainList(skip.quarantine, host)) { skipped.quarantined++; return; }
     if (counter) { skipped[counter]++; return; }
     if (skip.doneToday.has(host)) { skipped.doneToday++; return; }
-    sites.push({ host, url });
+    sites.push(site);
   };
   if (mode === 'new') {
-    for (const [host, url] of urls) {
+    for (const site of queue.values()) {
       if (sites.length >= limit) break;
-      consider(host, url, skip.ledger[host] ? 'captured' : null);
+      consider(site, skip.ledger[site.host] ? 'captured' : null);
     }
   } else if (mode === 'backfill') {
     const order = Object.entries(skip.ledger).sort(([, a], [, b]) => (a.lastBackfillOn ?? '').localeCompare(b.lastBackfillOn ?? '') || a.capturedOn.localeCompare(b.capturedOn));
     for (const [host, entry] of order) {
       if (sites.length >= limit) break;
-      const url = entry.kinds.home || urls.get(host);
-      consider(host, url, entry.complete ? 'complete' : !url ? 'noHome' : null);
+      const queued = queue.get(host);
+      const url = entry.kinds.home || queued?.url;
+      consider({ ...queued, host, url }, entry.complete ? 'complete' : !url ? 'noHome' : null);
     }
   } else throw new Error(`unknown mode: ${mode}`);
   return { sites, skipped };

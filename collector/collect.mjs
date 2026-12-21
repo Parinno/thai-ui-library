@@ -31,11 +31,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DELAY_MS, sleep, slug, robotsAllows, capture, isBlocked, classifyBlock, blockReason, pickPages, addressKey } from './page-capture.mjs';
+import { DELAY_MS, sleep, robotsAllows, capture, isBlocked, classifyBlock, blockReason, pickPages, addressKey } from './page-capture.mjs';
 import { entryAfterCapture, migrateLedger, readResultsFile } from './ledger.mjs';
-import { hostOf, selectSites } from './select-sites.mjs';
+import { selectSites } from './select-sites.mjs';
 import { ownSideFault } from './own-side-fault.mjs';
-import { findSiteAddress } from './site-address.mjs';
+import { findSiteAddress, findThaiAddress, isThaiSite } from './site-address.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
@@ -283,8 +283,8 @@ const isDuplicate = (r) => !isBlocked(r) && r.shot === 'duplicate';
 
 // Loads the home page and returns its links. A new site takes the home page's desktop capture here, so its
 // shots are real. A backfill only reads the links: the home page was captured before and is not captured again.
-async function loadHome(browser, home, results, backfill, outcome, deadline) {
-  const options = backfill ? { linksOnly: true } : { collectLinks: true };
+async function loadHome(browser, host, home, results, backfill, outcome, deadline) {
+  const options = { site: host, shotsDir: SHOTS, ...(backfill ? { linksOnly: true } : { collectLinks: true }) };
   // The browser's error names the address it was asked for, not the one a redirect led to.
   let unansweredBy = new URL(home).hostname;
   const watch = (context) => context.on('requestfailed', (request) => {
@@ -293,7 +293,7 @@ async function loadHome(browser, home, results, backfill, outcome, deadline) {
   browser.on('context', watch);
   let h;
   for (let attempt = 0; ; attempt++) {
-    h = await capture(browser, home, 'desktop', 'home', { ...options, shotsDir: SHOTS });
+    h = await capture(browser, home, 'desktop', 'home', options);
     outcome.attempts = attempt + 1;
     const kind = classifyBlock(h);
     if (kind !== 'transient' || attempt >= TRANSIENT_RETRIES || Date.now() > deadline) break;
@@ -307,57 +307,74 @@ async function loadHome(browser, home, results, backfill, outcome, deadline) {
   return h;
 }
 
-// entry is the ledger entry of a backfill host; undefined for a new site.
-async function captureSite(browser, knownHome, results, entry) {
-  const backfill = !!entry;
-  const have = entry?.kinds ?? {};
-  const host = hostOf(knownHome);
-  const startedAt = Date.now();
-  const deadline = startedAt + SITE_BUDGET_MS;
-  const { home, rules, unanswered } = await findSiteAddress(knownHome);
-  const site = { site: slug(home), home, mode: MODE, robotsRules: rules.length };
-  const outcome = { host, outcome: null, attempts: 0, reason: null, captured: {}, addresses: { desktop: [], mobile: [] }, complete: false };
-  // A new site that fails is dropped from today's ingest (hardFail). A backfill host already has good pages, so its failure must not hide them.
-  const markFailed = () => { if (backfill) site.backfillBlocked = true; else site.hardFail = true; };
-  log('==', site.site, backfill ? `(backfill, has ${Object.keys(have).join(',') || 'nothing'})` : '(new)');
-  if (home !== knownHome) log(`  no answer at ${knownHome}; using ${home}`);
-
+// Opens a site at one address: its robots.txt, then its home page. Returns { home, rules, h, failure }: `h` is the home page when
+// it was loaded, `failure` is why the site cannot be captured there, { kind, reason, unanswered }, with the kinds of classifyBlock.
+async function openSite({ home, rules, unanswered }, loadHomePage) {
   if (rules.unavailable) {
     // Not a refusal by the site, so at most a strike (quarantined on the third) and not the immediate quarantine of a denial.
-    markFailed();
-    outcome.outcome = 'failed';
-    const alsoOnWww = unanswered.slice(1).map((silence) => `; ${silence.host}: ${silence.error}`);
-    outcome.reason = `robots.txt unavailable: ${rules.unavailable}${alsoOnWww.join('')}`;
-    if (!backfill) await strikeIfSiteAtFault(host, 'transient', outcome.reason, unanswered, site, outcome);
-    return { site, outcome };
+    const alsoSilent = unanswered.slice(1).map((silence) => `; ${silence.host}: ${silence.error}`);
+    return { home, rules, failure: { kind: 'transient', reason: `robots.txt unavailable: ${rules.unavailable}${alsoSilent.join('')}`, unanswered } };
   }
-  if (!robotsAllows(rules, home)) {
-    markFailed();
-    site.deniedBy = 'robots.txt';
-    outcome.outcome = 'denied';
-    outcome.reason = 'robots.txt disallows the home page';
-    site.hardFailCount = recordHardFail(host, 'denied', outcome.reason);
-    return { site, outcome };
-  }
-
-  const h = await loadHome(browser, home, results, backfill, outcome, deadline);
-  const links = h.links || [];
-  delete h.links;
-  // kept on the site so the exclusion rule can read the home page, which a backfill does not add to results
-  site.homeReading = { title: h.title, description: h.description, keywords: h.keywords, textSample: h.textSample };
-  if (!backfill) results.push(h);
-
+  if (!robotsAllows(rules, home)) return { home, rules, failure: { kind: 'denied', reason: 'robots.txt disallows the home page', unanswered: [] } };
+  const h = await loadHomePage(home);
   const kind = classifyBlock(h);
-  site.mainBlocked = !backfill && !!kind;
-  if (kind) {
-    // blocked: stop here, take no more pages from this site today
-    markFailed();
-    site.blockKind = kind;
-    outcome.outcome = kind === 'denied' ? 'denied' : 'failed';
-    outcome.reason = `${kind}: ${blockReason(h)}`;
+  if (!kind) return { home, rules, h };
+  const silent = h.unansweredBy ? [{ host: h.unansweredBy, error: blockReason(h) }] : [];
+  return { home, rules, h, failure: { kind, reason: blockReason(h), unanswered: silent } };
+}
+
+// Opens a site at the address findSiteAddress gives, or at its Thai address when that one has no usable page or is not in Thai.
+// A refusal is final, so it never leads to another address. Neither does a near-empty page, which may be a bot check.
+// A foreign site with no Thai address to go to is a failure, `not-thai`, so it stays out of the library.
+async function openSiteInThai(browser, { host, url, sourceAddress }, loadHomePage) {
+  const opened = await openSite(await findSiteAddress(url), loadHomePage);
+  const stays = opened.failure ? ['denied', 'thin'].includes(opened.failure.kind) : isThaiSite(host, opened.h);
+  if (stays) return opened;
+  const { kind, reason, unanswered } = opened.failure ?? { kind: 'not-thai', reason: 'the home page is not in Thai', unanswered: [] };
+  const thai = await findThaiAddress(browser, opened.home, sourceAddress);
+  if (thai.home) {
+    log(`  ${kind}: ${reason} at ${opened.home}; using ${thai.home}`);
+    await sleep(DELAY_MS);
+    return openSite(thai, loadHomePage);
+  }
+  return { ...opened, failure: { kind, reason: [reason, ...thai.problems].join('; '), unanswered: [...unanswered, ...thai.unanswered] } };
+}
+
+// entry is the ledger entry of a backfill host; undefined for a new site.
+async function captureSite(browser, queued, results, entry) {
+  const { host, url: knownHome } = queued;
+  const backfill = !!entry;
+  const have = entry?.kinds ?? {};
+  const startedAt = Date.now();
+  const deadline = startedAt + SITE_BUDGET_MS;
+  const outcome = { host, outcome: null, attempts: 0, reason: null, captured: {}, addresses: { desktop: [], mobile: [] }, complete: false };
+  log('==', host, backfill ? `(backfill, has ${Object.keys(have).join(',') || 'nothing'})` : '(new)');
+
+  const loadHomePage = (url) => loadHome(browser, host, url, results, backfill, outcome, deadline);
+  // A site whose home page was captured stays on that address, so its pages all come from one edition of the site.
+  const { home, rules, h, failure } = have.home
+    ? await openSite(await findSiteAddress(knownHome), loadHomePage)
+    : await openSiteInThai(browser, queued, loadHomePage);
+  if (home !== knownHome) log(`  queued as ${knownHome}, opened at ${home}`);
+
+  const site = { site: host, home, mode: MODE, robotsRules: rules.length };
+  const links = h?.links || [];
+  if (h) {
+    delete h.links;
+    // kept on the site so the exclusion rule can read the home page, which a backfill does not add to results
+    site.homeReading = { title: h.title, description: h.description, keywords: h.keywords, textSample: h.textSample };
+    if (!backfill) results.push(h);
+    site.mainBlocked = !backfill && !!failure;
+    if (failure) site.blockKind = failure.kind;
+  }
+  if (failure) {
+    // A new site that fails is dropped from today's ingest (hardFail). A backfill host already has good pages, so its failure must not hide them.
+    if (backfill) site.backfillBlocked = true; else site.hardFail = true;
+    if (failure.kind === 'denied' && !h) site.deniedBy = 'robots.txt';
+    outcome.outcome = failure.kind === 'denied' ? 'denied' : 'failed';
+    outcome.reason = h ? `${failure.kind}: ${failure.reason}` : failure.reason;
     // A backfill host gets a strike only when the site says no; a hiccup just costs it one of its backfill tries.
-    const silent = h.unansweredBy ? [{ host: h.unansweredBy, error: blockReason(h) }] : [];
-    if (!backfill || kind === 'denied') await strikeIfSiteAtFault(host, kind, blockReason(h), silent, site, outcome);
+    if (!backfill || failure.kind === 'denied') await strikeIfSiteAtFault(host, failure.kind, failure.reason, failure.unanswered, site, outcome);
     return { site, outcome };
   }
 
@@ -387,7 +404,7 @@ async function captureSite(browser, knownHome, results, entry) {
     for (const vp of p.viewports) {
       if (Date.now() > deadline) { site.truncated = 'site time budget spent'; break; }
       await sleep(DELAY_MS);
-      const r = await capture(browser, p.url, vp, p.kind, { shotsDir: SHOTS, seen: seen[vp] });
+      const r = await capture(browser, p.url, vp, p.kind, { site: host, shotsDir: SHOTS, seen: seen[vp] });
       log(`  ${p.kind} ${vp} status=${r.status} h=${r.height} shot=${r.shot} ${r.error || ''}`);
       results.push(r);
       shots.push(r);
@@ -475,18 +492,18 @@ async function main() {
 
   const results = todaysResults.results;
   const sites = todaysResults.sites;
-  for (const { host, url: home } of SITES) {
+  for (const queued of SITES) {
     const gb = freeGb(OUT);
     if (gb < MIN_FREE_GB) { run.stopReason = `low_disk_mid_run: ${gb.toFixed(1)} GB < ${MIN_FREE_GB} GB`; log(`[collector] ${run.stopReason}`); break; }
     const backfill = MODE === 'backfill';
-    const { site, outcome } = await captureSite(browser, home, results, backfill ? readJson(LEDGER_FILE, {})[host] : undefined);
+    const { site, outcome } = await captureSite(browser, queued, results, backfill ? readJson(LEDGER_FILE, {})[queued.host] : undefined);
     sites.push(site);
     writeJson(RESULTS_FILE, { sites, results });
     const ledgerChange = { today: TODAY, out: OUT, runId: RUN_ID, captured: outcome.captured, addresses: outcome.addresses, complete: outcome.complete, backfill };
     if (['captured', 'unchanged'].includes(outcome.outcome) || (backfill && outcome.outcome === 'failed')) {
       // a failed backfill still counts as one of the host's tries
       const ledger = readJson(LEDGER_FILE, {});
-      ledger[host] = entryAfterCapture(ledger[host], ledgerChange);
+      ledger[queued.host] = entryAfterCapture(ledger[queued.host], ledgerChange);
       writeJson(LEDGER_FILE, ledger);
     }
     if (outcome.outcome === 'captured') run.counts.captured++;

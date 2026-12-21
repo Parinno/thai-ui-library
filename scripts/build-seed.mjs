@@ -1,5 +1,6 @@
 // Builds the run's Product list from CrUX Thailand + seed clusters and saves it to Postgres.
-//   node scripts/build-seed.mjs [--crux <file.csv[.gz]>] [--crux-dir <dir>] [--out <products.jsonl>] [--dry-run] [--scan-limit <n>]
+//   node scripts/build-seed.mjs [--crux <file.csv[.gz]>] [--crux-dir <dir>] [--out <products.jsonl>]
+//                              [--source-addresses <addresses.jsonl>] [--dry-run] [--scan-limit <n>]
 // Without --crux, downloads the latest monthly Thailand top list from github.com/zakird/crux-top-lists
 // (public CrUX data, CC BY 4.0, no account needed) into --crux-dir (default data/seed/crux/).
 // Env: DATABASE_URL (default: docker-compose database)
@@ -26,6 +27,7 @@ const { values } = parseArgs({
     blocklist: { type: 'string', default: path.join(DATA, 'blocklist.txt') },
     overrides: { type: 'string', default: path.join(DATA, 'seed/category-overrides.txt') },
     out: { type: 'string' },
+    'source-addresses': { type: 'string' },
     'dry-run': { type: 'boolean', default: false },
     'scan-limit': { type: 'string', default: '6000' },
     concurrency: { type: 'string', default: '24' },
@@ -57,6 +59,7 @@ async function downloadLatestThailandList() {
 const cruxFile = values.crux ? path.resolve(values.crux) : await downloadLatestThailandList();
 console.log(`CrUX list: ${path.relative(REPO_ROOT, cruxFile)}`);
 
+const sourceAddresses = [];
 const products = await buildSeedList({
   cruxOrigins: parseCruxCsv(readCsv(cruxFile)),
   seedEntries: parseSeedEntries(readIfExists(values.seeds)),
@@ -65,6 +68,7 @@ const products = await buildSeedList({
   probe: createHttpProbe(),
   scanLimit: Number(values['scan-limit']),
   concurrency: Number(values.concurrency),
+  onSourceAddress: (found) => sourceAddresses.push(found),
   onProgress: ({ scanned, of, probeErrors }) => {
     if (scanned % 240 === 0 || scanned === of) console.log(`probed ${scanned}/${of} (${probeErrors} probe errors skipped)`);
   },
@@ -76,7 +80,9 @@ for (const category of CATEGORIES) {
 }
 console.log(`total ${products.length}`);
 
-if (values.out) fs.writeFileSync(path.resolve(values.out), products.map((p) => JSON.stringify(p)).join('\n') + '\n');
+const writeJsonLines = (file, rows) => fs.writeFileSync(path.resolve(file), rows.map((row) => `${JSON.stringify(row)}\n`).join(''));
+if (values.out) writeJsonLines(values.out, products);
+if (values['source-addresses']) writeJsonLines(values['source-addresses'], sourceAddresses);
 
 if (!values['dry-run']) {
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL || DEFAULT_DATABASE_URL });
