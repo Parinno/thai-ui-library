@@ -346,11 +346,12 @@ export const PAGE_TIME_LIMIT_MS = 90_000;
 const BLANK_RETRY_WAIT_MS = 5000;
 
 // ---------- one capture ----------
-// opts: { site, collectLinks, linksOnly, shotsDir, seen, layouts, emptyPage, timeLimitMs }. site is the name the shot is filed
+// opts: { site, collectLinks, linksOnly, shotsDir, seen, layouts, emptyPage, timeLimitMs, warmUp }. site is the name the shot is filed
 // under (default: the address's host). linksOnly loads the page and reads its links; no shot is taken. seen holds the address
 // keys this site already has at this size: a page that ends up on one of them is not shot. With layouts (those of the pages
 // kept so far) a page that is blocked, has left its host, asks to sign in or looks like one of them is not shot either.
-// emptyPage marks a page asked for because it is empty by design: 'not-found' or 'empty-cart'.
+// emptyPage marks a page asked for because it is empty by design: 'not-found' or 'empty-cart'. warmUp is an address opened
+// first, for a site that remembers the language asked for there in a cookie.
 export async function capture(browser, url, vpName, pageKind, opts = {}) {
   const ctx = await browser.newContext({ ...VIEWPORTS[vpName], ...THAI });
   const rec = { site: opts.site ?? slug(url), url, viewport: vpName, pageKind, ...(opts.emptyPage && { emptyPage: opts.emptyPage }) };
@@ -373,6 +374,7 @@ async function capturePage(ctx, url, vpName, pageKind, opts, rec, vendors) {
   await ctx.addInitScript(PAGE_HELPERS, BLOCK_WORDS);
   const page = await ctx.newPage();
   page.on('request', (r) => { const m = /onetrust|cookiebot|cookieyes|cookiewow|pdpa\.pro|cookie-script|usercentrics|didomi|trustarc|osano|line\.me|lin\.ee|zwiz|botnoi|zendesk|tawk|intercom|facebook\.com\/plugins|chatwoot|recaptcha|hcaptcha|challenges\.cloudflare/i.exec(r.url()); if (m) vendors.add(m[0].toLowerCase()); });
+  if (opts.warmUp) await page.goto(opts.warmUp, { waitUntil: 'load', timeout: 45000 });
   const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
   rec.status = res ? res.status() : null;
   // A page that sends the browser on, or reloads itself, after it has loaded destroys what was being read: start on

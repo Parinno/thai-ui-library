@@ -12,7 +12,7 @@ It only captures. Blur, tagging, embeddings, publishing and gallery refresh happ
 
 | Mode | Label | Runs | Takes |
 |------|-------|------|-------|
-| `new` | `com.parin.thai-ui-library.collector` | 06:00 | queue hosts that are not in the ledger yet |
+| `new` | `com.parin.thai-ui-library.collector` | 06:00 | sites in `data/site-editions.tsv` not yet captured from their address there, then queue hosts that are not in the ledger yet |
 | `backfill` | `com.parin.thai-ui-library.collector-backfill` | 07:00 | ledger hosts that are not complete, least recently backfilled first; captures only pages they do not have |
 
 ## Which pages a visit takes
@@ -25,7 +25,7 @@ The two jobs share one lock and one state folder. The 07:00 job waits for the lo
 
 ### Ledger
 
-`state/captured-hosts.json`, one entry per host: `capturedOn`, `out`, `runId`, `kinds` (`{ name: url }` of the pages kept: a page kind, `not-found`, `empty-cart` or `page-<hash of the address>`), `layouts` (`{ name: hashes }` of each kept page's large blocks), `tried` (addresses opened and not wanted), `addresses` (final addresses already kept, per size), `complete`, and after a backfill `backfillRuns` and `lastBackfillOn`.
+`state/captured-hosts.json`, one entry per host: `capturedOn`, `out`, `runId`, `kinds` (`{ name: url }` of the pages kept: a page kind, `not-found`, `empty-cart` or `page-<hash of the address>`), `layouts` (`{ name: hashes }` of each kept page's large blocks), `tried` (addresses opened and not wanted), `addresses` (final addresses already kept, per size), `complete`, `edition` (the address from `data/site-editions.tsv` it was captured from), and after a backfill `backfillRuns` and `lastBackfillOn`.
 
 - Entries from before kinds existed are migrated on the first run: the kinds are read from the `results.json` of the folder in `out` (a kind counts when any viewport has a good shot). The pages are in `kinds` by URL, so a backfill never captures a page again, even under another kind. An old entry whose folder cannot be read stops the run instead of being guessed.
 - Entries from before layouts were kept are read as they are: their pages are not opened again, and the home page's layout is added by the next backfill.
@@ -51,6 +51,7 @@ Measured on this Mac: 16 to 28 s per page and viewport (load, popups, scroll, sh
 | `collect.mjs` | One run: guards, lock, mode, site loop, run record |
 | `page-capture.mjs` | Captures one page and picks a page per page kind |
 | `page-chooser.mjs` | Finds further pages in links and the sitemap, by address shape and section |
+| `../data/site-editions.tsv` | Sites captured again from their Thai address (`SPEC.md`, Capture) |
 | `select-sites.mjs` | Which sites a `new` or `backfill` run takes |
 | `site-address.mjs` | The address a site is captured from: its domain, `www.` when only that answers, or the address of its Thai pages |
 | `own-side-fault.mjs` | Whether a site that gave no answer is at fault, or this computer |

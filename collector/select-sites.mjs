@@ -1,6 +1,8 @@
 // Which sites a run takes.
 //   new:      queue hosts that are not in the ledger yet, in queue order
 //   backfill: ledger hosts that are not complete, least recently backfilled first
+// A host in data/site-editions.tsv that was not yet captured from its address there goes before the queue in `new`, and is
+// never backfilled before that: its ledger entry points at the other pages.
 // Blocklisted, quarantined and already-done-today hosts are skipped in both.
 export function hostOf(u) {
   try { return new URL(u).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; }
@@ -22,8 +24,11 @@ function readQueue(lines) {
   return queued;
 }
 
-// skip: { blocklist, quarantine, ledger, doneToday }. Returns { sites: [{ host, url, sourceAddress }], skipped }.
+// skip: { blocklist, quarantine, ledger, doneToday, editions }. Returns { sites: [{ host, url, sourceAddress, edition }], skipped };
+// `edition` is the address from data/site-editions.tsv the site is captured from.
 export function selectSites(lines, skip, { mode, limit }) {
+  const editions = skip.editions ?? new Map();
+  const isDue = (host) => editions.has(host) && (!editions.get(host).address || skip.ledger[host]?.edition !== editions.get(host).address);
   const queue = readQueue(lines);
   const skipped = { blocked: 0, quarantined: 0, captured: 0, complete: 0, noHome: 0, doneToday: 0 };
   const sites = [];
@@ -36,8 +41,13 @@ export function selectSites(lines, skip, { mode, limit }) {
     sites.push(site);
   };
   if (mode === 'new') {
+    for (const [host, { address }] of editions) {
+      if (sites.length >= limit) break;
+      if (address && isDue(host)) consider({ host, url: address, edition: address }, null);
+    }
     for (const site of queue.values()) {
       if (sites.length >= limit) break;
+      if (editions.get(site.host)?.address) continue;
       consider(site, skip.ledger[site.host] ? 'captured' : null);
     }
   } else if (mode === 'backfill') {
@@ -46,7 +56,8 @@ export function selectSites(lines, skip, { mode, limit }) {
       if (sites.length >= limit) break;
       const queued = queue.get(host);
       const url = entry.kinds.home || queued?.url;
-      consider({ ...queued, host, url }, entry.complete ? 'complete' : !url ? 'noHome' : null);
+      const edition = editions.get(host)?.address;
+      consider({ ...queued, host, url, ...(edition && { edition }) }, isDue(host) || entry.complete ? 'complete' : !url ? 'noHome' : null);
     }
   } else throw new Error(`unknown mode: ${mode}`);
   return { sites, skipped };

@@ -186,3 +186,24 @@ test('a host that is still incomplete after the last allowed backfill is marked 
   }
   assert.equal(entry.complete, true);
 });
+
+// Intent: THUL-34's answer. Sites listed in data/site-editions.tsv are captured again from their Thai address, though the
+// ledger says they are done, and their old pages are not added to meanwhile.
+test('a site with a Thai address goes before the queue until it is captured from there, and is not backfilled before', () => {
+  const editions = new Map([
+    ['my-best.com', { address: 'https://th.my-best.com/', keepOld: false }],
+    ['sec.or.th', { address: null, keepOld: false }],
+  ]);
+  const captured = (home, more) => ({ capturedOn: '2026-12-03', kinds: { home }, complete: false, ...more });
+  const queue = ['{"url":"https://new.co.th/"}', '{"url":"https://my-best.com/"}', '{"url":"https://www.sec.or.th/"}'];
+  const pick = (mode, ledger) => selectSites(queue, { blocklist: new Set(), quarantine: new Set(), doneToday: new Set(), ledger, editions }, { mode, limit: 5 })
+    .sites.map((site) => [site.host, site.url]);
+  const old = { 'my-best.com': captured('https://my-best.com/'), 'sec.or.th': captured('https://www.sec.or.th/') };
+
+  assert.deepEqual(pick('new', old), [['my-best.com', 'https://th.my-best.com/'], ['new.co.th', 'https://new.co.th/']]);
+  assert.deepEqual(pick('backfill', old), []);
+
+  const done = { ...old, 'my-best.com': captured('https://th.my-best.com/', { edition: 'https://th.my-best.com/' }) };
+  assert.deepEqual(pick('new', done), [['new.co.th', 'https://new.co.th/']]);
+  assert.deepEqual(pick('backfill', done), [['my-best.com', 'https://th.my-best.com/']]);
+});

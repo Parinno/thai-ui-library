@@ -1,0 +1,17 @@
+# Sites whose library pages are not the page a Thai visitor gets.
+# domain  old pages  Thai address
+#   hide  the pages captured any other way leave the library at the next publish
+#   keep  they stay until the Thai address has been captured
+# With no address the site is not captured again. Add one later to have it captured from there.
+my-best.com	hide	https://th.my-best.com/
+uptodown.com	hide	https://th.uptodown.com/
+tradingview.com	hide	https://th.tradingview.com/
+pathofexile.com	hide	https://th.pathofexile.com/
+piliapp.com	hide	https://th.piliapp.com/
+# Only a bot check was captured.
+skyscanner.co.th	hide
+sec.or.th	hide
+hungryhub.com	keep	https://web.hungryhub.com/th/bangkok
+busonlineticket.co.th	keep	https://www.busonlineticket.co.th/th/
+ascendtravel.com	keep	https://hotel.ascendtravel.com/?lang=th&currency=THB
+pizzahut.co.th	keep	https://www.pizzahut.co.th/?lang=th
