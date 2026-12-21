@@ -11,7 +11,10 @@ import path from 'node:path';
 const root = path.join(import.meta.dirname, '../..');
 const { ignoreCommand } = JSON.parse(fs.readFileSync(path.join(root, 'gallery/vercel.json'), 'utf8'));
 // What .vercelignore lets through is all that a build can see.
-const uploaded = fs.readFileSync(path.join(root, '.vercelignore'), 'utf8').match(/^!\/.+$/gm).map((line) => line.slice(2)).filter((name) => name !== '.git');
+const rules = fs.readFileSync(path.join(root, '.vercelignore'), 'utf8').split('\n');
+// A folder let through only to reach one inside it ("/data/*" follows "!/data") is not itself uploaded.
+const uploaded = rules.filter((rule) => rule.startsWith('!/')).map((rule) => rule.slice(2))
+  .filter((name) => name !== '.git' && !rules.includes(`/${name}/*`));
 
 // Vercel runs the command in the gallery folder: exit 0 cancels the build, exit 1 builds.
 function repository(t) {
@@ -43,13 +46,14 @@ test('a merge outside what the gallery is built from is not deployed', (t) => {
   const { commit, builds } = repository(t);
   const deployed = commit('src/library-query.mjs');
   commit('collector/collect.mjs');
+  commit('data/blocklist.txt');
   commit('SPEC.md');
   assert.equal(builds(deployed), 0);
 });
 
 test('a change to anything the gallery is built from is deployed', (t) => {
   const { commit, builds } = repository(t);
-  assert.deepEqual(uploaded, ['gallery', 'src']);
+  assert.deepEqual(uploaded, ['gallery', 'src', 'data/names']);
   for (const file of [...uploaded.map((folder) => `${folder}/page.tsx`), '.vercelignore']) {
     const deployed = commit('SPEC.md');
     commit(file);
