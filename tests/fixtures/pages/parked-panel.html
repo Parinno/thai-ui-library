@@ -1,0 +1,9 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ดาวน์โหลดแอป</title>
+<style>body { margin: 0; font: 16px sans-serif } .app { height: 120px; margin: 16px; background: #1aa3c7; color: #fff } .panel { position: fixed; top: 0; bottom: 0; left: 100%; width: 520px; background: #fff }</style>
+<div id="content"></div>
+<div id="menu-panel-id" class="panel"><p id="cross-close-menu-panel" class="close">×</p></div>
+<script>
+  for (let i = 0; i < 12; i++) content.insertAdjacentHTML('beforeend', `<div class="app">ดาวน์โหลดแอปยอดนิยมสำหรับ Android และคอมพิวเตอร์ของคุณ ${i}</div>`);
+  // as on th.uptodown.com: the panel's close button leaves the page when the panel was never opened
+  document.getElementById('cross-close-menu-panel').onclick = () => history.back();
+</script>

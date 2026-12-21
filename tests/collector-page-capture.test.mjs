@@ -27,6 +27,7 @@ const ROUTES = {
   '/slide-menu': () => page('slide-menu.html'),
   '/app-shell': () => page('app-shell.html'),
   '/next-error-after-scroll': () => page('next-error-after-scroll.html'),
+  '/parked-panel': () => page('parked-panel.html'),
   // words in the document, none of them drawn
   '/blank': () => html(`<p style="visibility:hidden">${WORDS}</p>`),
   '/': () => html(`<header><nav><a href="/about">เกี่ยวกับเรา</a> <a href="/contact">ติดต่อเรา</a></nav></header>${`<p>${WORDS}</p>`.repeat(6)}`),
@@ -73,6 +74,13 @@ test('a slide-out menu parked off screen stays closed, so the shot is the page a
   assert.deepEqual(record.blankSections, []);
 });
 
+// Intent: THUL-34's answer, a Thai home page for th.uptodown.com at both sizes. Its shot came out blank.
+test('the close button of a menu parked beside the screen is not pressed', async () => {
+  const record = await take('/parked-panel', 'desktop', 'news');
+  assert.equal(record.shot, 'ok');
+  assert.deepEqual(record.blankSections, []);
+});
+
 test('a page that scrolls inside a container on screen is grown to its full length', async () => {
   const record = await take('/app-shell', 'desktop', 'fund');
   assert.equal(record.shot, 'ok');
@@ -116,7 +124,7 @@ test('a collector run takes a redirected twin once, and takes no probe or second
   fs.utimesSync(path.join(run, 'queue.jsonl'), past, past); // the collector waits out a queue still being written
   await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
     env: { ...process.env, MODE: 'new', QUEUE_FILE: path.join(run, 'queue.jsonl'), CAPTURE_OUT: path.join(run, 'out'),
-      CAPTURE_STATE_DIR: path.join(run, 'state'), PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
+      CAPTURE_STATE_DIR: path.join(run, 'state'), PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0', SITE_EDITIONS: '/dev/null' },
   });
   const { results } = JSON.parse(fs.readFileSync(path.join(run, 'out/results.json'), 'utf8'));
   assert.deepEqual(results.map((r) => `${r.pageKind} ${r.viewport} ${r.shot}`), [

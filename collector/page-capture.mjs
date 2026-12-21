@@ -79,6 +79,8 @@ const PAGE_HELPERS = (blockWords) => {
         while (p) { if (getComputedStyle(p).position === 'fixed') { nested = true; break; } p = p.parentElement; }
         if (nested) continue;
         const r = el.getBoundingClientRect();
+        // A menu parked beside the screen is no popup: pressing its close button blanked th.uptodown.com.
+        if (r.right <= 0 || r.left >= vw) continue;
         const text = (el.innerText || '').slice(0, 400);
         const sig = (el.id + ' ' + el.className + ' ' + (el.innerHTML || '').slice(0, 3000));
         const areaFrac = (Math.min(r.right, vw) - Math.max(r.left, 0)) * (Math.min(r.bottom, vh) - Math.max(r.top, 0)) / (vw * vh);
