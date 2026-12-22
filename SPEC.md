@@ -51,6 +51,10 @@ flowchart TD
   pointer --> alert{"alert step, always:<br/>nothing new for 48 h?"}
   alert -->|yes| issue["comment on issue #73"]
 
+  merge["push to main<br/>or to a pull request"] --> built{"ignoreCommand:<br/>gallery/, src/, data/names/ or .vercelignore changed<br/>since the last deploy?"}
+  built -->|"yes, or cannot<br/>be compared"| gallery
+  built -->|no| kept["no deploy<br/>the CDN keeps its images"]
+
   b2 -->|"read-only key<br/>library.json HEAD every 5 min<br/>image bytes on a CDN miss"| gallery["Gallery on Vercel<br/>thai-ui-library.vercel.app"]
   gallery -->|"save library.json<br/>when it changed"| saved[("Vercel Runtime Cache<br/>last library.json")]
   saved -->|"first request of<br/>a new process"| gallery
@@ -74,6 +78,7 @@ flowchart TD
 | Image and library store | B2 bucket `thai-ui-library-parin`, `published/` | Written by upload | `src/storage.mjs` |
 | Gallery | Vercel project `thai-ui-library` | Per page request | `gallery/`, `src/library-query.mjs` |
 | Name lists | In the repository, built into the gallery | Changed by pull request | `data/names/`, `src/page-names.mjs`, `src/site-name.mjs` |
+| Gallery deploy | Vercel, from the Git connection | A commit that changes what the gallery is built from | `gallery/vercel.json` |
 
 The Mac's launchd jobs (`launchd/`, `collector/launchd/`, `scripts/after-collector.mjs`) are stopped before the handover. The code stays as the fallback. Its data service and publisher pins move together: `scripts/blur_worker.py` stops at import with an older publisher. The two sides must never publish at once: two databases would each drop the other's entries, so the writer marker below lets only one of them.
 
@@ -171,6 +176,12 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 - New Screen images are WebP at the cut tile's pixel size: the full image at quality 80, the public one (at most 720 px wide) at quality 75. Raw shots stay JPEG. Images published earlier stay `.jpg` and are not converted, so readers open both.
 - Image keys are content hashes (`images/<variant>/<sha256>.<ext>`), so the same image is never stored twice. The staging directory only has to hold files written in this run. Images already on B2 stay there; upload never deletes an object.
 
+### Deploy
+
+- Vercel's CDN cache is separate for each deployment, so after a deploy every image is read from B2 again on its first request. A browser keeps the images it already has.
+- `ignoreCommand` in `gallery/vercel.json` cancels the build when nothing under `gallery/`, `src/`, `data/names/` or `.vercelignore` (all that a build can see) changed since the last successful deployment of that branch. `.vercelignore` keeps `.git`, because Vercel applies that file before it runs the command. It builds on a branch's first deployment, on a redeploy of the same commit, and when the last deployed commit cannot be compared, such as one outside Vercel's 10-commit clone.
+- A change made only in the Vercel project (an environment variable, say) is picked up by a redeploy with "Use project's Ignore Build Step" unchecked, or by the next commit that deploys.
+
 ### Upload and serve
 
 - Credentials are GitHub Actions secrets: a key limited to this bucket (list, read, write, delete), and for trials a key limited to `trial/`. Vercel uses `thai-ui-library-vercel-ro` (read only, `published/` only). The master key is never used by code and never goes to GitHub.
@@ -206,6 +217,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 | Bad host | A refusal or 3 hard fails puts a host on the runner's Thai-connection list |
 | Unwanted content | Adult, gambling and piracy sites are skipped before cutting (the exclusion check) |
 | Refusal unknown | An unreadable `robots.txt` closes the site |
+| Image reads after a deploy | A commit that changes nothing the gallery is built from does not deploy, so the CDN keeps its images |
 | Takedown | `data/blocklist.txt` hosts are never captured or published |
 | Storage cost | Writers stop at 9 GB, counting every stored version and, while a trial allowance exists, the full share of `trial/`; a trial stops when `trial/` holds 1 GB, and needs an allowance that found room for it |
 
