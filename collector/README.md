@@ -8,23 +8,28 @@ It only captures. Blur, tagging, embeddings, publishing and gallery refresh happ
 
 ## Two jobs
 
-`MODE` is required. Each job takes up to `LIMIT` sites (default 15, at most 50) and captures a site as its home page plus up to 11 more pages, one per page kind, on desktop and mobile.
+`MODE` is required. Each job takes up to `LIMIT` sites (default 15, at most 50) and adds at most 10 pages to each, on desktop and mobile, until a site has 30.
 
 | Mode | Label | Runs | Takes |
 |------|-------|------|-------|
 | `new` | `com.parin.thai-ui-library.collector` | 06:00 | queue hosts that are not in the ledger yet |
-| `backfill` | `com.parin.thai-ui-library.collector-backfill` | 07:00 | ledger hosts that are not complete, least recently backfilled first; captures only the kinds they are missing |
+| `backfill` | `com.parin.thai-ui-library.collector-backfill` | 07:00 | ledger hosts that are not complete, least recently backfilled first; captures only pages they do not have |
 
-The page kinds, in the order they are picked: `fund` (product list), `product` (one product page), `pricing`, `account` (open an account, get started), `faq`, `contact`, `news` (news or blog list), `article` (one article), `about`, `careers`, `promotions`. `fund` and `account` keep their old names because Screens already exist under them. Links in the header, nav and footer win over body links; Thai and English text and paths both match. Sign-in, register, PDF, other-host and robots.txt-disallowed links are never opened, nor are cookie, privacy or terms pages.
+## Which pages a visit takes
+
+The home page comes first, then one page per page kind, in this order: `fund` (product list), `product` (one product page), `pricing`, `account` (open an account, get started), `faq`, `contact`, `news` (news or blog list), `article` (one article), `about`, `careers`, `promotions`. `fund` and `account` keep their old names because Screens already exist under them. Links in the header, nav and footer win over body links; Thai and English text and paths both match. Sign-in, register, PDF, other-host and robots.txt-disallowed links are never opened, nor are cookie, privacy or terms pages.
+
+Then come the empty pages, then pages found in links and the sitemap, kept only when their layout is new. `SPEC.md` (Capture) has the rules and the limits.
 
 The two jobs share one lock and one state folder. The 07:00 job waits for the lock (checks every 60 s, up to 4 h, `LOCK_WAIT_MIN`) and then runs; if the wait runs out it logs why and exits `lock_contention`. Both write to the same `captures/<date>` folder and have different run IDs, so the after-collector picks each run up on its own.
 
 ### Ledger
 
-`state/captured-hosts.json`, one entry per host: `capturedOn`, `out`, `runId`, `kinds` (`{ kind: url }` of the pages already captured), `addresses` (final addresses already kept, per size), `complete`, and after a backfill `backfillRuns` and `lastBackfillOn`.
+`state/captured-hosts.json`, one entry per host: `capturedOn`, `out`, `runId`, `kinds` (`{ name: url }` of the pages kept: a page kind, `not-found`, `empty-cart` or `page-<hash of the address>`), `layouts` (`{ name: hashes }` of each kept page's large blocks), `tried` (addresses opened and not wanted), `addresses` (final addresses already kept, per size), `complete`, and after a backfill `backfillRuns` and `lastBackfillOn`.
 
 - Entries from before kinds existed are migrated on the first run: the kinds are read from the `results.json` of the folder in `out` (a kind counts when any viewport has a good shot). The pages are in `kinds` by URL, so a backfill never captures a page again, even under another kind. An old entry whose folder cannot be read stops the run instead of being guessed.
-- A host is `complete` when every page found on its home page was captured and the site budget did not run out, so a site with few links is not revisited. A host that is still incomplete after 3 backfill runs is marked complete.
+- Entries from before layouts were kept are read as they are: their pages are not opened again, and the home page's layout is added by the next backfill.
+- A host is `complete` when it has 30 pages, or no link or no new layout was left and no page failed. A host that is still incomplete after 3 backfill runs is marked complete.
 - A backfill reloads the home page only to read its links. It takes no shot and adds no record for it. A backfill that is blocked adds no strike unless the site says no (denied), and never hides the pages the host already has.
 
 ## What a capture keeps
@@ -36,14 +41,15 @@ The two jobs share one lock and one state folder. The 07:00 job waits for the lo
 
 ## Timing
 
-Measured on this Mac: 16 to 28 s per page and viewport (load, popups, scroll, shot, 3 s delay). A full site is about 24 captures plus the links load: 7 to 12 minutes. 15 sites take 2 to 3 hours. `SITE_BUDGET_MS` is 25 minutes per site (twice the slow case) and `WATCHDOG_MIN` is 270, so the 07:00 backfill, which waits at most 240 minutes from 07:00, always gets the lock before the 06:00 run's watchdog could end it (10:30).
+Measured on this Mac: 16 to 28 s per page and viewport (load, popups, scroll, shot, 3 s delay). A full visit is about 20 captures plus the links load and the pages opened and not kept: 6 to 10 minutes. Beyond the page kinds and empty pages a visit stops at its share of the run's time (`WATCHDOG_MIN` over the sites left), and a new site's first visit at 3 minutes. `SITE_BUDGET_MS` is 25 minutes per site (twice the slow case) and `WATCHDOG_MIN` is 270, so the 07:00 backfill, which waits at most 240 minutes from 07:00, always gets the lock before the 06:00 run's watchdog could end it (10:30).
 
 ## Files
 
 | Path | What |
 |------|------|
 | `collect.mjs` | One run: guards, lock, mode, site loop, run record |
-| `page-capture.mjs` | Captures one page and picks the pages of a site |
+| `page-capture.mjs` | Captures one page and picks a page per page kind |
+| `page-chooser.mjs` | Finds further pages in links and the sitemap, by address shape and section |
 | `select-sites.mjs` | Which sites a `new` or `backfill` run takes |
 | `site-address.mjs` | The address a site is captured from: its domain, `www.` when only that answers, or the address of its Thai pages |
 | `own-side-fault.mjs` | Whether a site that gave no answer is at fault, or this computer |

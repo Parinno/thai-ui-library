@@ -55,8 +55,9 @@ export function inDomainList(list, host) {
 
 // The collector's own "blocked" rule (collector/page-capture.mjs isBlocked).
 export function isBlockedRecord(record) {
-  return Boolean(record.error || (record.status && record.status >= 400) || record.blockText
-    || (record.textLen !== undefined && record.textLen < 200));
+  const designed = record.emptyPage === 'not-found' && [404, 410].includes(record.status);
+  const thin = record.emptyPage ? record.linkCount === 0 : record.textLen !== undefined && record.textLen < 200;
+  return Boolean(record.error || (record.status >= 400 && !designed) || record.blockText || thin);
 }
 
 // The collector's device profiles (collector/page-capture.mjs VIEWPORTS). A shot can be wider than the viewport when the page overflows.
@@ -121,6 +122,11 @@ export function knownShotHashes(folders) {
   return hashes;
 }
 
+// The library lists a page by its title. A not-found page's own is often empty or the site's name, which reads like any
+// other page, so the pages captured empty on purpose are named for what they are.
+const EMPTY_PAGE_TITLES = { 'not-found': '404 Not Found', 'empty-cart': 'Empty cart' };
+export const pageTitleOf = (record) => EMPTY_PAGE_TITLES[record.emptyPage] ?? record.title ?? null;
+
 function captureFacts(captureName, captureDir, file, record, size, capturedAt, rawKey) {
   return {
     folder: captureName,
@@ -130,10 +136,11 @@ function captureFacts(captureName, captureDir, file, record, size, capturedAt, r
     pageKind: record.pageKind,
     url: record.url,
     finalUrl: record.finalUrl ?? null,
-    title: record.title ?? null,
+    title: pageTitleOf(record),
     lang: record.lang ?? null,
     status: record.status ?? null,
     shot: record.shot,
+    emptyPage: record.emptyPage ?? null,
     viewport: record.viewport,
     device: { ...DEVICE_PROFILE[record.viewport], imageWidth: size.width, imageHeight: size.height },
     capturedAt,

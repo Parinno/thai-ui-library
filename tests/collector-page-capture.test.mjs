@@ -106,7 +106,8 @@ test('a collector run takes a redirected twin once, and takes no probe or second
   assert.deepEqual(results.map((r) => `${r.pageKind} ${r.viewport} ${r.shot}`), [
     'home desktop ok', 'home mobile ok',
     'contact desktop ok', 'contact mobile ok',
-    'about desktop duplicate', 'about mobile duplicate',
+    // the other size of a page already taken is not loaded; the server's bare 404 is not a designed page
+    'about desktop duplicate', 'not-found desktop blocked',
   ]);
   assert.deepEqual(fs.readdirSync(path.join(run, 'out/shots')).sort(), [
     '127.0.0.1__contact__desktop.jpg', '127.0.0.1__contact__mobile.jpg',
@@ -114,6 +115,6 @@ test('a collector run takes a redirected twin once, and takes no probe or second
   ]);
   const ledger = JSON.parse(fs.readFileSync(path.join(run, 'state/captured-hosts.json'), 'utf8'));
   const [entry] = Object.values(ledger);
-  assert.deepEqual(Object.keys(entry.kinds).sort(), ['about', 'contact', 'home']);
+  assert.deepEqual(Object.keys(entry.kinds).sort(), ['contact', 'home']);
   assert.deepEqual(entry.addresses.mobile.map((url) => new URL(url).pathname), ['/', '/about']);
 });
