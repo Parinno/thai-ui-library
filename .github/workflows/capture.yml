@@ -93,6 +93,7 @@ jobs:
           PG_CONTAINER: ${{ job.services.postgres.id }}
           PUBLISHER_PYTHON: python
           CLOUD_KEEP: ${{ runner.temp }}/kept
+          UNLISTED_NAMES_FILE: ${{ runner.temp }}/unlisted-names.txt
         run: node scripts/cloud-run.mjs run
       - name: Keep the captures that could not be published
         if: failure() && steps.capture.outputs.kept != ''
@@ -109,6 +110,16 @@ jobs:
           name: ${{ steps.capture.outputs.rejected }}
           path: ${{ runner.temp }}/kept/rejected.txt
           retention-days: 3
+      - name: Keep the names with no line
+        # For the weekly name read (docs/agents/weekly-names.md). After the publish, and never failing the run.
+        if: steps.capture.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: unlisted-names-${{ github.run_id }}
+          path: ${{ runner.temp }}/unlisted-names.txt
+          if-no-files-found: ignore
+          retention-days: 90
       - name: Alert when nothing new has been published
         # Of the trials only the drill comments, and only once its deliberate failure happened.
         if: always() && (github.ref == 'refs/heads/main' || (startsWith(github.ref_name, 'tmp/capture-drill') && steps.capture.outputs.drill == 'reached'))
