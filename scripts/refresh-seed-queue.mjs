@@ -34,7 +34,10 @@ try {
   const addressesFile = path.join(scratch, 'source-addresses.jsonl');
   const builderArgs = ['--dry-run', '--out', productsFile, '--source-addresses', addressesFile, '--blocklist', path.resolve(values.blocklist), '--crux-dir', path.resolve(values['crux-dir'])];
   for (const name of ['seeds', 'overrides', 'crux']) if (values[name]) builderArgs.push(`--${name}`, path.resolve(values[name]));
-  execFileSync(process.execPath, [path.join(HERE, 'build-seed.mjs'), ...builderArgs], { stdio: 'inherit' });
+  // Name lookups share 4 threads unless this says otherwise when the process starts. With 24 probes at once, a few names that are
+  // slow to look up hold up the rest until their time limit, and sites that do answer are lost.
+  const env = { ...process.env, UV_THREADPOOL_SIZE: '32' };
+  execFileSync(process.execPath, [path.join(HERE, 'build-seed.mjs'), ...builderArgs], { stdio: 'inherit', env });
 
   const products = parseSeedEntries(fs.readFileSync(productsFile, 'utf8'));
   const sourceAddresses = parseSeedEntries(fs.readFileSync(addressesFile, 'utf8'));

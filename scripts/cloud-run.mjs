@@ -26,12 +26,14 @@ import { parseArgs, promisify } from 'node:util';
 import { ALERT_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, hasTrialHeadroom, alertDue, collectorEnv, forgetFailedHosts, hoursSince, minutesOfJobs, seedRefreshDue, skipReason } from '../src/cloud-gates.mjs';
 import { downloadKept, keptFits, keptName, newestKept, packKept, rejectedName, unpackKept } from '../src/kept-captures.mjs';
 import { MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW, assertWriter, setWriter, unclaimedWriter, writerOf } from '../src/writer.mjs';
+import { runScript } from '../src/run-script.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoFile = (name) => path.join(REPO, name);
 const env = process.env;
 const ROOT = env.B2_ROOT ?? '';
 const UNCLAIMED = unclaimedWriter(ROOT);
+const SEED_REFRESH_LIMIT_MIN = 15; // the job has 90 minutes, and the capture after it takes up to 52
 const LABELS = ['collector', 'collector-backfill', 'seed-refresh', 'data-service-after-collector'].map((name) => `com.parin.thai-ui-library.${name}`);
 
 const log = (line) => console.log(`[cloud-run] ${line}`);
@@ -121,15 +123,6 @@ async function gate() {
   if (env.GITHUB_OUTPUT) fs.appendFileSync(env.GITHUB_OUTPUT, `run=${reason ? 'false' : 'true'}\n`);
 }
 
-function inherit(args, extra, { timeoutMin } = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, args, { cwd: REPO, env: { ...env, ...extra }, stdio: 'inherit' });
-    const timer = timeoutMin && setTimeout(() => child.kill('SIGTERM'), timeoutMin * 60_000);
-    child.on('error', reject);
-    child.on('close', (code) => { clearTimeout(timer); resolve(code); });
-  });
-}
-
 // pg_dump and pg_restore must match the server's major version, so they run inside its container.
 function postgres(args, { input, output }) {
   if (!env.PG_CONTAINER) throw new Error('set PG_CONTAINER to the Postgres container');
@@ -164,8 +157,9 @@ function readRuns(stateDir) {
 async function capture(work, startedAt) {
   const stateDir = path.join(work, 'state');
   const out = path.join(work, 'captures', new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10));
-  const collect = (mode, limit, watchdogMin) => inherit([repoFile('collector/collect.mjs')], {
-    ...collectorEnv({ repo: REPO, work, out, mode, limit, watchdogMin }), COLLECTOR_VERSION: env.GITHUB_SHA ?? '',
+  const collect = (mode, limit, watchdogMin) => runScript([repoFile('collector/collect.mjs')], {
+    cwd: REPO,
+    env: { ...env, ...collectorEnv({ repo: REPO, work, out, mode, limit, watchdogMin }), COLLECTOR_VERSION: env.GITHUB_SHA ?? '' },
   });
   const limit = Number(env.CAPTURE_LIMIT || 12);
   await collect('new', limit, 40);
@@ -335,15 +329,17 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
     summary('publishing the captures an earlier run kept; no site is captured again');
   } else {
     if (ROOT === '' && seedRefreshDue(seedRefreshedAt, new Date())) {
-      const code = await inherit([repoFile('scripts/refresh-seed-queue.mjs'),
+      const signal = AbortSignal.timeout(SEED_REFRESH_LIMIT_MIN * 60_000);
+      const code = await runScript([repoFile('scripts/refresh-seed-queue.mjs'),
         '--queue', path.join(work, 'seed/queue.jsonl'),
         '--blocklist', repoFile('data/blocklist.txt'),
         '--seeds', repoFile('data/seed/clusters.jsonl'),
         '--overrides', repoFile('data/seed/category-overrides.txt'),
         '--crux-dir', path.join(work, 'crux'),
-      ], {}, { timeoutMin: 15 });
+      ], { cwd: REPO, signal });
       if (code === 0) seedRefreshedAt = new Date().toISOString();
-      summary(code === 0 ? 'weekly search for new sites done' : `weekly search for new sites failed (exit ${code}); it is tried again next run`);
+      const failure = signal.aborted ? `stopped after ${SEED_REFRESH_LIMIT_MIN} minutes` : `exit ${code}`;
+      summary(code === 0 ? 'weekly search for new sites done' : `weekly search for new sites failed (${failure}); it is tried again next run`);
     }
     out = await capture(work, startedAt);
   }

@@ -174,6 +174,36 @@ test('a few failing probes are skipped and counted, and the run still succeeds',
   assert.equal(progress.at(-1).probeErrors, 2);
 });
 
+// Intent: the weekly search was stopped at its 15-minute limit on GitHub on 2026-12-21, at 3120 of 6000 sites, because each group of
+// 24 probes waited for its slowest site. Here one site answers only after every other one has.
+test('a slow site holds up no other probe, and the Products keep their rank order', async () => {
+  const origins = manyOrigins(60);
+  let answered = 0;
+  let restAnswered;
+  const rest = new Promise((resolve) => { restAnswered = resolve; });
+  const probe = async (origin) => {
+    if (origin === origins[0].origin) await rest;
+    else if (++answered === origins.length - 1) restAnswered();
+    return { lang: 'th', title: 'ข่าว' };
+  };
+  const stuck = new Promise((_, reject) => { setTimeout(() => reject(new Error(`stuck after ${answered} other probes`)), 2000).unref(); });
+  const products = await Promise.race([buildSeedList({ cruxOrigins: origins, probe, concurrency: 10 }), stuck]);
+  assert.deepEqual(products.map((p) => p.domain), origins.map(({ origin }) => new URL(origin).hostname));
+});
+
+test('no more than the given number of sites is probed at once', async () => {
+  let running = 0;
+  let most = 0;
+  const probe = async () => {
+    most = Math.max(most, ++running);
+    await new Promise((resolve) => { setImmediate(resolve); });
+    running--;
+    return null;
+  };
+  await buildSeedList({ cruxOrigins: manyOrigins(60), probe, concurrency: 10 });
+  assert.equal(most, 10);
+});
+
 test('about 40 Products per category, spare slots going to the biggest categories by CrUX rank', async () => {
   // Media/News: 300 origins at rank 1000; E-commerce: 250 at rank 5000; the other ten categories: 10 each at rank 10000
   // (one has 9), plus a worse-ranked Media/News tail that must lose to the better-ranked ones.
