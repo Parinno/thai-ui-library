@@ -26,16 +26,16 @@ const BANGKOK = 7 * HOUR;
 
 export const hoursSince = (iso, now) => (now - Date.parse(iso)) / HOUR;
 
-// GitHub bills each job attempt rounded up to a whole minute; the capture workflow is one job per attempt.
-// `runs` holds one entry per attempt. This attempt is not counted: it has only just started.
-export function minutesOfRuns(runs, { currentRunId = null, currentAttempt = 1, now = new Date(), since = new Date(0) } = {}) {
-  return runs
-    .filter((run) => ['completed', 'in_progress'].includes(run.status) && run.run_started_at
-      && Date.parse(run.run_started_at) >= since.getTime()
-      && !(String(run.id) === String(currentRunId) && (run.run_attempt ?? 1) === currentAttempt))
-    .reduce((sum, run) => {
-      const end = run.status === 'completed' ? Date.parse(run.updated_at) : now.getTime();
-      return sum + Math.max(1, Math.ceil((end - Date.parse(run.run_started_at)) / 60_000));
+// GitHub bills every job attempt rounded up to a whole minute, so jobs that run side by side each count.
+// This run's attempt is not counted: it has only just started.
+export function minutesOfJobs(jobs, { currentRunId = null, currentAttempt = 1, now = new Date(), since = new Date(0) } = {}) {
+  return jobs
+    .filter((job) => ['completed', 'in_progress'].includes(job.status) && job.conclusion !== 'skipped' && job.started_at
+      && Date.parse(job.started_at) >= since.getTime()
+      && !(String(job.run_id) === String(currentRunId) && (job.run_attempt ?? 1) === currentAttempt))
+    .reduce((sum, job) => {
+      const end = job.status === 'completed' ? Date.parse(job.completed_at) : now.getTime();
+      return sum + Math.max(1, Math.ceil((end - Date.parse(job.started_at)) / 60_000));
     }, 0);
 }
 

@@ -9,7 +9,7 @@ One GitHub Actions workflow on GitHub's own machines now does the whole daily li
 - **State lives in B2**, under `state/`: a database dump and the queue and collector files, saved as a new set each run, with a pointer to the set that matches the live `library.json`. Postgres is a service container filled from the dump. Neon is still not used: the database is small and a dump adds no account.
 - **One writer.** A marker in the bucket names the side allowed to publish, the workflow or the Mac, and each checks it before writing; the workflow also refuses when the live library was written by anyone else. Going back to the Mac moves the marker and restores the latest saved state there (`SPEC.md`). B2 has no conditional write, so the marker cannot work as a lock by itself: authority moves only after the old side has ended, which for the Mac is its data service's database lock and for GitHub is a run list with nothing unfinished.
 - **Sites abroad.** Some Thai sites may not answer GitHub's machines. They go on a list that needs a Thai connection. Nothing is done to get around a block.
-- **Cost.** The repository is private, so runs use the plan's included minutes. The workflow stops itself at 1,600 minutes a month and 9 GB of storage.
+- **Cost.** The repository is private, so runs use the plan's included minutes. The workflow stops itself at 1,600 minutes a month, counted across all the repository's workflows, and at 9 GB of storage. Captures a run cannot publish are kept as an Actions artifact, inside the free artifact storage, for the next run.
 
 Considered and not taken: a self-hosted runner on the Mac (keeps the dependency that failed), a public repository (exposes the code), a rented server (monthly cost), images in git (too large).
 

@@ -13,6 +13,7 @@
 // Env: the five B2_* settings (or DATA_SERVICE_ENV_FILE), B2_ROOT ('' for production, 'trial/' for a trial),
 //   PG_CONTAINER (the Postgres container pg_dump and pg_restore run in), DATABASE_URL, CLOUD_WORK (scratch folder),
 //   DATA_ROOT (handover only) [~/thai-ui-library-data], PUBLISHED_STORE (resume-machine),
+//   CLOUD_KEEP (run: folder for captures that could not be published, for the workflow to keep),
 //   FORCE=1, CAPTURE_LIMIT [12], FAIL_FOR_DRILL=1,
 //   GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL, ALERT_ISSUE [73], ALERT_AFTER_HOURS [48].
 import { execFile, spawn } from 'node:child_process';
@@ -22,7 +23,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { ALERT_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, hasTrialHeadroom, alertDue, collectorEnv, forgetFailedHosts, hoursSince, minutesOfRuns, seedRefreshDue, skipReason } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, hasTrialHeadroom, alertDue, collectorEnv, forgetFailedHosts, hoursSince, minutesOfJobs, seedRefreshDue, skipReason } from '../src/cloud-gates.mjs';
+import { downloadKept, keptFits, keptName, newestKept, packKept, rejectedName, unpackKept } from '../src/kept-captures.mjs';
 import { MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW, assertWriter, setWriter, unclaimedWriter, writerOf } from '../src/writer.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -64,22 +66,26 @@ async function github(route, options = {}) {
   return response.json();
 }
 
+async function paged(route, key) {
+  const all = [];
+  for (let page = 1; ; page++) {
+    const body = await github(`${route}${route.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
+    all.push(...body[key]);
+    if (all.length >= body.total_count || !body[key].length) return all;
+  }
+}
+
+// Every workflow's jobs, since the free minutes are the repository's. One request for each run of the month.
 async function minutesThisMonth(now) {
   const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   // A run can be re-run for 30 days, so one created up to 31 days before the month can still bill attempts in it.
   const since = new Date(month.getTime() - 31 * 86_400_000).toISOString().slice(0, 10);
-  const runs = [];
-  for (let page = 1; ; page++) {
-    const body = await github(`/actions/workflows/capture.yml/runs?created=%3E%3D${since}&per_page=100&page=${page}`);
-    runs.push(...body.workflow_runs);
-    if (runs.length >= body.total_count || !body.workflow_runs.length) break;
+  const jobs = [];
+  for (const run of await paged(`/actions/runs?created=%3E%3D${since}`, 'workflow_runs')) {
+    // filter=all keeps the jobs of a re-run's earlier attempts, which were billed too.
+    if (Date.parse(run.updated_at) >= month.getTime()) jobs.push(...await paged(`/actions/runs/${run.id}/jobs?filter=all`, 'jobs'));
   }
-  // The list shows a run's latest attempt; earlier attempts of a re-run were billed too.
-  const earlier = [];
-  for (const run of runs) {
-    for (let attempt = 1; attempt < run.run_attempt; attempt++) earlier.push(await github(`/actions/runs/${run.id}/attempts/${attempt}`));
-  }
-  return minutesOfRuns([...runs, ...earlier], { currentRunId: env.GITHUB_RUN_ID, currentAttempt: Number(env.GITHUB_RUN_ATTEMPT || 1), now, since: month });
+  return minutesOfJobs(jobs, { currentRunId: env.GITHUB_RUN_ID, currentAttempt: Number(env.GITHUB_RUN_ATTEMPT || 1), now, since: month });
 }
 
 async function trialAllowed(state, now) {
@@ -175,6 +181,65 @@ async function capture(work, startedAt) {
   return out;
 }
 
+// What an earlier run captured from the state `base` and could not publish. A failure to fetch it ends the run:
+// publishing something newer first would leave those captures behind for good.
+async function takeKept(work, base) {
+  if (!env.GITHUB_REPOSITORY) return null;
+  const branch = (env.GITHUB_REF ?? '').replace('refs/heads/', '');
+  const artifacts = await paged('/actions/artifacts', 'artifacts');
+  const usable = (name) => newestKept(artifacts, { name, branch });
+  const found = usable(keptName(ROOT, base));
+  if (!found) return null;
+  // marked by a run that met a refusal these captures would meet every time
+  if (usable(rejectedName(ROOT, found.id))) {
+    log(`kept captures of artifact ${found.id} were refused for good; they are left out`);
+    return null;
+  }
+  const file = await downloadKept({ api: env.GITHUB_API_URL, repository: env.GITHUB_REPOSITORY, token: env.GITHUB_TOKEN, id: found.id, folder: work });
+  const kept = await unpackKept({ file, work, base });
+  return kept && { ...kept, id: found.id };
+}
+
+const output = (line) => env.GITHUB_OUTPUT && fs.appendFileSync(env.GITHUB_OUTPUT, `${line}\n`);
+
+// Failing to keep them must not hide why the run failed.
+async function keep(work, out, { base, seedRefreshedAt }) {
+  if (!env.CLOUD_KEEP || !fs.existsSync(path.join(out, 'results.json'))) return;
+  try {
+    const file = await packKept({ work, out, base, seedRefreshedAt, folder: env.CLOUD_KEEP });
+    const size = fs.statSync(file).size;
+    if (!keptFits(await paged('/actions/artifacts', 'artifacts'), size, ROOT)) {
+      fs.rmSync(file);
+      return summary(`the captures were not kept: ${size} bytes do not fit in the free artifact storage left for them`);
+    }
+    output(`kept=${keptName(ROOT, base)}.${env.GITHUB_RUN_ATTEMPT || 1}`);
+    summary(`kept the captures for the next run (${size} bytes)`);
+  } catch (error) {
+    summary(`the captures could not be kept: ${error.message}`);
+  }
+}
+
+// The workflow uploads this mark, so that later runs capture again instead of repeating the refusal.
+async function reject(id) {
+  if (!env.CLOUD_KEEP) return;
+  try {
+    fs.mkdirSync(env.CLOUD_KEEP, { recursive: true });
+    const file = path.join(env.CLOUD_KEEP, 'rejected.txt');
+    fs.writeFileSync(file, `${id}\n`);
+    // Without the mark, later runs repeat the refusal until the captures expire. A charge would be worse.
+    if (!keptFits(await paged('/actions/artifacts', 'artifacts'), fs.statSync(file).size, ROOT, 0)) {
+      return summary('the kept captures can never be published, but no free artifact storage is left to mark them');
+    }
+    output(`rejected=${rejectedName(ROOT, id)}`);
+    summary('the kept captures can never be published; a later run captures again');
+  } catch (error) {
+    summary(`the kept captures could not be marked: ${error.message}`);
+  }
+}
+
+// A refusal that the same captures would meet again, so they are not kept.
+const refusal = (message) => Object.assign(new Error(message), { recurs: true });
+
 async function cutAndPublishLocally(work, out) {
   const stateDir = path.join(work, 'state');
   const child = await promisify(execFile)(process.execPath, [repoFile('scripts/data-service.mjs'), 'run', out, '--no-upload', '--limit', '5000'], {
@@ -203,7 +268,7 @@ async function cutAndPublishLocally(work, out) {
   const outcome = classifyOutcome({ exitCode: child.code, report });
   if (outcome.result !== 'done' && !usable) throw new Error(`the data service failed: ${outcome.reason}`);
   // Saving state after most cuts failed would mark those sites as captured with nothing to show for them.
-  if (report.blur?.failed > report.blur?.done) throw new Error(`${report.blur.failed} of ${report.blur.pending} images could not be cut; nothing was published`);
+  if (report.blur?.failed > report.blur?.done) throw refusal(`${report.blur.failed} of ${report.blur.pending} images could not be cut; nothing was published`);
   summary(`data service: ${JSON.stringify(summarize(report))}`);
   return report;
 }
@@ -257,51 +322,69 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
   }
   await applySchema(env.DATABASE_URL);
 
-  let { seedRefreshedAt } = pointer;
-  if (ROOT === '' && seedRefreshDue(seedRefreshedAt, new Date())) {
-    const code = await inherit([repoFile('scripts/refresh-seed-queue.mjs'),
-      '--queue', path.join(work, 'seed/queue.jsonl'),
-      '--blocklist', repoFile('data/blocklist.txt'),
-      '--seeds', repoFile('data/seed/clusters.jsonl'),
-      '--overrides', repoFile('data/seed/category-overrides.txt'),
-      '--crux-dir', path.join(work, 'crux'),
-    ], {}, { timeoutMin: 15 });
-    if (code === 0) seedRefreshedAt = new Date().toISOString();
-    summary(code === 0 ? 'weekly search for new sites done' : `weekly search for new sites failed (exit ${code}); it is tried again next run`);
-  }
-
   const ledgerFile = path.join(work, 'state/captured-hosts.json');
   const readLedger = () => (fs.existsSync(ledgerFile) ? JSON.parse(fs.readFileSync(ledgerFile, 'utf8')) : {});
   const ledgerBefore = readLedger();
-  const out = await capture(work, startedAt);
-  const staged = path.join(work, 'staging/library.json');
-  const report = fs.existsSync(path.join(out, 'results.json')) ? await cutAndPublishLocally(work, out) : null;
 
-  const unrecorded = (report?.ingest ?? []).flatMap((part) => part.errors.map((error) => error.file));
-  if (unrecorded.length) {
-    fs.writeFileSync(ledgerFile, `${JSON.stringify(forgetFailedHosts(readLedger(), ledgerBefore, unrecorded), null, 1)}\n`);
-    summary(`${unrecorded.length} shots could not be recorded; their sites are taken again later`);
+  let { seedRefreshedAt } = pointer;
+  let out;
+  // Publishing kept captures is all such a run does, so one slot never publishes twice.
+  const kept = await takeKept(work, pointer.set);
+  if (kept) {
+    ({ out, seedRefreshedAt } = kept);
+    summary('publishing the captures an earlier run kept; no site is captured again');
+  } else {
+    if (ROOT === '' && seedRefreshDue(seedRefreshedAt, new Date())) {
+      const code = await inherit([repoFile('scripts/refresh-seed-queue.mjs'),
+        '--queue', path.join(work, 'seed/queue.jsonl'),
+        '--blocklist', repoFile('data/blocklist.txt'),
+        '--seeds', repoFile('data/seed/clusters.jsonl'),
+        '--overrides', repoFile('data/seed/category-overrides.txt'),
+        '--crux-dir', path.join(work, 'crux'),
+      ], {}, { timeoutMin: 15 });
+      if (code === 0) seedRefreshedAt = new Date().toISOString();
+      summary(code === 0 ? 'weekly search for new sites done' : `weekly search for new sites failed (exit ${code}); it is tried again next run`);
+    }
+    out = await capture(work, startedAt);
   }
 
-  const files = await packFiles(work, path.join(work, 'files.tar.gz'));
-  const databaseFile = path.join(work, 'database.dump');
-  await dumpDatabase(databaseFile);
-  const next = fs.existsSync(staged) ? JSON.parse(fs.readFileSync(staged, 'utf8')) : null;
-  const problem = next && cloud.lossProblem(live, next, loadDomainList([repoFile('data/blocklist.txt')]));
-  if (problem) throw new Error(`refusing to publish: ${problem}. Nothing was written.`);
+  let manifest;
+  let uploaded;
+  try {
+    const staged = path.join(work, 'staging/library.json');
+    const report = fs.existsSync(path.join(out, 'results.json')) ? await cutAndPublishLocally(work, out) : null;
 
-  const manifest = cloud.manifestOf({
-    id: cloud.setIdOf(new Date(), env.GITHUB_RUN_ID || process.pid),
-    libraryMd5: next ? cloud.libraryMd5Of(fs.readFileSync(staged)) : libraryMd5,
-    publishedAt: report?.blur?.done > 0 ? new Date().toISOString() : pointer.publishedAt,
-    seedRefreshedAt,
-    library: next ?? live,
-  });
-  const uploaded = await cloud.commitRun({
-    state, published, libraryMd5, manifest, files, limitBytes: limitBytes, unclaimed: UNCLAIMED,
-    database: fs.readFileSync(databaseFile),
-    storeDir: next ? path.join(work, 'staging') : null,
-  });
+    const unrecorded = (report?.ingest ?? []).flatMap((part) => part.errors.map((error) => error.file));
+    if (unrecorded.length) {
+      fs.writeFileSync(ledgerFile, `${JSON.stringify(forgetFailedHosts(readLedger(), ledgerBefore, unrecorded), null, 1)}\n`);
+      summary(`${unrecorded.length} shots could not be recorded; their sites are taken again later`);
+    }
+
+    const files = await packFiles(work, path.join(work, 'files.tar.gz'));
+    const databaseFile = path.join(work, 'database.dump');
+    await dumpDatabase(databaseFile);
+    const next = fs.existsSync(staged) ? JSON.parse(fs.readFileSync(staged, 'utf8')) : null;
+    const problem = next && cloud.lossProblem(live, next, loadDomainList([repoFile('data/blocklist.txt')]));
+    if (problem) throw refusal(`refusing to publish: ${problem}. Nothing was written.`);
+
+    manifest = cloud.manifestOf({
+      id: cloud.setIdOf(new Date(), env.GITHUB_RUN_ID || process.pid),
+      libraryMd5: next ? cloud.libraryMd5Of(fs.readFileSync(staged)) : libraryMd5,
+      publishedAt: report?.blur?.done > 0 ? new Date().toISOString() : pointer.publishedAt,
+      seedRefreshedAt,
+      library: next ?? live,
+    });
+    uploaded = await cloud.commitRun({
+      state, published, libraryMd5, manifest, files, limitBytes: limitBytes, unclaimed: UNCLAIMED,
+      database: fs.readFileSync(databaseFile),
+      storeDir: next ? path.join(work, 'staging') : null,
+    });
+  } catch (error) {
+    // Captures that were already kept are still there for the next run.
+    if (!kept && !error.recurs) await keep(work, out, { base: pointer.set, seedRefreshedAt });
+    if (kept && error.recurs) await reject(kept.id);
+    throw error;
+  }
   summary(uploaded
     ? `uploaded ${uploaded.imagesUploaded} images; the library has ${manifest.products} products and ${manifest.screens} screens`
     : 'nothing was captured, so the library was left as it is');

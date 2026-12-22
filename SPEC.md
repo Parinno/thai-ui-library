@@ -16,13 +16,16 @@ Out of scope: tagging and Flavors (ADR 0002), Mobile App capture. The MCP server
 
 ```mermaid
 flowchart TD
-  cron["schedule 06:17 and 14:17 Asia/Bangkok<br/>or a manual start"] --> gate{"gate<br/>the machine is the writer,<br/>published under 18 h ago,<br/>1600 minutes used,<br/>or bucket at 9 GB?"}
+  cron["schedule 07:07 and 14:17 Asia/Bangkok<br/>or a manual start"] --> gate{"gate<br/>the machine is the writer,<br/>published under 18 h ago,<br/>1600 minutes used by all workflows,<br/>or bucket at 9 GB?"}
   gate -->|"yes, or minutes<br/>cannot be counted"| alert
   gate -->|no| load["load<br/>pointer, then queue, ledger, lists<br/>and database dump from state/"]
   state[("B2 state/<br/>pointer.json + 14 sets")] --> load
   load -->|"state does not go with<br/>the live library.json"| alert
   load --> pg[("Postgres<br/>service container")]
-  load --> seed["seed refresh<br/>first run of the week"]
+  load --> held{"usable captures kept<br/>from this same state?"}
+  held -->|"yes: no site is captured again"| ds
+  artifact[("Actions artifact<br/>kept-captures, 3 days")] --> held
+  held -->|no| seed["seed refresh<br/>first run of the week"]
   seed --> new["collector, MODE=new<br/>12 sites, 40 min"]
   new --> thai{"home page in Thai,<br/>or a .th site?"}
   thai -->|yes| shot
@@ -38,6 +41,9 @@ flowchart TD
   check -->|"adult, gambling, piracy"| skipped["skipped<br/>no Screen is cut"]
   check --> ds["data-service run --no-upload<br/>ingest, cut and mark blank Sections,<br/>icons, publish without them"]
   ds --> pg
+  ds -->|"publishing fails here<br/>or in an upload below"| keep["keep the captures<br/>and collector files,<br/>under 400 MB of artifacts"]
+  keep --> artifact
+  keep --> alert
   ds --> guard{"more than 2% of entries<br/>lost beyond the blocklist?"}
   guard -->|yes| alert
   guard -->|no| images["upload missing images"]
@@ -67,7 +73,7 @@ flowchart TD
 
 | Component | Where it runs | Trigger | Code |
 |---|---|---|---|
-| Capture workflow | GitHub Actions, `ubuntu-latest`, one job | 06:17 and 14:17 Asia/Bangkok, manual start, `tmp/capture-*` push or a manual start of another branch (trial) | `.github/workflows/capture.yml` |
+| Capture workflow | GitHub Actions, `ubuntu-latest`, one job | 07:07 and 14:17 Asia/Bangkok, manual start, `tmp/capture-*` push or a manual start of another branch (trial) | `.github/workflows/capture.yml` |
 | Run driver | In the job | Per run | `scripts/cloud-run.mjs`, `src/cloud-gates.mjs`, `src/cloud-state.mjs` |
 | Seed refresh | In the job | First run on or after Monday 00:00 Bangkok | `scripts/refresh-seed-queue.mjs` |
 | Collector (new, backfill) | In the job | Per run | `collector/collect.mjs` |
@@ -86,9 +92,11 @@ The Mac's launchd jobs (`launchd/`, `collector/launchd/`, `scripts/after-collect
 
 - **Writer.** `published/writer.json` names the one side allowed to replace `library.json`: `workflow`, `machine`, or `switching` while state moves between them (neither publishes). With no marker the live library's writer is the machine, and a trial's is the workflow. `handover` sets `workflow`, `resume-machine` sets `machine`. The workflow and the machine's data service each read it before they start and again right before `library.json` (the workflow also before every pointer write). While the workflow is the writer, `data-service run` and `upload` on the machine do nothing and exit 4, so its captures wait.
 - **Changing the writer.** B2 has no conditional write, so the marker alone cannot stop a write that is already past its last read. Authority moves only once the old side has ended. `handover`, `give-back` and `resume-machine` hold the Postgres lock that the machine's data service holds for its whole run, and refuse when it is taken, so no upload from the machine is under way and two changes cannot run at once. `give-back` marks `switching` first and then refuses while GitHub lists any capture run as requested, waiting, pending, queued or in progress. A command can stop between those two steps, so `resume-machine`, and a `handover` that finds `switching`, ask GitHub again. A live `run` outside the workflow is refused, since that list would not show it.
-- **Gate.** A run does nothing when the workflow is not the writer, new entries were published in the last 18 hours (a manual start can force it), when the capture workflow's job attempts this calendar month add up to 1,600 minutes, when the bucket holds 9 GB (every stored version counts), or before any state was handed over. A gate that cannot count the minutes fails the run. One run at a time (`concurrency`), and the job stops at 90 minutes.
+- **Gate.** A run does nothing when the workflow is not the writer, new entries were published in the last 18 hours (a manual start can force it), when the repository's workflow runs this calendar month, CI included, add up to 1,600 minutes (every job attempt counts its own length rounded up, as GitHub bills it, so jobs side by side each count), when the bucket holds 9 GB (every stored version counts), or before any state was handed over. A gate that cannot count the minutes fails the run. One run at a time (`concurrency`), and the job stops at 90 minutes.
 - **State.** `state/pointer.json` names the set that goes with the live `library.json` (by md5). A set is `database.dump`, `files.tar.gz` (queue, ledger, hard fails, quarantine, Thai-connection list, run records) and `manifest.json`. The sets of the newest 14 finished runs are kept; a set from a run that stopped part-way is removed by a later run.
-- **Upload order.** Images, then the new state set, then `library.json`, then the pointer. A run that dies before `library.json` leaves the old library and the old pointer, and its sites are captured again. A run that dies after it is recovered by the next run, which adopts the newer set whose manifest names the live library.
+- **Slots.** 07:07 comes just after Backblaze's daily caps reset at 00:00 GMT, so a publish refused the day before is tried while reads are open. A slot that starts after another one published within 18 hours does nothing.
+- **Kept captures.** When a run has captured and then cannot publish, it packs the shots, the queue and the collector files without reading the bucket, and the workflow keeps them for 3 days as the artifact `kept-captures-<state set>.<run attempt>` (`src/kept-captures.mjs`). It keeps nothing when the repository's artifacts would pass 400 MB, 100 MB of which is for trials only, so a live and a trial run cannot take the same room, the captures leave 1 MB of each share free for the marks below, and each artifact is counted with the zip around it (GitHub Free includes 500 MB across the owner's private repositories, and only this repository's are counted), or when the refusal is one the same captures would meet again: too much loss, or most images not cut. The next run that loads the same state set publishes them instead of capturing, through the same data service, blocklist, loss, storage and writer checks. Once any run has saved a newer state they are no longer asked for, so they are never published twice or over newer entries. A run that cannot fetch the current state's captures fails before it captures. When publishing kept captures meets a refusal they would meet every time, the workflow uploads the mark `kept-rejected-<artifact id>` and later runs capture again. A mark is not uploaded when its share has no room for it; later runs then repeat the refusal until the captures expire. Only an artifact from the same branch of this repository is taken; a trial's captures and marks are named `trial-kept-…`.
+- **Upload order.** Images, then the new state set, then `library.json`, then the pointer. A run that dies before `library.json` leaves the old library and the old pointer; its captures are published by a later run when it could keep them, and otherwise its sites are captured again. A run that dies after it is recovered by the next run, which adopts the newer set whose manifest names the live library.
 - **Refusing to write.** The run stops with no new `library.json` and no new state when the live `library.json` goes with no saved set (something else published), when it changes while the run works (checked before the first upload, around saving the state and right before `library.json`; B2 has no conditional write, so this check and the writer marker are read right before each write), or when more than 2% of products or screens would disappear for a reason other than the blocklist.
 - **A shot that cannot be recorded.** Its site's ledger entry goes back to what it was, so a later run captures the site again.
 - **A broken runner.** When the new-sites capture takes nothing from five or more sites, or stops early with nothing, the run fails and saves nothing, so a network fault does not list every site as refusing.
@@ -209,7 +217,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 |---|---|
 | Disk | Collector refuses to start, or stops early, under `MIN_FREE_GB` (5 on the runner) |
 | Lock | One workflow run at a time; one collector at a time; one data-service command at a time |
-| Minutes | No run once capture job attempts have used 1,600 minutes in a month, or when they cannot be counted |
+| Minutes | No run once the repository's workflow runs have used 1,600 minutes in a month, or when they cannot be counted |
 | Single writer | Only the side named in `published/writer.json` writes, and none when the state does not go with the live library |
 | Shrinking library | No publish when more than 2% of entries would disappear beyond the blocklist |
 | Empty Screens | A wholly blank shot is not kept, and blank Sections are not listed |
@@ -219,6 +227,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 | Refusal unknown | An unreadable `robots.txt` closes the site |
 | Image reads after a deploy | A commit that changes nothing the gallery is built from does not deploy, so the CDN keeps its images |
 | Takedown | `data/blocklist.txt` hosts are never captured or published |
+| Artifact cost | Captures are kept only while the repository's artifacts stay under 400 MB, and expire after 3 days |
 | Storage cost | Writers stop at 9 GB, counting every stored version and, while a trial allowance exists, the full share of `trial/`; a trial stops when `trial/` holds 1 GB, and needs an allowance that found room for it |
 
 ## Monitoring
