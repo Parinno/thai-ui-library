@@ -11,12 +11,15 @@ concurrency:
 
 permissions:
   contents: read
+  # scripts/ci-scope.mjs reads this workflow's earlier runs and the pull request a squash merge came from.
+  actions: read
+  pull-requests: read
 
 jobs:
-  node-tests:
-    name: Node tests
+  checks:
+    name: Checks
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     # The tests create and drop their own databases in a throwaway Postgres container; no secrets, no B2.
     services:
       postgres:
@@ -35,32 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # tests read pinned versions of files from older commits
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          cache: pip
-      - run: pip install -r requirements.txt
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      # The publisher is the one in this checkout: it has to match scripts/blur_worker.py.
-      - name: Point at the publisher
-        run: |
-          echo "PUBLISHER_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-          echo "PUBLISHER_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
-      - run: node db/apply-schema.mjs
-      - run: node --test --test-concurrency=1 tests/*.test.mjs
-
-  gallery:
-    name: Gallery typecheck, tests and build
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
+          fetch-depth: 0 # tests read pinned versions of files from older commits; the scope step reads the diff
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -68,25 +46,47 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             gallery/package-lock.json
-      - run: npm ci
-      - run: npm ci
-        working-directory: gallery
-      - run: npx tsc --noEmit
-        working-directory: gallery
-      - run: npm run build
-        working-directory: gallery
-      # After the build: the cold start test runs the built gallery.
-      - run: node --test gallery/qa/*.test.mjs
-
-  python-tests:
-    name: Python tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
+      - name: Decide whether the checks run
+        id: scope
+        run: node scripts/ci-scope.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
       - uses: actions/setup-python@v5
+        if: steps.scope.outputs.install == 'true'
         with:
           python-version: '3.12'
           cache: pip
-      - run: pip install -r requirements.txt
-      - run: python -m pytest
+      - name: Install dependencies
+        if: steps.scope.outputs.install == 'true'
+        run: |
+          pip install -r requirements.txt
+          npm ci
+          (cd gallery && npm ci)
+      # Only the Node tests drive a browser; the gallery checks read the built pages without one.
+      - name: Install the browser
+        if: steps.scope.outputs.node == 'true'
+        run: npx playwright install --with-deps chromium
+      # The publisher is the one in this checkout: it has to match scripts/blur_worker.py.
+      - name: Point at the publisher
+        if: steps.scope.outputs.install == 'true'
+        run: |
+          echo "PUBLISHER_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          echo "PUBLISHER_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+      - name: Apply the schema
+        if: steps.scope.outputs.node == 'true'
+        run: node db/apply-schema.mjs
+      - name: Node tests
+        if: steps.scope.outputs.node == 'true'
+        run: node --test --test-concurrency=1 tests/*.test.mjs
+      # The steps below run after a failed step above, so every check reports its own result.
+      - name: Gallery typecheck, tests and build
+        if: ${{ !cancelled() && steps.scope.outputs.gallery == 'true' }}
+        run: |
+          (cd gallery && npx tsc --noEmit && npm run build)
+          # After the build: the cold start test runs the built gallery.
+          node --test gallery/qa/*.test.mjs
+      - name: Python tests
+        if: ${{ !cancelled() && steps.scope.outputs.node == 'true' }}
+        run: python -m pytest
