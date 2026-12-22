@@ -309,8 +309,15 @@ describe('a site with a Thai address in the editions list', { concurrency: 2 }, 
   const THAI_HOME = `${BAAC_HOME}<a href="/contact">ติดต่อเรา</a>`;
   const ENGLISH_HOME = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Pizza delivery</title>
 <p>${'Order pizza online for delivery or takeaway from the branch nearest to you. '.repeat(5)}</p><a href="/contact">Contact us</a>`;
+  // A contact page that lays out like the home page is dropped as the same layout, so it has a form of its own.
+  const THAI_CONTACT = `<!doctype html><html lang="th"><meta charset="utf-8"><title>ติดต่อเรา</title><h1>ติดต่อเรา</h1>
+<form><label>ชื่อ <input name="name"></label><label>อีเมล <input name="email"></label><label>ข้อความ <textarea name="message"></textarea></label><button>ส่งข้อความ</button></form>
+<p>${'ธนาคารยินดีให้บริการท่านทุกวันทำการผ่านสาขาและศูนย์บริการลูกค้า '.repeat(6)}</p>
+<table><tr><td>โทรศัพท์</td><td>02-000-0000</td></tr><tr><td>ที่อยู่</td><td>กรุงเทพมหานคร</td></tr></table>
+<ul><li>จันทร์ถึงศุกร์</li><li>เวลาทำการ 08.30 - 16.30 น.</li><li>ปิดทำการวันหยุดนักขัตฤกษ์</li></ul>`;
   const remembersThai = (req, res) => {
     if (req.url.includes('lang=th')) res.setHeader('set-cookie', 'lang=th; Path=/');
+    if (req.url.startsWith('/contact') && req.headers.cookie?.includes('lang=th')) return THAI_CONTACT;
     return req.url.includes('lang=th') || req.headers.cookie?.includes('lang=th') ? THAI_HOME : ENGLISH_HOME;
   };
 
@@ -326,9 +333,8 @@ describe('a site with a Thai address in the editions list', { concurrency: 2 }, 
     const { outcome, results, ledger, address, asked } = await recapture(t, remembersThai);
     assert.equal(outcome.outcome, 'captured');
     assert.deepEqual(asked.filter((request) => !request.startsWith('th/')), [], 'the old address is not asked');
-    const pages = results.results.filter((r) => r.pageKind !== 'not-found');
-    assert.deepEqual(pages.map((r) => [r.pageKind, r.viewport, r.edition, r.thaiRatio > 0.5]).sort(),
-      [['contact', 'desktop'], ['home', 'desktop'], ['home', 'mobile']].map((page) => [...page, address, true]));
+    assert.deepEqual(results.results.filter((r) => r.pageKind !== 'not-found').map((r) => [r.pageKind, r.viewport, r.edition, r.thaiRatio > 0.5]).sort(),
+      [['contact', 'desktop'], ['contact', 'mobile'], ['home', 'desktop'], ['home', 'mobile']].map((page) => [...page, address, true]));
     assert.equal(ledger.edition, address);
     assert.deepEqual(Object.keys(ledger.kinds).sort(), ['contact', 'home'], 'the old pages are forgotten');
   });
