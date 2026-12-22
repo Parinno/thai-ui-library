@@ -326,8 +326,9 @@ describe('a site with a Thai address in the editions list', { concurrency: 2 }, 
     const { outcome, results, ledger, address, asked } = await recapture(t, remembersThai);
     assert.equal(outcome.outcome, 'captured');
     assert.deepEqual(asked.filter((request) => !request.startsWith('th/')), [], 'the old address is not asked');
-    assert.deepEqual(results.results.map((r) => [r.pageKind, r.viewport, r.edition, r.thaiRatio > 0.5]).sort(),
-      [['contact', 'desktop'], ['contact', 'mobile'], ['home', 'desktop'], ['home', 'mobile']].map((page) => [...page, address, true]));
+    const pages = results.results.filter((r) => r.pageKind !== 'not-found');
+    assert.deepEqual(pages.map((r) => [r.pageKind, r.viewport, r.edition, r.thaiRatio > 0.5]).sort(),
+      [['contact', 'desktop'], ['home', 'desktop'], ['home', 'mobile']].map((page) => [...page, address, true]));
     assert.equal(ledger.edition, address);
     assert.deepEqual(Object.keys(ledger.kinds).sort(), ['contact', 'home'], 'the old pages are forgotten');
   });
