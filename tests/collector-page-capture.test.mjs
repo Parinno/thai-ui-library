@@ -1,6 +1,8 @@
 // What one page capture keeps. Intent: the captain's report of empty page shots and the approved fixes: grow an inner
 // scroller only when the document does not scroll and the scroller is on screen, keep no blank shot, give each page one
 // time limit, and skip a page whose final address the site already has at that size.
+// Intent of the load error test: the first trial on GitHub published kapook.com's desktop home as Next.js's built-in error
+// screen ("This page couldn’t load", Reload and Back), served with status 200; it is not to be kept, and is to be tried again.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -11,7 +13,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { addressKey, capture } from '../collector/page-capture.mjs';
+import { addressKey, capture, classifyBlock } from '../collector/page-capture.mjs';
 import { jpegSize } from '../src/capture-ingest.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,6 +26,7 @@ const content = (heading) => html(`<h1>${heading}</h1>${`<p>${WORDS}</p>`.repeat
 const ROUTES = {
   '/slide-menu': () => page('slide-menu.html'),
   '/app-shell': () => page('app-shell.html'),
+  '/next-error-after-scroll': () => page('next-error-after-scroll.html'),
   // words in the document, none of them drawn
   '/blank': () => html(`<p style="visibility:hidden">${WORDS}</p>`),
   '/': () => html(`<header><nav><a href="/about">เกี่ยวกับเรา</a> <a href="/contact">ติดต่อเรา</a></nav></header>${`<p>${WORDS}</p>`.repeat(6)}`),
@@ -78,6 +81,16 @@ test('a blank shot is taken once more and then not kept', async () => {
   assert.equal(record.retriedBlank, true);
   assert.equal(record.shot, 'blank');
   assert.equal(fs.existsSync(shotOf('faq', 'desktop')), false);
+});
+
+test('a page showing the Next.js error screen by the time it is shot is not kept, and counts as a load error to try again', async () => {
+  const record = await take('/next-error-after-scroll', 'desktop', 'home');
+  assert.equal(record.status, 200);
+  assert.ok(record.textLen >= 200, `read in full first: ${record.textLen} characters`);
+  assert.equal(record.shot, 'load-error');
+  assert.equal(record.loadError, 'Next.js error page');
+  assert.equal(fs.existsSync(shotOf('home', 'desktop')), false);
+  assert.equal(classifyBlock(record), 'transient');
 });
 
 test('a page that hangs ends at its time limit', async () => {

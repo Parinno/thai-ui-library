@@ -212,7 +212,17 @@ const PAGE_HELPERS = () => {
         asksForPassword: [...document.querySelectorAll('input[type=password]')].some(vis),
         linkCount: document.links.length,
         langPicker: /select (your )?(language|region|country)|เลือกภาษา/i.test(txt.slice(0, 4000)),
+        loadError: this.loadError(),
       };
+    },
+    // The browser's own error page, or the screen a framework puts in place of the whole page when its scripts fail, which can
+    // follow a 200. Next.js marks its built-in one on <html> (checked in versions 14 and 16); its pages router's has only its words.
+    loadError() {
+      if (location.protocol === 'chrome-error:') return 'browser error page';
+      if (document.documentElement.id === '__next_error__') return 'Next.js error page';
+      const txt = document.body ? document.body.innerText : '';
+      if (txt.length < 400 && /application error: a client-side exception has occurred/i.test(txt)) return 'Next.js error page';
+      return null;
     },
   };
 };
@@ -409,6 +419,12 @@ async function readAndShoot(page, vpName, pageKind, opts, rec) {
       // A shot with some blank Sections is kept: the data service leaves those out of the library one by one.
       if (read.blank.length === read.sections) { rec.shot = 'blank'; fs.rmSync(file, { force: true }); }
     }
+    // Read again after the last shot: a script that fails while the page is scrolled or shot leaves the error screen in
+    // place of a page that read well before.
+    if (['ok', 'clipped'].includes(rec.shot)) {
+      rec.loadError = await page.evaluate(() => __cap.loadError());
+      if (rec.loadError) { rec.shot = 'load-error'; fs.rmSync(file, { force: true }); }
+    }
     rec.msShot = Date.now() - tS;
   }
   if (opts.collectLinks) rec.links = await page.evaluate(PAGE_LINKS);
@@ -428,7 +444,7 @@ function whyNoShot(rec, { seen, layouts }) {
 export function isBlocked(r) {
   const designed = r.emptyPage === 'not-found' && [404, 410].includes(r.status);
   const thin = r.emptyPage ? r.linkCount === 0 : r.textLen !== undefined && r.textLen < 200;
-  return !!(r.error || (r.status >= 400 && !designed) || r.blockText || thin);
+  return !!(r.error || (r.status >= 400 && !designed) || r.blockText || r.loadError || thin);
 }
 
 // The page kinds taken after the home page, most useful first. 'fund' and 'account' keep their old names:
@@ -498,7 +514,8 @@ export function pickPages(home, links, rules, have = {}) {
 
 // Why a blocked desktop home failed. 'denied' means the site said no (auth, forbidden, rate limit,
 // legal block, challenge or block page): never retried, never worked around. 'transient' means the
-// network or server hiccupped and one more polite attempt is safe. 'thin' is a near-empty page.
+// network, server or the page's own scripts hiccupped (a load error) and one more polite attempt is safe. 'thin' is a
+// near-empty page.
 const DENIED_STATUS = new Set([401, 403, 407, 429, 451]);
 export function classifyBlock(r) {
   if (!isBlocked(r)) return null;
@@ -507,9 +524,10 @@ export function classifyBlock(r) {
   if (r.status && r.status >= 500) return 'transient';
   if (r.error) return /net::ERR_(NAME_NOT_RESOLVED|CERT|SSL|BLOCKED|ACCESS_DENIED)/.test(r.error) ? 'unreachable' : 'transient';
   if (r.status && r.status >= 400) return 'unreachable';
+  if (r.loadError) return 'transient';
   return 'thin';
 }
 
 export function blockReason(r) {
-  return r.error || r.blockText || (r.status >= 400 ? `HTTP ${r.status}` : `textLen ${r.textLen}`);
+  return r.error || r.blockText || (r.status >= 400 ? `HTTP ${r.status}` : r.loadError || `textLen ${r.textLen}`);
 }

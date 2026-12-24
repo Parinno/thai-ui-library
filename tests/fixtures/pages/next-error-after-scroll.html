@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kapook ข่าววันนี้ ดูดวง หวย ข่าวบันเทิง</title>
+<style>body { margin: 0; font-family: sans-serif; background: #111; color: #eee; } header, main, footer { padding: 24px; } article { height: 420px; }</style>
+</head>
+<body>
+<header><nav><a href="/news">ข่าว</a> <a href="/horoscope">ดูดวง</a> <a href="/lottery">ตรวจหวย</a> <a href="/entertainment">บันเทิง</a></nav></header>
+<main>
+<article><h2>ข่าวเด่นวันนี้</h2><p>สรุปข่าวสำคัญประจำวัน ข่าวการเมือง เศรษฐกิจ สังคม และต่างประเทศ อัปเดตตลอดวันจากกองบรรณาธิการ พร้อมภาพและคลิปข่าวที่น่าสนใจ</p></article>
+<article><h2>ดูดวงรายวัน</h2><p>ดวงความรัก การงาน การเงิน และสุขภาพ ประจำวันนี้ แยกตามราศีเกิด พร้อมเลขมงคลและสีมงคลสำหรับเสริมดวง</p></article>
+<article><h2>ตรวจหวยงวดล่าสุด</h2><p>ผลสลากกินแบ่งรัฐบาลงวดล่าสุด รางวัลที่หนึ่ง เลขหน้าสามตัว เลขท้ายสามตัว และเลขท้ายสองตัว ตรวจผลได้ทันที</p></article>
+<article><h2>ข่าวบันเทิง</h2><p>ข่าวดารา ละคร ภาพยนตร์ และเพลง ความเคลื่อนไหวของคนดังทั้งไทยและต่างประเทศ อัปเดตทุกวัน</p></article>
+</main>
+<footer><a href="/about">เกี่ยวกับเรา</a> <a href="/contact">ติดต่อเรา</a></footer>
+<!-- Next.js 16's built-in error screen as it renders (next@16.5.3, dist/client/components/builtin/global-error.js and
+     error-styles.js), for a client-side error: no digest, so the Back button is shown. -->
+<template id="next-error">
+<div style="font-family:system-ui,&quot;Segoe UI&quot;,Roboto,Helvetica,Arial,sans-serif,&quot;Apple Color Emoji&quot;,&quot;Segoe UI Emoji&quot;;height:100vh;display:flex;align-items:center;justify-content:center"><div style="margin-top:-32px;max-width:325px;padding:32px 28px;text-align:left"><svg width="32" height="32" viewBox="-0.2 -1.5 32 32" fill="none" style="margin-bottom:24px"><path d="M16.9328 0C18.0839 0.000116771 19.1334 0.658832 19.634 1.69531L31.4299 26.1309C32.0708 27.4588 31.1036 28.9999 29.6291 29H2.00215C0.527541 29 -0.439628 27.4588 0.201371 26.1309L11.9973 1.69531C12.4979 0.658823 13.5474 7.75066e-05 14.6984 0H16.9328ZM3.59493 26H28.0363L16.9328 3H14.6984L3.59493 26ZM15.8156 19C16.9202 19.0001 17.8156 19.8955 17.8156 21C17.8156 22.1045 16.9202 22.9999 15.8156 23C14.7111 23 13.8156 22.1046 13.8156 21C13.8156 19.8954 14.7111 19 15.8156 19ZM17.3156 16.5H14.3156V8.5H17.3156V16.5Z" fill="var(--next-error-title)"></path></svg><h1 style="font-size:24px;font-weight:500;letter-spacing:-0.02em;line-height:32px;margin:0 0 12px 0;color:var(--next-error-title)">This page couldn’t load</h1><p style="font-size:14px;font-weight:400;line-height:21px;margin:0 0 20px 0;color:var(--next-error-message)">Reload to try again, or go back.</p><div style="display:flex;gap:8px;align-items:center"><form style="margin:0"><button type="submit" style="display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;font-size:14px;font-weight:500;line-height:20px;border-radius:6px;cursor:pointer;color:var(--next-error-btn-text);background:var(--next-error-btn-bg);border:var(--next-error-btn-border)">Reload</button></form><button type="button" style="display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;font-size:14px;font-weight:500;line-height:20px;border-radius:6px;cursor:pointer;color:var(--next-error-btn-secondary-text);background:var(--next-error-btn-secondary-bg);border:var(--next-error-btn-secondary-border)">Back</button></div></div></div>
+</template>
+<script>
+  // The page reads in full; a script that fails once the page is scrolled makes Next.js render its error screen in place of
+  // the whole document, as kapook.com's home did by the time it was shot.
+  addEventListener('scroll', () => {
+    const screen = document.getElementById('next-error').content.cloneNode(true);
+    document.documentElement.id = '__next_error__';
+    document.head.innerHTML = '<style>:root{--next-error-bg:#fff;--next-error-text:#171717;--next-error-title:#171717;--next-error-message:#171717;--next-error-digest:#666666;--next-error-btn-text:#fff;--next-error-btn-bg:#171717;--next-error-btn-border:none;--next-error-btn-secondary-text:#171717;--next-error-btn-secondary-bg:transparent;--next-error-btn-secondary-border:1px solid rgba(0,0,0,0.08);}body{margin:0;color:var(--next-error-text);background:var(--next-error-bg);}</style>';
+    document.body.replaceChildren(screen);
+  }, { once: true });
+</script>
+</body>
+</html>
