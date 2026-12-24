@@ -45,7 +45,7 @@ test('git is still there when the command runs', () => {
 test('a merge outside what the gallery is built from is not deployed', (t) => {
   const { commit, builds } = repository(t);
   const deployed = commit('src/library-query.mjs');
-  commit('collector/collect.mjs');
+  commit('publisher/publish_sample.py');
   commit('data/blocklist.txt');
   commit('SPEC.md');
   assert.equal(builds(deployed), 0);
@@ -65,7 +65,7 @@ test('a gallery change stays due while later merges leave the gallery alone', (t
   const { commit, builds } = repository(t);
   const deployed = commit('SPEC.md');
   commit('gallery/app/page.tsx');
-  commit('collector/collect.mjs');
+  commit('publisher/publish_sample.py');
   assert.equal(builds(deployed), 1);
 });
 
