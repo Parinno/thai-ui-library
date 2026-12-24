@@ -86,7 +86,8 @@ jobs:
         run: |
           (cd gallery && npx tsc --noEmit && npm run build)
           # After the build: the cold start test runs the built gallery.
-          node --test gallery/qa/*.test.mjs
+          # tests/ci-scope.test.mjs runs here too: it keeps collector/ out of the gallery, and a gallery-only change skips the Node tests.
+          node --test gallery/qa/*.test.mjs tests/ci-scope.test.mjs
       - name: Python tests
         if: ${{ !cancelled() && steps.scope.outputs.node == 'true' }}
         run: python -m pytest
