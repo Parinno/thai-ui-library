@@ -15,6 +15,7 @@ import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, forgetFailedH
 import { createB2Storage, md5Of } from '../src/storage.mjs';
 import { setWriter, writerOf, MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW } from '../src/writer.mjs';
 import { freshTestStore } from './support/test-store.mjs';
+import './support/fast-collector.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 

@@ -18,6 +18,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { loadRobots, robotsAllows } from '../collector/page-capture.mjs';
 import { isThaiSite } from '../collector/site-address.mjs';
+import './support/fast-collector.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -76,7 +77,9 @@ test('a server error on robots.txt closes the site', async (t) => {
 
 test('a robots.txt that never answers closes the site', async (t) => {
   const { origin } = await site(t, null);
-  assert.equal(await allowsHome(origin), false);
+  const rules = await loadRobots(origin, 1000);
+  assert.equal(rules.unavailable, 'timed out');
+  assert.equal(robotsAllows(rules, `${origin}/`), false);
 });
 
 test('a site with no robots.txt stays open, and one with rules is read', async (t) => {

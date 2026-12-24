@@ -14,7 +14,11 @@ const VIEWPORTS = {
   mobile: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: MOBILE_UA },
 };
 const THAI = { locale: 'th-TH', timezoneId: 'Asia/Bangkok', extraHTTPHeaders: { 'Accept-Language': 'th-TH,th;q=0.9,en;q=0.8' } };
-export const DELAY_MS = 3000;
+// The collector's pauses, in ms, between requests and while a page settles. Production takes them as they are; a test sets
+// COLLECTOR_PAUSE_SCALE below 1 (tests/support/fast-collector.mjs) to take a share of each. No wait for a page's own events
+// (load, network idle) or any timeout is scaled.
+export const pause = (ms) => ms * Number(process.env.COLLECTOR_PAUSE_SCALE ?? 1);
+export const DELAY_MS = pause(3000);
 const MAX_SHOT_CSS_HEIGHT = { desktop: 30000, mobile: 15000 };
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -24,10 +28,10 @@ const slug = (u) => new URL(u).hostname.replace(/^www\./, '');
 // A robots.txt that cannot be read (5xx, timeout, no connection) closes the whole site: we do not know what it forbids.
 // Any other error status means the site has no rules. The returned list carries `unavailable` with the reason and, when
 // no answer came at all, `unansweredBy` with the host that gave none (a redirect may have led away from the origin).
-export async function loadRobots(origin) {
+export async function loadRobots(origin, timeoutMs = 10_000) {
   const closed = (why, unansweredBy) => Object.assign([{ allow: false, val: '/' }], { unavailable: why, unansweredBy });
   try {
-    const res = await fetch(origin + '/robots.txt', { headers: { 'User-Agent': DESKTOP_UA }, signal: AbortSignal.timeout(10000) });
+    const res = await fetch(origin + '/robots.txt', { headers: { 'User-Agent': DESKTOP_UA }, signal: AbortSignal.timeout(timeoutMs) });
     if (res.status >= 500) return closed(`HTTP ${res.status}`);
     if (!res.ok) return [];
     const lines = (await res.text()).split(/\r?\n/);
@@ -233,7 +237,7 @@ async function removePopups(page, log) {
   const step = async (name, fn) => {
     const before = await kinds();
     const fired = await fn().catch(() => null);
-    await sleep(700);
+    await sleep(pause(700));
     const after = await kinds();
     log.push({ step: name, fired, before: before.map((o) => o.kind), after: after.map((o) => o.kind) });
   };
@@ -255,7 +259,7 @@ async function removePopups(page, log) {
 async function settle(page) {
   await page.waitForLoadState('load', { timeout: 20000 }).catch(() => {});
   await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
-  await sleep(2500);
+  await sleep(pause(2500));
 }
 
 async function scrollThrough(page) {
@@ -271,7 +275,7 @@ async function scrollThrough(page) {
     window.scrollTo(0, 0);
   });
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
-  await sleep(1000);
+  await sleep(pause(1000));
   return Date.now() - t0;
 }
 
@@ -349,8 +353,15 @@ export async function capture(browser, url, vpName, pageKind, opts = {}) {
   clearTimeout(timer);
   // a copy: work abandoned at the time limit may still write to rec until the context is gone
   const done = { ...rec, vendors: [...vendors], msTotal: Date.now() - t0 };
-  await Promise.race([ctx.close().catch(() => {}), sleep(10000)]);
+  await waitAtMost(ctx.close().catch(() => {}), 10000);
   return done;
+}
+
+// Waits for `work` for at most `ms`. The timer is cleared once work ends, so a finished wait does not hold the process open.
+async function waitAtMost(work, ms) {
+  let timer;
+  await Promise.race([work, new Promise((done) => { timer = setTimeout(done, ms); })]);
+  clearTimeout(timer);
 }
 
 async function capturePage(ctx, url, vpName, pageKind, opts, rec, vendors) {
@@ -392,7 +403,7 @@ async function readAndShoot(page, vpName, pageKind, opts, rec) {
     if (rec.overlaysAfterScroll.length) { rec.popupLog2 = []; await removePopups(page, rec.popupLog2); }
     rec.imgScrolled = await page.evaluate(() => __cap.images());
     rec.unwrappedInnerScroller = await page.evaluate(() => __cap.unwrapInnerScroller());
-    if (rec.unwrappedInnerScroller) await sleep(1000);
+    if (rec.unwrappedInnerScroller) await sleep(pause(1000));
     const p2 = await page.evaluate(() => __cap.page());
     rec.height = p2.scrollHeight; rec.innerScroller = p2.innerScroller;
     const tS = Date.now();
@@ -401,7 +412,7 @@ async function readAndShoot(page, vpName, pageKind, opts, rec) {
       let read = await readSections(file, vpName);
       if (read.blank.length) {
         rec.retriedBlank = true;
-        await sleep(BLANK_RETRY_WAIT_MS);
+        await sleep(pause(BLANK_RETRY_WAIT_MS));
         rec.shot = await shot(page, file, rec.height, MAX_SHOT_CSS_HEIGHT[vpName]);
         if (['ok', 'clipped'].includes(rec.shot)) read = await readSections(file, vpName);
       }

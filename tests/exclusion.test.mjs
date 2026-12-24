@@ -12,6 +12,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { assignCategory, excludedReason } from '../src/category-rules.mjs';
 import { usableShots } from '../src/capture-ingest.mjs';
+import './support/fast-collector.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readings = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/home-readings.json'), 'utf8'));
