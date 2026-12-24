@@ -11,7 +11,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { addressKey, capture } from '../collector/page-capture.mjs';
+import { addressKey, capture, classifyBlock } from '../collector/page-capture.mjs';
 import { jpegSize } from '../src/capture-ingest.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,6 +27,9 @@ const ROUTES = {
   // words in the document, none of them drawn
   '/blank': () => html(`<p style="visibility:hidden">${WORDS}</p>`),
   '/': () => html(`<header><nav><a href="/about">เกี่ยวกับเรา</a> <a href="/contact">ติดต่อเรา</a></nav></header>${`<p>${WORDS}</p>`.repeat(6)}`),
+  // Issue #115: rmutt.ac.th draws its security check in a frame; the document around it holds no words.
+  '/framed-check': () => html('<iframe src="/check-frame"></iframe>'),
+  '/check-frame': () => html('<h1>Additional security check is required</h1><p>Please solve the CAPTCHA to continue.</p>'),
   '/about': () => content('เกี่ยวกับเรา'),
 };
 
@@ -117,4 +120,10 @@ test('a collector run takes a redirected twin once, and takes no probe or second
   const [entry] = Object.values(ledger);
   assert.deepEqual(Object.keys(entry.kinds).sort(), ['contact', 'home']);
   assert.deepEqual(entry.addresses.mobile.map((url) => new URL(url).pathname), ['/', '/about']);
+});
+
+test('a security check drawn in a frame is a refusal, not thin content', async () => {
+  const r = await take('/framed-check', 'desktop', 'home');
+  assert.match(r.blockText, /captcha/i);
+  assert.equal(classifyBlock(r), 'denied');
 });
