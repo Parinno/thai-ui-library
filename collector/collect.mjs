@@ -35,7 +35,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DELAY_MS, pause, sleep, robotsAllows, capture, isBlocked, classifyBlock, blockReason, pickPages, addressKey } from './page-capture.mjs';
-import { cartLink, createPageChooser, pageName, sitemapUrls } from './page-chooser.mjs';
+import { cartLink, createMenuWords, createPageChooser, pageName, sitemapUrls } from './page-chooser.mjs';
 import { entryAfterCapture, migrateLedger, readResultsFile } from './ledger.mjs';
 import { selectSites } from './select-sites.mjs';
 import { ownSideFault } from './own-side-fault.mjs';
@@ -382,7 +382,7 @@ async function captureSite(browser, queued, results, entry, extraUntil) {
   if (h) {
     delete h.links;
     // kept on the site so the exclusion rule can read the home page, which a backfill does not add to results
-    site.homeReading = { title: h.title, description: h.description, keywords: h.keywords, textSample: h.textSample };
+    site.homeReading = { title: h.title, description: h.description, keywords: h.keywords, textSample: h.textSample, siteNames: h.siteNames };
     if (!backfill) results.push(h);
     site.mainBlocked = !backfill && !!failure;
     if (failure) site.blockKind = failure.kind;
@@ -446,6 +446,8 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
   const layouts = Object.values(entry?.layouts ?? {});
   const chooser = createPageChooser(home, rules, new Set([...passed, ...seen.desktop, ...Object.values(have).map(addressKey)]));
   for (const link of links) chooser.add(link.href, link.inNav ? 0 : 1, link.text);
+  const menu = createMenuWords();
+  for (const link of links) menu.note(link);
 
   const first = [];
   if (!entry) {
@@ -499,6 +501,8 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
       log(`  ${p.name} ${vp} status=${r.status} h=${r.height} shot=${r.shot} ${r.error || ''}`);
       const found = r.links ?? [];
       delete r.links;
+      const words = menu.of(p.url);
+      if (words) r.menu = words;
       results.push(r);
       shots.push(r);
       keep(r);
@@ -506,7 +510,7 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
       if (pageWasCaptured(r)) {
         layouts.push(r.layout);
         outcome.layouts[p.name] = r.layout;
-        for (const link of found) chooser.add(link.href, 2, link.text);
+        for (const link of found) { chooser.add(link.href, 2, link.text); menu.note(link); }
       } else if (isBlocked(r) || NOT_WANTED.includes(r.shot) || r.shot === 'duplicate') break; // the other size would fare the same
     }
 

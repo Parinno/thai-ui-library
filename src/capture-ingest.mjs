@@ -104,7 +104,7 @@ export function usableShots(captureDir, { blocklist = new Set(), quarantine = ne
       : !fs.existsSync(path.join(captureDir, 'shots', file)) ? 'shot file missing'
       : null;
     if (reason) skipped.push({ file, reason });
-    else shots.push({ file, record });
+    else shots.push({ file, record, home: readings.get(record.site) });
   }
   return { shots, skipped };
 }
@@ -127,7 +127,15 @@ export function knownShotHashes(folders) {
 const EMPTY_PAGE_TITLES = { 'not-found': '404 Not Found', 'empty-cart': 'Empty cart' };
 export const pageTitleOf = (record) => EMPTY_PAGE_TITLES[record.emptyPage] ?? record.title ?? null;
 
-function captureFacts(captureName, captureDir, file, record, size, capturedAt, rawKey) {
+// The words the naming rules read: the menu entry that led to the page, and what the home page calls the site.
+// Both are null for a capture made before they were kept.
+function namingWords(record, home) {
+  const names = home?.siteNames ?? record.siteNames;
+  const has = names && Object.values(names).some((value) => (Array.isArray(value) ? value.length : value));
+  return { menu: record.menu ?? null, siteNames: has ? names : null };
+}
+
+function captureFacts(captureName, captureDir, file, record, size, capturedAt, rawKey, home) {
   return {
     folder: captureName,
     folderPath: path.resolve(captureDir),
@@ -142,6 +150,7 @@ function captureFacts(captureName, captureDir, file, record, size, capturedAt, r
     status: record.status ?? null,
     shot: record.shot,
     emptyPage: record.emptyPage ?? null,
+    ...namingWords(record, home),
     viewport: record.viewport,
     device: { ...DEVICE_PROFILE[record.viewport], imageWidth: size.width, imageHeight: size.height },
     capturedAt,
@@ -157,7 +166,7 @@ export async function ingestCapture({ db, storage, captureDir, captureName = pat
   const { shots, skipped } = usableShots(captureDir, { blocklist, quarantine, overrides });
   const report = { capture: captureName, folder: path.resolve(captureDir), shots: shots.length, newVersions: 0, alreadyIngested: 0, skipped, errors: [] };
 
-  for (const { file, record } of shots) {
+  for (const { file, record, home } of shots) {
     try {
       const shotPath = path.join(captureDir, 'shots', file);
       const bytes = fs.readFileSync(shotPath);
@@ -199,7 +208,7 @@ export async function ingestCapture({ db, storage, captureDir, captureName = pat
             [page.id, record.viewport, tile.tileIndex],
           );
           const captureId = `${captureName}/${file}@${sha.slice(0, 12)}#t${tile.tileIndex}`;
-          const facts = { ...captureFacts(captureName, captureDir, file, record, size, capturedAt, rawKey), tile: { ...tile, count: tiles.length } };
+          const facts = { ...captureFacts(captureName, captureDir, file, record, size, capturedAt, rawKey, home), tile: { ...tile, count: tiles.length } };
           const { rowCount } = await db.query(
             `INSERT INTO screen_version (screen_id, captured_at, image_key_full, capture_id, capture)
              VALUES ($1, $2, $3, $4, $5)

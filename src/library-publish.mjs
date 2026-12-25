@@ -106,6 +106,8 @@ export function buildLibrary(existing, rows, { blocklist = new Set(), storeHas =
   const existingImages = new Set(screens.flatMap((screen) => screen.versions.flatMap((version) => [version.imageKeyFull, version.imageKeyPublic])));
   let sameImageAsExisting = 0;
   const ours = new Map();
+  // What each site's home page calls it, from a capture that kept it. A product with none has siteNames null.
+  const siteNames = new Map();
   for (const row of rows) {
     if (!allowed(row.domain)) continue;
     if (!storeHas(row.image_key_blurred) || !storeHas(row.image_key_public)) continue;
@@ -123,11 +125,15 @@ export function buildLibrary(existing, rows, { blocklist = new Set(), storeHas =
         viewport: row.viewport,
         pageUrl: row.url,
         pageTitle: capture.title ?? null,
+        pageMenu: capture.menu ?? null,
         tileIndex: row.tile_index,
         publishedBy: PUBLISHED_BY,
         versions: [],
       });
     }
+    const shown = ours.get(id);
+    shown.pageMenu ??= capture.menu ?? null;
+    if (capture.siteNames) siteNames.set(row.domain, capture.siteNames);
     const capturedAt = new Date(row.captured_at).toISOString().replace(/\.\d{3}Z$/, 'Z');
     const versionId = `${id}@${capturedAt.slice(0, 10)}-v${row.version_id}`;
     const address = editions.get(row.domain)?.address;
@@ -150,12 +156,14 @@ export function buildLibrary(existing, rows, { blocklist = new Set(), storeHas =
     });
     if (!productIds.has(row.domain)) {
       productIds.add(row.domain);
-      products.push({ id: row.domain, name: row.product_name, domain: row.domain, category: row.category ?? null });
+      products.push({ id: row.domain, name: row.product_name, domain: row.domain, category: row.category ?? null, siteNames: null });
     }
   }
 
   const withIcon = ({ iconKey: _key, iconWidth: _width, iconHeight: _height, ...product }) => {
     const icon = icons.get(product.domain ?? product.id);
+    const names = siteNames.get(product.domain ?? product.id);
+    if (names) product = { ...product, siteNames: names };
     if (!icon || !storeHas(icon.key)) return { ...product, iconKey: null };
     return { ...product, iconKey: icon.key, ...(icon.width && icon.height ? { iconWidth: icon.width, iconHeight: icon.height } : {}) };
   };

@@ -15,7 +15,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { alikeLayout, capture } from '../collector/page-capture.mjs';
-import { createPageChooser } from '../collector/page-chooser.mjs';
+import { createMenuWords, createPageChooser } from '../collector/page-chooser.mjs';
 import { pageTitleOf, usableShots } from '../src/capture-ingest.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,8 +25,15 @@ const html = (body) => `<!doctype html><meta charset="utf-8"><meta name="viewpor
 // a page whose main blocks carry its own class names, so each name is its own layout
 const layout = (name, extra = '') => html(['top', 'list', 'detail', 'aside'].map((part) => `<section class="${name}-${part}"><p>${WORDS}</p></section>`).join('') + extra);
 
+// What a home page says about its site: Open Graph, application-name, and a JSON-LD graph with an organisation in it.
+const SITE_META = `<meta property="og:site_name" content="Fixture Shop"><meta name="application-name" content="Fixture App">
+<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': [
+  { '@type': 'BreadcrumbList', name: 'not the site' },
+  { '@type': 'Organization', name: 'ร้านฟิกซ์เจอร์ จำกัด', alternateName: ['Fixture Shop Co., Ltd.', 'FXS'] },
+] })}</script>`;
+
 const ROUTES = {
-  '/': () => layout('home'),
+  '/': () => layout('home').replace('<title>', `${SITE_META}<title>`),
   '/about': () => layout('about'),
   '/cart': () => layout('cart'),
   '/sitemap.xml': (origin) => `<urlset>${['/catalog/1', '/catalog/2', '/catalog/3', '/h/signup', '/i/claim', '/j/quote', '/a/calculator', '/b/branches', '/c/history', '/d/awards', '/e/board', '/f/report', '/g/events']
@@ -113,6 +120,17 @@ test('the chooser opens two pages of one address shape, goes round the sections,
   assert.deepEqual(opened, ['/item/1', '/help/returns', '/about/team', '/help/shipping', '/item/2']);
 });
 
+test('the words of a link are kept for the page it leads to, the menu entry over a body link, and an empty link adds none', () => {
+  const menu = createMenuWords();
+  menu.note({ href: 'https://shop.co.th/promo/1', text: 'ดูเพิ่มเติม', inNav: false });
+  menu.note({ href: 'https://shop.co.th/promo/1', text: '\n โปรโมชัน \nทั้งหมด', inNav: true });
+  menu.note({ href: 'https://shop.co.th/promo/1', text: 'อ่านต่อ', inNav: true });
+  menu.note({ href: 'https://shop.co.th/faq', text: '  ', inNav: true });
+  menu.note({ href: 'not an address', text: 'x', inNav: true });
+  assert.equal(menu.of('https://www.shop.co.th/promo/1/'), 'โปรโมชัน');
+  assert.equal(menu.of('https://shop.co.th/faq'), null);
+});
+
 test('a folder of more than 25 names is one address shape', () => {
   const home = 'https://shop.co.th/';
   const chooser = createPageChooser(home, []);
@@ -156,6 +174,16 @@ test('a visit to a known site takes the page kinds, the empty pages, then new la
   // the gallery lists a page by its title: the empty pages are named for what they are, the others keep theirs
   const titles = Object.fromEntries(shots.map(({ record }) => [record.pageKind, pageTitleOf(record)]));
   assert.deepEqual([titles['not-found'], titles['empty-cart'], titles.about], ['404 Not Found', 'Empty cart', 'หน้า']);
+  // Intent (THUL-33 part 2): the visit reads the words that name a page and its site, and opens no page more for it.
+  // The menu words of a page are those of the link that led to it; the home page's own names are kept on the site.
+  const { sites, results } = JSON.parse(fs.readFileSync(path.join(run, 'out/results.json'), 'utf8'));
+  assert.deepEqual(sites[0].homeReading.siteNames, {
+    ogSiteName: 'Fixture Shop', applicationName: 'Fixture App', jsonLdName: 'ร้านฟิกซ์เจอร์ จำกัด', jsonLdAlternateName: ['Fixture Shop Co., Ltd.', 'FXS'],
+  });
+  const menuOf = (pathname) => results.find((record) => new URL(record.url).pathname === pathname && record.viewport === 'desktop')?.menu;
+  assert.equal(menuOf('/about'), 'เกี่ยวกับเรา');
+  assert.equal(menuOf('/cart'), 'ตะกร้า');
+  assert.equal(menuOf('/this-page-does-not-exist'), undefined);
   // the forms are passed over for good
   assert.deepEqual(entry.tried.map((key) => key.slice(key.indexOf('/'))).filter((p) => /^\/[hij]\//.test(p)),
     ['/h/signup', '/i/claim', '/j/quote']);

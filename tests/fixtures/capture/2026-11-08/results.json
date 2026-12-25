@@ -1,6 +1,6 @@
 {
  "sites": [
-  { "site": "good.fixture.test", "home": "https://good.fixture.test/", "probeBlocked": false, "mainBlocked": false, "secondary": [] },
+  { "site": "good.fixture.test", "home": "https://good.fixture.test/", "homeReading": { "title": "หน้าแรก Good", "siteNames": { "ogSiteName": "Good Fund", "applicationName": null, "jsonLdName": "Good Fund Management Co., Ltd.", "jsonLdAlternateName": ["Good"] } }, "probeBlocked": false, "mainBlocked": false, "secondary": [] },
   { "site": "blocked.fixture.test", "home": "https://blocked.fixture.test/", "probeBlocked": true, "mainBlocked": true, "hardFail": true, "secondary": [] },
   { "site": "takedown.fixture.test", "home": "https://takedown.fixture.test/", "mainBlocked": false, "secondary": [] },
   { "site": "quarantined.fixture.test", "home": "https://quarantined.fixture.test/", "mainBlocked": false, "secondary": [] },
@@ -10,7 +10,7 @@
   { "site": "good.fixture.test", "url": "https://good.fixture.test/", "viewport": "probe-default", "pageKind": "home", "status": 200, "textLen": 900 },
   { "site": "good.fixture.test", "url": "https://good.fixture.test/", "viewport": "desktop", "pageKind": "home", "status": 200, "textLen": 900, "title": "หน้าแรก Good", "shot": "ok", "finalUrl": "https://good.fixture.test/" },
   { "site": "good.fixture.test", "url": "https://good.fixture.test/", "viewport": "mobile", "pageKind": "home", "status": 200, "textLen": 900, "title": "หน้าแรก Good", "shot": "clipped" },
-  { "site": "good.fixture.test", "url": "https://good.fixture.test/funds", "viewport": "desktop", "pageKind": "fund", "status": 200, "textLen": 900, "title": "กองทุน", "shot": "ok" },
+  { "site": "good.fixture.test", "url": "https://good.fixture.test/funds", "viewport": "desktop", "pageKind": "fund", "status": 200, "textLen": 900, "title": "กองทุน", "menu": "กองทุนรวม", "shot": "ok" },
   { "site": "good.fixture.test", "url": "https://good.fixture.test/account", "viewport": "mobile", "pageKind": "account", "status": 200, "textLen": 120, "title": "Just a moment", "shot": "ok" },
   { "site": "blocked.fixture.test", "url": "https://blocked.fixture.test/", "viewport": "desktop", "pageKind": "home", "status": 403, "textLen": 50, "shot": "ok" },
   { "site": "blocked.fixture.test", "url": "https://blocked.fixture.test/", "viewport": "mobile", "pageKind": "home", "status": 200, "textLen": 900, "shot": "ok" },
