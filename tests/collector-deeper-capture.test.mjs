@@ -225,6 +225,16 @@ test('a site that gives nothing for 3 backfills in a row is closed, and one page
   assert.deepEqual([entry.complete, entry.closedBy], [true, 'idle']);
 });
 
+// Intent: the review of THUL-16, "keep the old scheduled behavior" until the owner agrees: without deepening a site closes after 3 backfills.
+test('without deepening a site is closed, with no reason, after 3 backfills, and deepening later opens it', () => {
+  let entry = { capturedOn: '2026-11-01', out: '/c', runId: 'r', kinds: { home: 'h' }, complete: false };
+  const round = (n) => entryAfterCapture(entry, { today: '2026-11-02', out: '/c', runId: 'r', captured: { [`page-${n}`]: `u${n}` }, complete: false, backfill: true, deepen: false });
+  for (let i = 1; i <= 2; i++) { entry = round(i); assert.equal(entry.complete, false); }
+  entry = round(3);
+  assert.deepEqual([entry.complete, entry.closedBy], [true, undefined]);
+  assert.equal(reopenCappedSites({ 'a.co.th': entry }, '2026-12-27').reopened, 1);
+});
+
 // A visit cut short by the clock says nothing about the site, so it is not one of the idle rounds that close it.
 test('a visit stopped by time that took nothing is not an idle round', () => {
   const start = { capturedOn: '2026-11-01', out: '/c', runId: 'r', kinds: { home: 'h' }, complete: false, idleRounds: MAX_IDLE_ROUNDS - 1 };

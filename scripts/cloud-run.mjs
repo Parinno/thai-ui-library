@@ -24,7 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { ALERT_MARKER, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, STORAGE_WARN_BYTES, backfillMinutes, hasTrialHeadroom, alertDue, collectorEnv, describeCollectorRun, forgetFailedHosts, hoursSince, minutesOfJobs, seedRefreshDue, skipReason, storageWarningDue, minutesSpentToday, CAPTURE_MINUTES, MIN_BACKFILL_MINUTES, WATCHDOG_GRACE_MINUTES } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, STORAGE_WARN_BYTES, backfillMinutes, hasTrialHeadroom, alertDue, collectorEnv, describeCollectorRun, forgetFailedHosts, hoursSince, minutesOfJobs, seedRefreshDue, skipReason, storageWarningDue, minutesSpentToday, bangkokDay, CAPTURE_DAY_KEY, LEGACY_BACKFILL_MINUTES, CAPTURE_MINUTES, MIN_BACKFILL_MINUTES, WATCHDOG_GRACE_MINUTES } from '../src/cloud-gates.mjs';
 import { countDownloads, describeDownloads } from '../src/download-tally.mjs';
 import { downloadKept, keptFits, keptName, newestKept, packKept, rejectedName, unpackKept } from '../src/kept-captures.mjs';
 import { writeUnlistedReport } from '../src/unlisted-names.mjs';
@@ -144,7 +144,7 @@ async function warnAboutStorage(bucketBytes, now) {
     const gb = (bytes) => (bytes / 1e9).toFixed(1);
     await github(`/issues/${issue}/comments`, {
       method: 'POST',
-      body: JSON.stringify({ body: `${STORAGE_WARN_MARKER}\nThe bucket holds ${gb(bucketBytes)} GB. Warning at ${gb(STORAGE_WARN_BYTES)} GB; the capture stops at ${gb(FREE_TIER_LIMIT_BYTES)} GB (9 GiB), a GB short of the free tier's limit, so nothing is charged. More room is a paid plan; fewer pages per site is a setting.` }),
+      body: JSON.stringify({ body: `${STORAGE_WARN_MARKER}\nThe bucket holds ${gb(bucketBytes)} GB. Warning at ${gb(STORAGE_WARN_BYTES)} GB; the capture stops at 9 GiB (${gb(FREE_TIER_LIMIT_BYTES)} GB), short of the free tier's limit, so nothing is charged. More room is a paid plan; fewer pages per site is a setting.` }),
     });
     summary(`commented on issue ${issue}: the bucket holds ${gb(bucketBytes)} GB`);
   } catch (error) {
@@ -183,21 +183,39 @@ function readRuns(stateDir) {
   return fs.readdirSync(dir).filter((file) => file.endsWith('.json')).map((file) => JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')));
 }
 
-async function capture(work, startedAt) {
+async function capture(work, startedAt, state) {
   const stateDir = path.join(work, 'state');
   const out = path.join(work, 'captures', new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10));
   const concurrency = Math.min(3, Math.max(1, Number(env.CAPTURE_CONCURRENCY || 1) || 1));
   // The day's capture time is one budget: runs earlier today took their share, and the new-site and backfill phases split the rest.
   const budget = Number(env.CAPTURE_MINUTES || CAPTURE_MINUTES);
-  const earlier = readRuns(stateDir).filter((run) => Date.parse(run.startedAt) < startedAt);
-  const left = Math.floor(budget - minutesSpentToday(earlier, new Date()));
+  // Kept in the bucket and written before the capture starts, so a slot whose state was never saved still counts against the day.
+  const now = new Date();
+  const marker = await state.getObject(CAPTURE_DAY_KEY);
+  const spent = minutesSpentToday(marker && JSON.parse(marker.bytes.toString('utf8')), now);
+  const left = Math.floor(budget - spent);
   if (left < MIN_BACKFILL_MINUTES) {
     summary(`${left} of today's ${budget} capture minutes are left, too few to open a browser; nothing was captured`);
     return out;
   }
+  const day = bangkokDay(now);
+  const mark = (minutes) => state.put(CAPTURE_DAY_KEY, Buffer.from(JSON.stringify({ day, minutes })), 'application/json');
+  await mark(spent + left);
+  const captureStartedAt = Date.now();
+  try {
+    return await captureWithin(work, startedAt, { out, left, concurrency });
+  } finally {
+    // best effort: when this fails the whole share stays counted
+    await mark(spent + (Date.now() - captureStartedAt) / 60_000).catch(() => {});
+  }
+}
+
+async function captureWithin(work, startedAt, { out, left, concurrency }) {
+  const stateDir = path.join(work, 'state');
+  const deepen = env.CAPTURE_DEEPEN === 'on';
   const collect = (mode, limit, budgetMin) => runScript([repoFile('collector/collect.mjs')], {
     cwd: REPO,
-    env: { ...env, ...collectorEnv({ repo: REPO, work, out, mode, limit, budgetMin, watchdogMin: budgetMin + WATCHDOG_GRACE_MINUTES, concurrency }), COLLECTOR_VERSION: env.GITHUB_SHA ?? '' },
+    env: { ...env, ...collectorEnv({ repo: REPO, work, out, mode, limit, budgetMin, watchdogMin: budgetMin + WATCHDOG_GRACE_MINUTES, concurrency, deepen }), COLLECTOR_VERSION: env.GITHUB_SHA ?? '' },
   });
   const freshRuns = (mode, since) => readRuns(stateDir).filter((run) => run.mode === mode && Date.parse(run.startedAt) >= since);
   const limit = Number(env.CAPTURE_LIMIT || 12);
@@ -212,21 +230,19 @@ async function capture(work, startedAt) {
   }
   summary(`new sites captured: ${taken} of ${selected}`);
   for (const run of fresh) summary(describeCollectorRun(run));
-  // Adding pages to sites already held changes what the live library receives, so merging this code does not start it: the
-  // owner turns it on with the repository variable CAPTURE_DEEPEN=on. A trial branch always deepens (see capture.yml).
-  if (env.CAPTURE_DEEPEN !== 'on') {
-    summary('adding pages to sites already held is off (CAPTURE_DEEPEN is not on)');
-    return out;
-  }
+  // Adding pages to sites already held (the free 10 pages, reopening, no share of the run's time) writes to the live library in a
+  // new way, so merging this code does not start it: it needs the owner's recorded yes, then CAPTURE_DEEPEN=on. Until then the
+  // scheduled run does what it did before: new sites, then a backfill of 3 rounds a site. A trial branch always deepens.
   // The day's capture time is the same as before. Whatever the new sites did not use adds pages to the sites already held.
   const minutes = backfillMinutes((Date.now() - newStartedAt) / 60_000, left);
+  const backfillLimit = deepen ? 50 : limit;
   if (!minutes) {
     summary('no time left after the new sites to add pages to older ones');
     return out;
   }
   // The collector's cap of 50 sites is the most a run can take; the clock ends the run long before it for any one site's round of 10 pages.
   const backfillStartedAt = Date.now();
-  await collect('backfill', 50, minutes);
+  await collect('backfill', backfillLimit, deepen ? minutes : Math.min(minutes, LEGACY_BACKFILL_MINUTES));
   for (const run of freshRuns('backfill', backfillStartedAt)) summary(describeCollectorRun(run));
   return out;
 }
@@ -406,7 +422,7 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
       const failure = signal.aborted ? `stopped after ${SEED_REFRESH_LIMIT_MIN} minutes` : `exit ${code}`;
       summary(code === 0 ? 'weekly search for new sites done' : `weekly search for new sites failed (${failure}); it is tried again next run`);
     }
-    out = await capture(work, startedAt);
+    out = await capture(work, startedAt, state);
   }
 
   let manifest;

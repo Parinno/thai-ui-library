@@ -76,7 +76,7 @@ export function readResultsFile(out) {
 // `captured` is { kind: url } for the pages taken this time; `addresses` is where their shots ended up, per size;
 // `complete` says nothing more can be taken.
 // `closedBy` is the collector's stop reason when `complete`; `moreToTry` is the count of addresses left to open, when known.
-export function entryAfterCapture(previous, { today, out, runId, captured, addresses, layouts = {}, tried = [], complete, closedBy, moreToTry, interrupted, backfill, edition }) {
+export function entryAfterCapture(previous, { today, out, runId, captured, addresses, layouts = {}, tried = [], complete, closedBy, moreToTry, interrupted, backfill, deepen = true, edition }) {
   const chosenBy = {
     ...((previous?.layouts || Object.keys(layouts).length) && { layouts: { ...previous?.layouts, ...layouts } }),
     ...((previous?.tried || tried.length) && { tried: [...new Set([...(previous?.tried ?? []), ...tried])] }),
@@ -89,6 +89,8 @@ export function entryAfterCapture(previous, { today, out, runId, captured, addre
   const whyClosed = CLOSED_BY[closedBy] ?? 'unknown';
   if (!backfill) return { capturedOn: today, out, runId, kinds, ...kept, ...chosenBy, complete, ...(complete && { closedBy: whyClosed }), ...left, ...(edition && { edition }) };
   const backfillRuns = (previous.backfillRuns ?? 0) + 1;
+  // Without deepening a site is closed, with no reason, after LEGACY_BACKFILL_LIMIT rounds, as before; a later deepening reopens it.
+  if (!deepen) return { ...previous, kinds, ...kept, ...chosenBy, complete: complete || backfillRuns >= LEGACY_BACKFILL_LIMIT, ...(complete && { closedBy: whyClosed }), ...left, backfillRuns, lastBackfillOn: today };
   // a visit cut short by time proves nothing about the site, so it is not an idle round
   const idleRounds = Object.keys(captured).length ? 0 : (previous.idleRounds ?? 0) + (interrupted ? 0 : 1);
   const deepenFrom = previous.deepenFrom ?? Object.keys(previous.kinds ?? {}).length;

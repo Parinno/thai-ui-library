@@ -22,6 +22,8 @@ export const STORAGE_WARN_MARKER = '<!-- storage-warning -->';
 export const CAPTURE_MINUTES = 36;
 // Less than this left after the new sites is not worth opening a browser for.
 export const MIN_BACKFILL_MINUTES = 3;
+// The backfill without deepening took this long, as before.
+export const LEGACY_BACKFILL_MINUTES = 12;
 // The collector's hard stop comes this long after its time budget ends, for the page being taken at that moment.
 export const WATCHDOG_GRACE_MINUTES = 4;
 
@@ -69,14 +71,14 @@ export const backfillMinutes = (spentMinutes, total = CAPTURE_MINUTES) => {
   return left >= MIN_BACKFILL_MINUTES ? left : 0;
 };
 
-// Minutes the capture runs already in the state spent on this Bangkok day (a run that never ended counts to its last heartbeat).
-// A day can hold several runs, so the day's capture time is shared by all of them.
-export function minutesSpentToday(runs, now) {
-  const day = (ms) => Math.floor((ms + BANGKOK) / (24 * HOUR));
-  return runs
-    .filter((run) => day(Date.parse(run.startedAt)) === day(now.getTime()))
-    .reduce((sum, run) => sum + Math.max(0, Date.parse(run.endedAt ?? run.heartbeatAt ?? run.startedAt) - Date.parse(run.startedAt)) / 60_000, 0);
-}
+// The Bangkok day a moment falls on, as 2026-12-26.
+export const bangkokDay = (when) => new Date(when.getTime() + BANGKOK).toISOString().slice(0, 10);
+
+// The capture minutes already taken today. `marker` is state/capture-day.json, written before a capture starts with the whole
+// time it may use, and corrected when it ends; a run that died leaves its whole share counted, so a second slot never
+// starts a fresh day's budget on a first slot whose use is unknown. Another day's marker counts for nothing.
+export const minutesSpentToday = (marker, now) => (marker?.day === bangkokDay(now) ? Number(marker.minutes) || 0 : 0);
+export const CAPTURE_DAY_KEY = 'capture-day.json'; // under state/
 
 // The bucket is near its stop and the warning was not posted in the last day (comments are those of the last day).
 export function storageWarningDue({ bucketBytes, comments, now, marker = STORAGE_WARN_MARKER }) {
@@ -120,7 +122,7 @@ export function forgetFailedHosts(ledger, before, files) {
 
 // A site that refuses the runner may still answer from Thailand, so it goes on its own list instead of the
 // permanent quarantine: the collector appends to the Thai-connection list and only reads the others.
-export function collectorEnv({ repo, work, out, mode, limit, watchdogMin, budgetMin, concurrency = 1 }) {
+export function collectorEnv({ repo, work, out, mode, limit, watchdogMin, budgetMin, concurrency = 1, deepen = false }) {
   const stateDir = path.join(work, 'state');
   return {
     MODE: mode,
@@ -128,6 +130,7 @@ export function collectorEnv({ repo, work, out, mode, limit, watchdogMin, budget
     WATCHDOG_MIN: String(watchdogMin),
     ...(budgetMin !== undefined && { RUN_BUDGET_MIN: String(budgetMin) }),
     SITE_CONCURRENCY: String(concurrency),
+    DEEPEN: deepen ? 'on' : 'off',
     LOCK_WAIT_MIN: '0',
     MIN_FREE_GB: '5',
     CAPTURE_OUT: out,

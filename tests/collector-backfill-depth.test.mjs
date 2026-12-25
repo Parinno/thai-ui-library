@@ -25,7 +25,7 @@ async function backfill(t, origin, ledger) {
   fs.mkdirSync(path.join(dir, 'state'));
   fs.writeFileSync(path.join(dir, 'state/captured-hosts.json'), JSON.stringify(ledger));
   await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
-    env: { ...process.env, MODE: 'backfill', LIMIT: '1', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'),
+    env: { ...process.env, DEEPEN: 'on', MODE: 'backfill', LIMIT: '1', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'),
       CAPTURE_STATE_DIR: path.join(dir, 'state'), SITE_EDITIONS: '/dev/null', PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
   }).catch((error) => { if (![1, 3].includes(error.code)) throw error; });
   const read = (file) => (fs.existsSync(path.join(dir, file)) ? JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) : null);
@@ -73,9 +73,25 @@ test('a link named like a page kind that leads to an address the site already ho
   const origin = at('alfa');
   const ledger = closedByTheOldLimit(origin, pages, 0);
   const held = `${origin}/qorin/paa`;
-  const all = [...ledger[HOST].addresses.desktop, held];
-  ledger[HOST].addresses = { desktop: all, mobile: all }; // reached from another link or a redirect, so no kind names it
+  const heldOnMobile = `${origin}/velta/qba`;
+  const all = ledger[HOST].addresses.desktop;
+  // reached from another link or a redirect, so no kind names them; one at desktop size, one only at mobile size
+  ledger[HOST].addresses = { desktop: [...all, held], mobile: [...all, heldOnMobile] };
   await backfill(t, origin, ledger);
-  assert.equal(asked.filter((request) => request.path === '/qorin/paa').length, 0, 'the held address was opened again');
-  assert.ok(asked.some((request) => !['/', '/qorin/paa', '/this-page-does-not-exist'].includes(request.path)), 'the other pages were taken');
+  assert.deepEqual(asked.filter((request) => ['/qorin/paa', '/velta/qba'].includes(request.path)), [], 'a held address was opened again');
+  assert.ok(asked.some((request) => !['/', '/qorin/paa', '/velta/qba', '/this-page-does-not-exist'].includes(request.path)), 'the other pages were taken');
+});
+
+// Intent: the free 10 are counted by what the library takes in (the review of THUL-16): a page shot at desktop size only is
+// published, so it must use up one of the 10 too.
+test('pages shot at one size only count against the free 10', { timeout: 300_000 }, async (t) => {
+  const { pages, origin: at } = await startThaiSites(t, { count: 24, thinOnMobile: true });
+  const origin = at('alfa');
+  const ledger = closedByTheOldLimit(origin, pages, 10);
+  const { ledger: after, results } = await backfill(t, origin, ledger);
+  const entry = after[HOST];
+  assert.equal(Object.keys(entry.kinds).length, 12 + 10, 'ten more pages, not more');
+  assert.deepEqual([entry.complete, entry.closedBy], [true, 'free-allowance']);
+  const shot = new Set(results.results.filter((r) => r.viewport === 'desktop' && r.shot === 'ok').map((r) => r.pageKind));
+  assert.equal(shot.size, 10, 'ten pages reached the library');
 });

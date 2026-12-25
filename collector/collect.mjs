@@ -104,7 +104,12 @@ const WATCHDOG_MS = Number(process.env.WATCHDOG_MIN || 270) * 60_000;
 // When the caller keeps a time budget, no page or site starts after it; the watchdog above, a few minutes later, only catches a hang.
 const BUDGET_MS = process.env.RUN_BUDGET_MIN ? Number(process.env.RUN_BUDGET_MIN) * 60_000 : null;
 // a page and its pause take about this long, so none is opened with less than this left
-const PAGE_RESERVE_MS = 60_000;
+const PAGE_RESERVE_MS = 200_000; // two captures of 90 s and their pauses
+const CAPTURE_NEED_MS = 95_000;  // one capture of 90 s, with its pause
+// Adding pages to sites already held (reopening, the free 10 pages, no share of the run's time) runs only when asked for;
+// without it a backfill is what it was before: 3 rounds a site, each with its share of the run's time.
+const DEEPEN = process.env.DEEPEN === 'on';
+const LEGACY_BACKFILL_RUNS = 3;
 const LOCK_WAIT_MS = Number(process.env.LOCK_WAIT_MIN ?? (MODE === 'backfill' ? 240 : 0)) * 60_000;
 const LOCK_POLL_MS = Number(process.env.LOCK_POLL_SEC || 60) * 1000;
 const PLAYWRIGHT_DIR = process.env.PLAYWRIGHT_DIR || path.join(DATA_ROOT, 'tooling');
@@ -325,7 +330,7 @@ async function loadHome(browser, host, home, rules, results, backfill, outcome, 
     h = { ...await capture(browser, home, 'desktop', 'home', options), ...mark };
     outcome.attempts = attempt + 1;
     const kind = classifyBlock(h);
-    if (kind !== 'transient' || attempt >= TRANSIENT_RETRIES || Date.now() > deadline) break;
+    if (kind !== 'transient' || attempt >= TRANSIENT_RETRIES || Date.now() + CAPTURE_NEED_MS > deadline) break;
     run.counts.retries++;
     log(`  transient (${blockReason(h)}); retry ${attempt + 1}/${TRANSIENT_RETRIES} in ${RETRY_BACKOFF_MS[attempt] / 1000}s`);
     if (!backfill) { h.retriedAfter = true; delete h.links; results.push(h); }
@@ -402,6 +407,7 @@ async function captureSite(browser, queued, results, entry, { extraUntil, runSto
     // A new site that fails is dropped from today's ingest (hardFail). A backfill host already has good pages, so its failure must not hide them.
     if (backfill) site.backfillBlocked = true; else site.hardFail = true;
     if (failure.kind === 'denied' && !h) site.deniedBy = 'robots.txt';
+    outcome.interrupted = failure.kind === 'transient' && Date.now() + CAPTURE_NEED_MS > deadline;
     outcome.outcome = failure.kind === 'denied' ? 'denied' : 'failed';
     outcome.reason = h ? `${failure.kind}: ${failure.reason}` : failure.reason;
     // A backfill host gets a strike only when the site says no; a hiccup just costs it one of its backfill tries.
@@ -439,13 +445,13 @@ async function captureSite(browser, queued, results, entry, { extraUntil, runSto
 async function takePages(browser, { home, rules, links, results, entry, outcome, deadline, extraUntil, runStopsAt, homeRecord, edition, mark, warmUp }) {
   const have = entry?.kinds ?? {};
   const held = Object.keys(have).length;
-  const room = entry ? pagesToAdd(entry, PAGES_PER_VISIT) : Math.min(PAGES_PER_VISIT, PAGES_PER_SITE);
+  const room = entry && DEEPEN ? pagesToAdd(entry, PAGES_PER_VISIT) : entry ? Math.min(PAGES_PER_VISIT, PAGES_PER_SITE - held) : Math.min(PAGES_PER_VISIT, PAGES_PER_SITE);
   const failed = [];
   const stopWhenFull = () => {
     if (held + newPages >= PAGES_PER_SITE) return 'ceiling';
-    return entry && held + newPages - (entry.deepenFrom ?? held) >= FREE_EXTRA_PAGES ? 'free allowance' : 'visit limit';
+    return entry && DEEPEN && held + newPages - (entry.deepenFrom ?? held) >= FREE_EXTRA_PAGES ? 'free allowance' : 'visit limit';
   };
-  if (room <= 0) return { stop: held >= PAGES_PER_SITE ? 'ceiling' : 'free allowance', failed };
+  if (room <= 0) return { stop: held >= PAGES_PER_SITE || !DEEPEN ? 'ceiling' : 'free allowance', failed };
   let sitemapRead = false;
   // moreToTry is known only once the sitemap was read: before that the chooser has seen only the links of the pages kept
   const end = (stop) => ({ stop, failed, ...(sitemapRead && { moreToTry: chooser.left() }) });
@@ -466,8 +472,10 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
   // An address is known when it was tried, or a kept shot of either size ended on it, redirects included.
   const unpassed = (url) => { const key = addressKey(url); return !passed.has(key) && !seen.desktop.has(key) && !seen.mobile.has(key); };
   const layouts = Object.values(entry?.layouts ?? {});
-  const chooser = createPageChooser(home, rules, new Set([...passed, ...seen.desktop, ...Object.values(have).map(addressKey)]));
-  for (const link of links) chooser.add(link.href, link.inNav ? 0 : 1, link.text);
+  const chooser = createPageChooser(home, rules, new Set([...passed, ...seen.desktop, ...seen.mobile, ...Object.values(have).map(addressKey)]));
+  // one rule for every way a page is chosen: nothing is offered whose address a kept shot or an earlier try already holds
+  const offer = (href, source, text) => { if (unpassed(href)) chooser.add(href, source, text); };
+  for (const link of links) offer(link.href, link.inNav ? 0 : 1, link.text);
   const menu = createMenuWords();
   for (const link of links) menu.note(link);
 
@@ -500,9 +508,11 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
     if (Date.now() >= extraUntil) return { stop: 'time' };
     if (!sitemapRead) {
       sitemapRead = true;
-      for (const url of await sitemapUrls(new URL(home).origin, rules)) chooser.add(url, 3);
+      for (const url of await sitemapUrls(new URL(home).origin, rules)) offer(url, 3);
+      if (Date.now() + PAGE_RESERVE_MS > runStopsAt) return { stop: 'run time' };
     }
-    const url = chooser.next();
+    let url = chooser.next();
+    while (url && !unpassed(url)) url = chooser.next();
     return url ? { name: pageName(url), url } : { stop: 'no links left' };
   }
 
@@ -514,11 +524,14 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
     if (Date.now() >= runStopsAt - PAGE_RESERVE_MS) return end('run time');
     const p = await nextPage();
     if (p.stop) return end(p.stop);
+    if (Date.now() + PAGE_RESERVE_MS > runStopsAt) return end('run time');
     chooser.opened(p.url);
 
     const shots = p.desktop ? [p.desktop] : [];
+    let cut = false;
     for (const vp of p.desktop ? ['mobile'] : ['desktop', 'mobile']) {
       await sleep(DELAY_MS);
+      if (Date.now() + CAPTURE_NEED_MS > runStopsAt) { cut = true; break; }
       // layouts are compared at desktop size, and links are read there
       const choosing = vp === 'desktop' && { layouts: p.name === 'home' ? undefined : layouts, collectLinks: true };
       const r = { ...await capture(browser, p.url, vp, p.name, { site: outcome.host, shotsDir: SHOTS, seen: seen[vp], emptyPage: p.emptyPage, warmUp, ...(p.name === 'home' && { enterCover: rules }), ...choosing }), ...mark };
@@ -534,9 +547,11 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
       if (pageWasCaptured(r)) {
         layouts.push(r.layout);
         outcome.layouts[p.name] = r.layout;
-        for (const link of found) { chooser.add(link.href, 2, link.text); menu.note(link); }
+        for (const link of found) { offer(link.href, 2, link.text); menu.note(link); }
       } else if (isBlocked(r) || NOT_WANTED.includes(r.shot) || r.shot === 'duplicate') break; // the other size would fare the same
     }
+
+    if (cut && !shots.length) return end('run time');
 
     // The pages an edition replaces leave the library once it has any page, so its home page has to be Thai at both sizes.
     if (edition && !entry && p.name === 'home' && !(shots.length === 2 && shots.every((r) => pageWasCaptured(r) && isThaiPage(r)))) {
@@ -549,9 +564,14 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
     const refused = !p.emptyPage && !form && (classifyBlock(desktop) === 'denied' || (!!desktop.error && !desktop.status));
     refusals = refused ? refusals + 1 : 0;
     withoutNewLayout = desktop.viewport === 'desktop' && pageWasCaptured(desktop) ? 0 : withoutNewLayout + 1;
-    if (shots.length === 2 && shots.every(pageWasCaptured)) {
+    // On a site already held a page counts when either size was shot, which is what the library takes in; the free pages
+    // are counted by that one rule. A new site's page needs both sizes, and one without is tried again by a backfill.
+    const whole = shots.length === 2 && shots.every(pageWasCaptured);
+    if (whole || (entry && shots.some(pageWasCaptured))) {
       outcome.captured[p.name] = p.url;
       newPages++;
+    } else if (cut) {
+      return end('run time');
     } else if (isDuplicate(desktop) || NOT_WANTED.includes(desktop.shot) || form || (p.emptyPage && isBlocked(desktop))) {
       outcome.tried.push(addressKey(p.url));
     } else failed.push(p.name);
@@ -585,6 +605,8 @@ function startMeter() {
 
 // Sites in progress. With others running, a new one waits for memory; alone, it always goes.
 let inFlight = 0;
+// Set when the run is being stopped: no worker may write the checkpoint or the ledger from then on.
+let closing = false;
 async function roomForAnotherSite(until) {
   let said = false;
   while (availableMiB() < MIN_AVAILABLE_MIB) {
@@ -601,9 +623,11 @@ let browser = null;
 
 async function stopAndExit(reason) {
   log(`[collector] stopping: ${reason}`);
+  // Workers are shut out before the lock is let go, so a visit under way cannot write after another run has taken the lock.
+  closing = true;
+  const closed = browser ? browser.close().catch(() => {}) : Promise.resolve();
+  await Promise.race([closed, sleep(5000)]);
   finish(reason);
-  const closing = browser ? browser.close().catch(() => {}) : Promise.resolve();
-  await Promise.race([closing, sleep(5000)]);
   process.exit(run.exitCode);
 }
 
@@ -641,7 +665,7 @@ async function main() {
     writeJson(LEDGER_FILE, migration.ledger);
     log(`[collector] ledger: added page kinds to ${migration.migrated} older entries`);
   }
-  if (MODE === 'backfill') {
+  if (MODE === 'backfill' && DEEPEN) {
     const { ledger, reopened } = reopenCappedSites(migration.ledger, TODAY);
     if (reopened) {
       migration.ledger = ledger;
@@ -682,7 +706,7 @@ async function main() {
   // Sites are captured side by side, each site's own pages one after the other with the usual pause between them.
   async function worker() {
     for (;;) {
-      if (stopped || nextSite >= SITES.length || Date.now() >= runStopsAt - PAGE_RESERVE_MS) return;
+      if (closing || stopped || nextSite >= SITES.length || Date.now() >= runStopsAt - PAGE_RESERVE_MS) return;
       const gb = freeGb(OUT);
       if (gb < MIN_FREE_GB) { run.stopReason = `low_disk_mid_run: ${gb.toFixed(1)} GB < ${MIN_FREE_GB} GB`; log(`[collector] ${run.stopReason}`); stopped = true; return; }
       if (inFlight > 0 && !await roomForAnotherSite(runStopsAt)) return;
@@ -694,11 +718,11 @@ async function main() {
       started++;
       try {
         // A backfill round is bounded by its pages, the site's budget and the run's end. A new site's first visit shares the run's time.
-        const extraUntil = backfill ? Infinity : Date.now() + Math.min(NEW_SITE_EXTRA_PAGES_MS, ((runStopsAt - Date.now()) * CONCURRENCY) / (SITES.length - index));
+        const extraUntil = backfill && DEEPEN ? Infinity : Date.now() + Math.min(NEW_SITE_EXTRA_PAGES_MS, ((runStopsAt - Date.now()) * CONCURRENCY) / (SITES.length - index));
         // The site's shots stay in its own list until the visit is whole: a checkpoint written by another site must not carry them.
         const taken = [];
         const { site, outcome } = await captureSite(browser, queued, taken, backfill ? readJson(LEDGER_FILE, {})[queued.host] : undefined, { extraUntil, runStopsAt });
-        results.push(...taken);
+        if (!closing) results.push(...taken);
         recordSite(queued, site, outcome, sites, results);
       } finally {
         inFlight--;
@@ -708,9 +732,10 @@ async function main() {
   }
 
   function recordSite(queued, site, outcome, sites, results) {
+    if (closing) return;
     sites.push(site);
     writeJson(RESULTS_FILE, { sites, results });
-    const ledgerChange = { today: TODAY, out: OUT, runId: RUN_ID, captured: outcome.captured, addresses: outcome.addresses, layouts: outcome.layouts, tried: outcome.tried, complete: outcome.complete, closedBy: outcome.closedBy, moreToTry: outcome.moreToTry, interrupted: outcome.interrupted, backfill, edition: queued.edition };
+    const ledgerChange = { today: TODAY, out: OUT, runId: RUN_ID, captured: outcome.captured, addresses: outcome.addresses, layouts: outcome.layouts, tried: outcome.tried, complete: outcome.complete, closedBy: outcome.closedBy, moreToTry: outcome.moreToTry, interrupted: outcome.interrupted, backfill, deepen: DEEPEN, edition: queued.edition };
     if (['captured', 'unchanged'].includes(outcome.outcome) || (backfill && outcome.outcome === 'failed')) {
       // a failed backfill still counts as one of the host's tries
       const ledger = readJson(LEDGER_FILE, {});

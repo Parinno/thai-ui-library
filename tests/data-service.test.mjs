@@ -337,3 +337,34 @@ test('a site captured from its listed address replaces its old pages, through in
   assert.deepEqual([...new Set(goodUrls())], [`mobile ${address}`]);
   delete env.SITE_EDITIONS;
 });
+
+// Intent: THUL-12 part deepen-sites, "ไหนจะภาพหน้า empty อีก": a backfill of a site the library already has adds its new page and its
+// designed 404 to the published library, with the old pages still there, and publishes no blank or error page.
+test('a backfill folder of a site already published keeps its old pages and publishes the new page and the 404 with its label', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) and PUBLISHER_DIR to run the real image step' }, async () => {
+  const folder = fs.mkdtempSync(path.join(scratch, 'backfill-publish-'));
+  fs.mkdirSync(path.join(folder, 'shots'));
+  const source = path.join(CAPTURE, 'shots/good.fixture.test__home__mobile.jpg');
+  const page = (kind, extra = {}) => ['desktop', 'mobile'].map((viewport) => ({ site: 'old.test', url: `https://old.test/${kind}`, finalUrl: `https://old.test/${kind}`, viewport, pageKind: kind, status: 200, textLen: 900, title: kind, shot: 'ok', ...extra }));
+  const records = [...page('page-news'), ...page('not-found', { emptyPage: 'not-found', status: 404, linkCount: 6, title: '' }), ...page('page-blank', { shot: 'blank' }), ...page('page-error', { shot: 'load-error', loadError: 'Application error' })];
+  for (const record of records) {
+    const file = path.join(folder, 'shots', `${record.site}__${record.pageKind}__${record.viewport}.jpg`);
+    // each shot differs, or the library would take them for one picture
+    fs.writeFileSync(file, await sharp(source).modulate({ hue: records.indexOf(record) * 20 }).jpeg().toBuffer());
+  }
+  fs.writeFileSync(path.join(folder, 'results.json'), JSON.stringify({ sites: [{ site: 'old.test', mode: 'backfill' }], results: records }));
+  fs.writeFileSync(path.join(scratch, 'store/library.json'), JSON.stringify(BASE_LIBRARY));
+  const before = BASE_LIBRARY.screens.map((screen) => screen.id);
+
+  assert.equal((await run(['ingest', folder])).code, 0);
+  assert.equal((await run(['blur'])).code, 0);
+  assert.equal((await run(['publish'])).code, 0);
+  const library = readLibrary();
+  const ids = new Set(library.screens.map((screen) => screen.id));
+  for (const id of before.filter((id) => id.startsWith('old.test'))) assert.ok(ids.has(id), `${id} was lost`);
+  const mine = library.screens.filter((screen) => screen.productId === 'old.test' && screen.publishedBy === PUBLISHED_BY);
+  const titleOf = (kind) => mine.filter((screen) => screen.pageUrl.endsWith(`/${kind}`)).map((screen) => screen.pageTitle);
+  assert.deepEqual([...new Set(titleOf('not-found'))], ['404 Not Found']);
+  assert.ok(titleOf('page-news').length > 0, 'the new page was not published');
+  assert.deepEqual([titleOf('page-blank'), titleOf('page-error')], [[], []]);
+});
+

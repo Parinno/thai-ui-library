@@ -178,17 +178,24 @@ test('captures a refused publish keeps are published by the next run, once, with
 // Intent: issue #84, Backblaze's daily download cap: the live library.json, the largest object, is read once a run.
 test('a run downloads the live library from the bucket once', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
   const it = await world(t);
+  const before = md5(it.objects.get('published/library.json'));
   const result = await it.run();
+  // the run must get as far as publishing a new entry: a run that fails after its first read proves nothing about the second
+  assert.equal(result.failed, false, result.stderr);
+  assert.notEqual(md5(it.objects.get('published/library.json')), before, 'no new library was published');
   assert.equal(it.reads.get('published/library.json'), 1, result.stderr);
 });
 
-// Intent: the review of THUL-16, "merging is not permission": adding pages to sites already held starts only when the owner sets CAPTURE_DEEPEN.
-test('a live run adds no pages to old sites unless CAPTURE_DEEPEN is on', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
+// Intent: the review of THUL-16, "merging is not permission": the live path ends in a saved state both ways; the collector's own tests show what DEEPEN changes.
+test('a live run finishes and saves its state with CAPTURE_DEEPEN off and on', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
   const it = await world(t);
   const off = await it.run();
-  assert.match(`${off.stdout}${off.stderr}`, /adding pages to sites already held is off/);
-  const on = await it.run({ CAPTURE_DEEPEN: 'on' });
-  assert.doesNotMatch(`${on.stdout}${on.stderr}`, /adding pages to sites already held is off/);
+  assert.equal(off.failed, false, off.stderr);
+  const onlyTheOld = it.json('state/pointer.json').set;
+  const on = await it.run({ CAPTURE_DEEPEN: 'on', FORCE: '1' });
+  assert.equal(on.failed, false, on.stderr);
+  // each run saved a state set of its own, and the second began from the first's library
+  assert.notEqual(it.json('state/pointer.json').set, onlyTheOld);
 });
 
 test('captures are not kept once artifacts would pass the free storage', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {

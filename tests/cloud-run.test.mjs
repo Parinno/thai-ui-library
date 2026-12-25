@@ -11,7 +11,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { clearTrialLeftovers, commitRun, loadState, lossProblem, movePointer, pruneSets, readPointer, saveSet, manifestOf, setIdOf, KEPT_SETS } from '../src/cloud-state.mjs';
-import { ALERT_MARKER, STORAGE_WARN_BYTES, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, alertDue, backfillMinutes, collectorEnv, describeCollectorRun, forgetFailedHosts, minutesOfJobs, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, CAPTURE_MINUTES, hasTrialHeadroom, seedRefreshDue, skipReason, storageWarningDue, MONTHLY_MINUTE_LIMIT, WATCHDOG_GRACE_MINUTES, minutesSpentToday } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, STORAGE_WARN_BYTES, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, alertDue, backfillMinutes, collectorEnv, describeCollectorRun, forgetFailedHosts, minutesOfJobs, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, CAPTURE_MINUTES, hasTrialHeadroom, seedRefreshDue, skipReason, storageWarningDue, MONTHLY_MINUTE_LIMIT, WATCHDOG_GRACE_MINUTES, minutesSpentToday, bangkokDay } from '../src/cloud-gates.mjs';
 import { countDownloads, describeDownloads } from '../src/download-tally.mjs';
 import { createB2Storage, md5Of } from '../src/storage.mjs';
 import { setWriter, writerOf, MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW } from '../src/writer.mjs';
@@ -682,23 +682,22 @@ test('the minutes the new sites leave out of the day\'s 36 go to adding pages, a
   assert.equal(backfillMinutes(5, 20), 15);
 });
 
-// Intent: the review of THUL-16, "one deadline for the day's 36 minutes": runs earlier on the same Bangkok day took their share.
-test('the minutes earlier runs of the same Bangkok day spent come off the day', () => {
-  const run = (startedAt, endedAt, extra = {}) => ({ startedAt, endedAt, ...extra });
+// Intent: the review of THUL-16, "one deadline for the day's 36 minutes": a slot that took its share and saved nothing still counts.
+test('the minutes marked for today come off the day, and another Bangkok day starts again', () => {
   const now = new Date('2026-12-26T08:00:00Z'); // 15:00 on the 26th in Bangkok
-  const runs = [
-    run('2026-12-26T01:00:00Z', '2026-12-26T01:20:00Z'), // 08:00 Bangkok, 20 minutes
-    run('2026-12-25T16:30:00Z', '2026-12-25T16:40:00Z'), // 23:30 on the 25th in Bangkok: yesterday
-    run('2026-12-26T02:00:00Z', null, { heartbeatAt: '2026-12-26T02:05:30Z' }), // never ended: to its last heartbeat
-  ];
-  assert.equal(minutesSpentToday(runs, now), 25.5);
-  assert.equal(minutesSpentToday([], now), 0);
-  assert.equal(minutesSpentToday(runs, new Date('2026-12-26T18:00:00Z')), 0, 'it is the 27th in Bangkok');
+  assert.equal(bangkokDay(now), '2026-12-26');
+  assert.equal(minutesSpentToday({ day: '2026-12-26', minutes: 25.5 }, now), 25.5);
+  assert.equal(minutesSpentToday(null, now), 0);
+  assert.equal(minutesSpentToday({ day: '2026-12-25', minutes: 36 }, now), 0, 'yesterday');
+  // a slot that began at 23:50 Bangkok on the 25th was marked with the 25th; the next at 00:10 is a new day
+  assert.equal(minutesSpentToday({ day: '2026-12-25', minutes: 36 }, new Date('2026-12-25T17:10:00Z')), 0);
+  assert.equal(bangkokDay(new Date('2026-12-25T16:50:00Z')), '2026-12-25');
 });
 
 test('the collector gets the run budget and a hard stop that comes after it', () => {
   const settings = collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'new', limit: 12, budgetMin: 20, watchdogMin: 20 + WATCHDOG_GRACE_MINUTES });
   assert.deepEqual([settings.RUN_BUDGET_MIN, settings.WATCHDOG_MIN], ['20', '24']);
+  assert.deepEqual([settings.DEEPEN, collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'backfill', limit: 5, watchdogMin: 10, deepen: true }).DEEPEN], ['off', 'on']);
   assert.equal('RUN_BUDGET_MIN' in collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'new', limit: 12, watchdogMin: 40 }), false);
 });
 

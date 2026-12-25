@@ -2,7 +2,7 @@
 // one site", run on a real browser against stand-in Thai sites. If the machine cannot hold three, one site at a time.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -42,7 +42,7 @@ async function collectNew(t, origin, settings) {
     env: { ...process.env, MODE: 'new', LIMIT: String(HOSTS.length), QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'),
       CAPTURE_STATE_DIR: path.join(dir, 'state'), SITE_EDITIONS: '/dev/null', PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '',
       MIN_FREE_GB: '0', ...settings },
-  }).catch((error) => { if (![1, 3].includes(error.code)) throw error; });
+  }).catch((error) => { if (![1, 2, 3].includes(error.code)) throw error; });
   const read = (file) => (fs.existsSync(path.join(dir, file)) ? JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) : null);
   clearInterval(watcher);
   return { run: read('state/last-run.json'), ledger: read('state/captured-hosts.json'), leaks };
@@ -85,6 +85,41 @@ describe('sites captured side by side', { concurrency: 1 }, () => {
     const { asked, origin } = await startThaiSites(t, { count: 0 });
     const { run } = await collectNew(t, origin, { SITE_CONCURRENCY: '3', RUN_BUDGET_MIN: '0.5', MIN_AVAILABLE_MIB: '0' });
     assert.deepEqual([run.counts.captured, run.counts.selected, asked.length], [0, 0, 0]);
+  });
+
+  // Intent: the review of THUL-16, failure isolation: one site that refuses must not cost the others their capture.
+  test('a site that refuses does not stop the sites captured beside it', async (t) => {
+    const { origin } = await startThaiSites(t, { count: 0, refuseHosts: ['bravo'] });
+    const { run, ledger } = await collectNew(t, origin, { SITE_CONCURRENCY: '3', MIN_AVAILABLE_MIB: '0' });
+    assert.equal(run.counts.captured, HOSTS.length - 1);
+    assert.deepEqual(Object.keys(ledger).sort(), ['alfa.localhost', 'delta.localhost', 'echo.localhost']);
+  });
+
+  // Intent: the review of THUL-16, "freeze checkpoint writes during forced teardown": a run stopped mid-visit leaves no half visit.
+  test('a run stopped in the middle of a visit writes nothing of it and lets go of the lock last', async (t) => {
+    const { asked, origin } = await startThaiSites(t, { count: 0, delayMs: 1500 });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'collector-stop-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(dir, 'queue.jsonl'), `${origin('alfa')}/\n`);
+    const past = new Date(Date.now() - 60_000);
+    fs.utimesSync(path.join(dir, 'queue.jsonl'), past, past);
+    fs.mkdirSync(path.join(dir, 'state'));
+    const child = spawn(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
+      env: { ...process.env, MODE: 'new', LIMIT: '1', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'), CAPTURE_STATE_DIR: path.join(dir, 'state'),
+        SITE_EDITIONS: '/dev/null', PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
+      stdio: 'ignore',
+    });
+    const exited = new Promise((done) => child.on('exit', done));
+    const deadline = Date.now() + 60_000;
+    while (!asked.length && Date.now() < deadline) await new Promise((done) => setTimeout(done, 50));
+    assert.ok(asked.length, 'the visit never started');
+    child.kill('SIGTERM');
+    await exited;
+    const results = path.join(dir, 'out/results.json');
+    const saved = fs.existsSync(results) ? JSON.parse(fs.readFileSync(results, 'utf8')) : { sites: [], results: [] };
+    assert.deepEqual([saved.sites.length, saved.results.length], [0, 0], 'half a visit reached results.json');
+    assert.equal(fs.existsSync(path.join(dir, 'state/captured-hosts.json')), false, 'a site not finished is in the ledger');
+    assert.equal(fs.existsSync(path.join(dir, 'state/capture-batch.lock')), false, 'the lock was not let go');
   });
 
   test('with no setting, sites are captured one at a time', async (t) => {
