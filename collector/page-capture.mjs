@@ -301,10 +301,10 @@ async function shot(page, file, cssHeight, maxH) {
   try {
     if (cssHeight > maxH) {
       const w = page.viewportSize().width;
-      await page.screenshot({ path: file, type: 'jpeg', quality: 80, clip: { x: 0, y: 0, width: w, height: maxH }, fullPage: true, timeout: 60000 });
+      await page.screenshot({ path: file, type: 'jpeg', quality: 85, clip: { x: 0, y: 0, width: w, height: maxH }, fullPage: true, timeout: 60000 });
       return 'clipped';
     }
-    await page.screenshot({ path: file, type: 'jpeg', quality: 80, fullPage: true, timeout: 60000 });
+    await page.screenshot({ path: file, type: 'jpeg', quality: 85, fullPage: true, timeout: 60000 });
     return 'ok';
   } catch (e) { return 'error: ' + e.message.split('\n')[0]; }
 }

@@ -40,7 +40,7 @@ flowchart TD
   backfill --> pick
   editions[("data/site-editions.tsv<br/>in the repository")] -->|"its sites first,<br/>from their Thai address"| new
   editions -->|"pages taken elsewhere<br/>are not listed"| ds
-  shot -->|yes| check["exclusion check<br/>domain + home page"]
+  shot -->|"yes: JPEG quality 85"| check["exclusion check<br/>domain + home page"]
   check -->|"adult, gambling, piracy"| skipped["skipped<br/>no Screen is cut"]
   check --> ds["data-service run --no-upload<br/>ingest, cut and mark blank Sections,<br/>icons, publish without them"]
   ds --> pg
@@ -196,7 +196,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 - If the listing fails, publish writes nothing and upload does not run. Publish also writes nothing when any key named by the current library is neither in the listing nor in the staging directory (a partial listing must not shrink `library.json`), when a done Version's images are in neither place (those bytes would not be cut again), or when B2 has image objects but neither side has a `library.json`. A B2 cap or a wrong prefix cannot drop Screens from prod.
 - Upload finishes only when every staged image key is in the listing. A failed upload or the storage guard fails the run.
 - When the staging directory has no `library.json`, publish reads the current one from B2 with one GET. When the file is already there, that GET is skipped. The local file wins if both exist, because it may be a publish that has not uploaded yet.
-- New Screen images are WebP at the cut tile's pixel size: the full image at quality 80, the public one (at most 720 px wide) at quality 75. Raw shots stay JPEG. Images published earlier stay `.jpg` and are not converted, so readers open both.
+- New Screen images are WebP at the cut tile's pixel size: the full image at quality 80, the public one (at most 720 px wide) at quality 75. Raw shots are JPEG at quality 85. Images published earlier stay `.jpg` and are not converted, so readers open both.
 - Image keys are content hashes (`images/<variant>/<sha256>.<ext>`), so the same image is never stored twice. The staging directory only has to hold files written in this run. Images already on B2 stay there; upload never deletes an object.
 
 ### Deploy
