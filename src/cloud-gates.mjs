@@ -13,6 +13,15 @@ export const TRIAL_ALLOWANCE_KEY = 'allowance.json'; // under trial/state/
 // `bucketBytes` already counts one share for the trial; a second is kept, since the live store keeps growing.
 export const hasTrialHeadroom = (bucketBytes) => bucketBytes + TRIAL_LIMIT_BYTES <= FREE_TIER_LIMIT_BYTES;
 
+// A warning on the health issue a GiB before the stop, so there is time to choose between more room and fewer pages.
+export const STORAGE_WARN_BYTES = 8 * 1024 ** 3;
+export const STORAGE_WARN_MARKER = '<!-- storage-warning -->';
+// A run's capture time in a day, new sites and added pages together. The time a run has not spent on new sites goes to
+// pages for sites already in the library.
+export const CAPTURE_MINUTES = 36;
+// Less than this left after the new sites is not worth opening a browser for.
+export const MIN_BACKFILL_MINUTES = 3;
+
 export const SKIP_IF_PUBLISHED_WITHIN_HOURS = 18;
 // A private repository on a Free plan includes 2,000 Linux minutes a month, shared with CI.
 export const MONTHLY_MINUTE_LIMIT = 1600;
@@ -51,6 +60,27 @@ export function skipReason({ pointer, minutes, bucketBytes, now, writer, force =
   return null;
 }
 
+// The minutes left for adding pages to sites already in the library, once the new sites took `spentMinutes`.
+export const backfillMinutes = (spentMinutes, total = CAPTURE_MINUTES) => {
+  const left = Math.floor(total - spentMinutes);
+  return left >= MIN_BACKFILL_MINUTES ? left : 0;
+};
+
+// The bucket is near its stop and the warning was not posted in the last day (comments are those of the last day).
+export function storageWarningDue({ bucketBytes, comments, now, marker = STORAGE_WARN_MARKER }) {
+  if (bucketBytes < STORAGE_WARN_BYTES) return false;
+  return !comments.some((comment) => comment.body.includes(marker) && hoursSince(comment.created_at, now) < ALERT_REPEAT_HOURS);
+}
+
+// What one capture run did, for its summary: pages added to sites the library already had, and what it asked of the machine.
+export function describeCollectorRun(run) {
+  const pages = (run.sites ?? []).reduce((sum, site) => sum + Object.keys(site.captured ?? {}).length, 0);
+  const sites = (run.sites ?? []).filter((site) => Object.keys(site.captured ?? {}).length).length;
+  const r = run.resources;
+  const machine = r ? `; ${run.concurrency ?? 1} at once on ${r.cpus} CPUs and ${r.totalMiB} MiB: peak memory in use ${r.peakUsedMiB} MiB (least available ${r.minAvailableMiB}), peak CPU ${r.peakCpuPercent}%, peak load ${r.peakLoad1}` : '';
+  return `${run.mode}: ${pages} pages from ${sites} of ${run.counts.selected} sites${machine}`;
+}
+
 // Once per week, on the first run at or after Monday 00:00 in Bangkok.
 export function seedRefreshDue(lastIso, now) {
   if (!lastIso) return true;
@@ -78,12 +108,13 @@ export function forgetFailedHosts(ledger, before, files) {
 
 // A site that refuses the runner may still answer from Thailand, so it goes on its own list instead of the
 // permanent quarantine: the collector appends to the Thai-connection list and only reads the others.
-export function collectorEnv({ repo, work, out, mode, limit, watchdogMin }) {
+export function collectorEnv({ repo, work, out, mode, limit, watchdogMin, concurrency = 1 }) {
   const stateDir = path.join(work, 'state');
   return {
     MODE: mode,
     LIMIT: String(limit),
     WATCHDOG_MIN: String(watchdogMin),
+    SITE_CONCURRENCY: String(concurrency),
     LOCK_WAIT_MIN: '0',
     MIN_FREE_GB: '5',
     CAPTURE_OUT: out,

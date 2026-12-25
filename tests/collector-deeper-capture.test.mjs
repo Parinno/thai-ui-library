@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pickPages, SECONDARY_KINDS } from '../collector/page-capture.mjs';
 import { selectSites } from '../collector/select-sites.mjs';
-import { migrateLedger, entryAfterCapture, MAX_BACKFILL_RUNS } from '../collector/ledger.mjs';
+import { migrateLedger, entryAfterCapture, reopenCappedSites, MAX_IDLE_ROUNDS } from '../collector/ledger.mjs';
 
 const HOME = 'https://www.example.co.th/';
 const link = (path, text, inNav = true) => ({ href: `https://www.example.co.th${path}`, text, inNav });
@@ -108,15 +108,31 @@ test('the address the seed step found a site at goes with the site', () => {
   assert.deepEqual(selectSites(lines, { ...noSkips, ledger }, { mode: 'backfill', limit: 1 }).sites, [webike]);
 });
 
-test('backfill takes only ledger hosts that are not complete, least recently backfilled first', () => {
+test('backfill takes only ledger hosts that are not complete', () => {
   const ledger = {
     'a.co.th': { capturedOn: '2026-11-01', kinds: { home: 'https://a.co.th/' }, complete: true },
-    'b.co.th': { capturedOn: '2026-11-02', kinds: { home: 'https://www.b.co.th/' }, complete: false, lastBackfillOn: '2026-11-08' },
+    'b.co.th': { capturedOn: '2026-11-02', kinds: { home: 'https://www.b.co.th/' }, complete: false, lastBackfillOn: '2026-11-08', backfillRuns: 1 },
     'c.co.th': { capturedOn: '2026-11-03', kinds: { home: 'https://c.co.th/' }, complete: false },
   };
   const { sites, skipped } = selectSites(queue, { ...noSkips, ledger }, { mode: 'backfill', limit: 15 });
   assert.deepEqual(sites.map((s) => s.host), ['c.co.th', 'b.co.th']);
   assert.equal(skipped.complete, 1);
+});
+
+// Intent: THUL-12 part deepen-sites: the sites with the most layouts left go first, and every site gets a round before any gets a second.
+test('backfill gives every site a round before a second, and in a round the site with the most pages left goes first', () => {
+  const site = (more, runs, held = 5, extra = {}) => ({ capturedOn: '2026-11-01', kinds: Object.fromEntries(Array.from({ length: held }, (_, i) => [i === 0 ? 'home' : `page-${i}`, `https://x.co.th/${i}`])), complete: false, ...(more !== undefined && { moreToTry: more }), ...(runs && { backfillRuns: runs }), ...extra });
+  const ledger = {
+    'second-round-many.co.th': site(900, 1),
+    'few-left.co.th': site(2, 0),
+    'many-left.co.th': site(40, 0),
+    'unknown-small.co.th': site(undefined, 0, 12),
+    'unknown-tiny.co.th': site(undefined, 0, 3),
+    'tie-a.co.th': site(40, 0, 9, { lastBackfillOn: '2026-11-05' }),
+  };
+  const { sites } = selectSites([], { ...noSkips, ledger }, { mode: 'backfill', limit: 15 });
+  // the unknown ones (any number may be left) first, holding the fewest pages first; then by pages left; the round after all of those
+  assert.deepEqual(sites.map((s) => s.host), ['unknown-tiny.co.th', 'unknown-small.co.th', 'many-left.co.th', 'tie-a.co.th', 'few-left.co.th', 'second-round-many.co.th']);
 });
 
 test('backfill skips blocked, quarantined and done-today hosts, and falls back to the queue URL for the home page', () => {
@@ -168,23 +184,60 @@ test('migration leaves entries that already have kinds alone, and refuses to gue
   assert.throws(() => migrateLedger({ 'z.co.th': { capturedOn: '2026-11-07', out: '/gone' } }, () => null), /no results\.json/);
 });
 
-test('a new capture records its kinds; a backfill adds to them and marks the host complete', () => {
+test('a new capture records its kinds; a backfill adds to them and marks the host complete with the reason', () => {
   const first = entryAfterCapture(undefined, { today: '2026-11-08', out: '/caps/2', runId: 'r2', captured: { home: 'h', fund: 'f' }, complete: false, backfill: false });
   assert.deepEqual(first, { capturedOn: '2026-11-08', out: '/caps/2', runId: 'r2', kinds: { home: 'h', fund: 'f' }, complete: false });
-  const second = entryAfterCapture(first, { today: '2026-11-09', out: '/caps/3', runId: 'r3', captured: { faq: 'q' }, complete: true, backfill: true });
+  const second = entryAfterCapture(first, { today: '2026-11-09', out: '/caps/3', runId: 'r3', captured: { faq: 'q' }, complete: true, closedBy: 'no links left', moreToTry: 0, backfill: true });
   assert.deepEqual(second.kinds, { home: 'h', fund: 'f', faq: 'q' });
   assert.equal(second.complete, true);
+  assert.equal(second.closedBy, 'no-links');
+  assert.equal(second.moreToTry, 0);
   assert.equal(second.out, '/caps/2', 'the first capture folder stays on the entry');
   assert.equal(second.lastBackfillOn, '2026-11-09');
 });
 
-test('a host that is still incomplete after the last allowed backfill is marked complete', () => {
+// Intent: THUL-12 part deepen-sites, "stays open until it has no new layout, reaches the ceiling, or the storage stop holds".
+// The limit of 3 backfills closed sites that still had pages (THUL-14).
+test('a site that takes pages stays open past 3 backfills, and closes when it is full or has no new layout', () => {
   let entry = { capturedOn: '2026-11-01', out: '/c', runId: 'r', kinds: { home: 'h' }, complete: false };
-  for (let i = 0; i < MAX_BACKFILL_RUNS; i++) {
-    assert.equal(entry.complete, false);
-    entry = entryAfterCapture(entry, { today: `2026-11-0${i + 2}`, out: '/c', runId: 'r', captured: {}, complete: false, backfill: true });
+  for (let i = 1; i <= 8; i++) {
+    entry = entryAfterCapture(entry, { today: '2026-11-02', out: '/c', runId: 'r', captured: { [`page-${i}`]: `u${i}` }, complete: false, moreToTry: 30 - i, backfill: true });
+    assert.equal(entry.complete, false, `open after backfill ${i}`);
   }
-  assert.equal(entry.complete, true);
+  assert.equal(entry.backfillRuns, 8);
+  assert.equal(entry.moreToTry, 22);
+  const full = entryAfterCapture(entry, { today: '2026-11-03', out: '/c', runId: 'r', captured: { 'page-9': 'u9' }, complete: true, closedBy: 'ceiling', backfill: true });
+  assert.deepEqual([full.complete, full.closedBy], [true, 'ceiling']);
+  const same = entryAfterCapture(entry, { today: '2026-11-03', out: '/c', runId: 'r', captured: {}, complete: true, closedBy: 'no new layout', backfill: true });
+  assert.deepEqual([same.complete, same.closedBy], [true, 'no-new-layout']);
+});
+
+// A site that is down, or turns the runner away, would otherwise cost a try every day for good.
+test('a site that gives nothing for 3 backfills in a row is closed, and one page in between starts the count again', () => {
+  const round = (entry, captured) => entryAfterCapture(entry, { today: '2026-11-02', out: '/c', runId: 'r', captured, complete: false, backfill: true });
+  let entry = { capturedOn: '2026-11-01', out: '/c', runId: 'r', kinds: { home: 'h' }, complete: false };
+  for (let i = 1; i < MAX_IDLE_ROUNDS; i++) { entry = round(entry, {}); assert.equal(entry.complete, false, `idle round ${i}`); }
+  entry = round(entry, { 'page-1': 'u' });
+  assert.equal(entry.idleRounds, 0);
+  for (let i = 1; i < MAX_IDLE_ROUNDS; i++) entry = round(entry, {});
+  assert.equal(entry.complete, false);
+  entry = round(entry, {});
+  assert.deepEqual([entry.complete, entry.closedBy], [true, 'idle']);
+});
+
+test('the sites the limit of 3 backfills closed are opened once; a site closed for a reason is left shut', () => {
+  const kinds = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, `u${i}`]));
+  const ledger = {
+    'capped.co.th': { capturedOn: '2026-11-01', kinds: kinds(12), complete: true, backfillRuns: 3 },
+    'no-reason-full.co.th': { capturedOn: '2026-11-01', kinds: kinds(30), complete: true, backfillRuns: 1 },
+    'shut-for-a-reason.co.th': { capturedOn: '2026-11-01', kinds: kinds(12), complete: true, closedBy: 'no-new-layout', backfillRuns: 5 },
+    'open.co.th': { capturedOn: '2026-11-01', kinds: kinds(4), complete: false, backfillRuns: 2 },
+  };
+  const { ledger: next, reopened } = reopenCappedSites(ledger, '2026-12-27');
+  assert.equal(reopened, 1);
+  assert.deepEqual(next['capped.co.th'], { ...ledger['capped.co.th'], complete: false, backfillRuns: 0, idleRounds: 0, earlierBackfillRuns: 3, reopenedOn: '2026-12-27' });
+  for (const host of ['no-reason-full.co.th', 'shut-for-a-reason.co.th', 'open.co.th']) assert.deepEqual(next[host], ledger[host]);
+  assert.equal(reopenCappedSites(next, '2026-12-28').reopened, 0, 'a second opening changes nothing');
 });
 
 // Intent: THUL-34's answer. Sites listed in data/site-editions.tsv are captured again from their Thai address, though the

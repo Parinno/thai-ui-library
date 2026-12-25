@@ -388,7 +388,8 @@ export const PAGE_TIME_LIMIT_MS = 90_000;
 const BLANK_RETRY_WAIT_MS = 5000;
 
 // ---------- one capture ----------
-// opts: { site, collectLinks, linksOnly, shotsDir, seen, layouts, emptyPage, timeLimitMs, warmUp }. site is the name the shot is filed
+// opts: { site, collectLinks, linksOnly, shotsDir, seen, layouts, emptyPage, timeLimitMs, warmUp, onContext }. onContext
+// is called with the browser context this page opens in, so a caller can watch its own pages while others run. site is the name the shot is filed
 // under (default: the address's host). linksOnly loads the page and reads its links; no shot is taken. seen holds the address
 // keys this site already has at this size: a page that ends up on one of them is not shot. With layouts (those of the pages
 // kept so far) a page that is blocked, has left its host, asks to sign in or looks like one of them is not shot either.
@@ -397,6 +398,7 @@ const BLANK_RETRY_WAIT_MS = 5000;
 // page that is only a cover with an enter control is then read from the page behind it.
 export async function capture(browser, url, vpName, pageKind, opts = {}) {
   const ctx = await browser.newContext({ ...VIEWPORTS[vpName], ...THAI });
+  opts.onContext?.(ctx);
   const rec = { site: opts.site ?? slug(url), url, viewport: vpName, pageKind, ...(opts.emptyPage && { emptyPage: opts.emptyPage }) };
   const vendors = new Set();
   const t0 = Date.now();

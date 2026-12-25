@@ -104,7 +104,16 @@ export function createPageChooser(home, rules, taken = new Set()) {
     return best?.url ?? null;
   }
 
-  return { add, opened, next };
+  // How many addresses next() could still offer.
+  function left() {
+    let count = 0;
+    for (const [key, { parts }] of found) {
+      if (!tried.has(key) && (shapeTries.get(shapeOf(parts)) ?? 0) < PER_SHAPE) count++;
+    }
+    return count;
+  }
+
+  return { add, opened, next, left };
 }
 
 // The words of the link that led to each page, kept for naming the page. A link in the header, menu or footer says

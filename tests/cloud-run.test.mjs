@@ -1,7 +1,7 @@
 // The scheduled run on GitHub Actions. Intent: the approved plan for it (ADR 0011): never overwrite another
 // writer, never shrink the library, stop before costing money, raise an alert after 48 quiet hours, and never
 // quarantine for good a site that only refused the runner.
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -11,7 +11,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { clearTrialLeftovers, commitRun, loadState, lossProblem, movePointer, pruneSets, readPointer, saveSet, manifestOf, setIdOf, KEPT_SETS } from '../src/cloud-state.mjs';
-import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, forgetFailedHosts, minutesOfJobs, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, hasTrialHeadroom, seedRefreshDue, skipReason, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, STORAGE_WARN_BYTES, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, alertDue, backfillMinutes, collectorEnv, describeCollectorRun, forgetFailedHosts, minutesOfJobs, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, CAPTURE_MINUTES, hasTrialHeadroom, seedRefreshDue, skipReason, storageWarningDue, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
+import { countDownloads, describeDownloads } from '../src/download-tally.mjs';
 import { createB2Storage, md5Of } from '../src/storage.mjs';
 import { setWriter, writerOf, MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW } from '../src/writer.mjs';
 import { freshTestStore } from './support/test-store.mjs';
@@ -612,4 +613,98 @@ test('a site that refuses the runner goes on the Thai-connection list, not into 
 
   assert.match(fs.readFileSync(path.join(work, 'state/needs-thai-connection.txt'), 'utf8'), /^127\.0\.0\.1 # .*denied/m);
   assert.equal(fs.existsSync(path.join(work, 'state/quarantine.txt')), false);
+});
+
+// Intent: THUL-12 part deepen-sites, "warn on issue #73 at 8 GB; keep the 9 GiB stop".
+describe('the storage warning', () => {
+  const GIB = 1024 ** 3;
+  // Runs the gate with the bucket at `bytes`. Returns the comments it posted on issue 73.
+  async function gateAt(t, bytes, { comments = [], env = {} } = {}) {
+    const result = await command(t, 'gate', {
+      env,
+      answer: (req, res) => {
+        if (!req.url.startsWith('/repos/')) return s3(req, res, { sizes: [bytes], objects: { 'state/pointer.json': '{"publishedAt":"2026-01-01T00:00:00Z"}', 'published/writer.json': '{"writer":"workflow"}' } });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        if (req.url.includes('/issues/73/comments')) return res.end(req.method === 'GET' ? JSON.stringify(comments) : '{}');
+        res.end(JSON.stringify({ total_count: 0, workflow_runs: [] }));
+      },
+    });
+    return { ...result, posted: result.requests.filter((request) => request.method === 'POST' && request.url === '/repos/owner/repo/issues/73/comments') };
+  }
+
+  test('nothing is posted below 8 GiB, and one comment is posted from 8 GiB while the run still goes ahead', async (t) => {
+    const below = await gateAt(t, 8 * GIB - 4096);
+    assert.deepEqual(below.posted, [], below.stderr);
+    assert.match(below.stdout, /running;/);
+    const above = await gateAt(t, 8.1 * GIB);
+    assert.equal(above.posted.length, 1, above.stderr);
+    assert.match(above.posted[0].body, /storage-warning/);
+    assert.match(above.posted[0].body, /8\.1 GiB/);
+    assert.match(above.stdout, /running;/);
+  });
+
+  test('the warning is posted once a day, and also when the stop at 9 GiB has already held the run back', async (t) => {
+    const said = { body: `${STORAGE_WARN_MARKER}\nthe bucket holds 8.1 GiB`, created_at: new Date(Date.now() - 3_600_000).toISOString() };
+    assert.deepEqual((await gateAt(t, 8.5 * GIB, { comments: [said] })).posted, []);
+    const stopped = await gateAt(t, 9.1 * GIB);
+    assert.equal(stopped.posted.length, 1);
+    assert.match(stopped.stdout, /skipped: the bucket holds/);
+    assert.equal(FREE_TIER_LIMIT_BYTES, 9 * GIB);
+    assert.equal(STORAGE_WARN_BYTES, 8 * GIB);
+  });
+
+  test('a trial, which has its own small share, never warns about the live bucket', async (t) => {
+    const trial = await gateAt(t, 8.5 * GIB, { env: { GITHUB_REF: '', B2_ROOT: 'trial/' } });
+    assert.deepEqual(trial.posted, []);
+  });
+
+  test('a comment from an earlier day does not hold the next one back, and an alert comment is not the warning', () => {
+    const now = new Date('2026-01-10T12:00:00Z');
+    const old = { body: STORAGE_WARN_MARKER, created_at: '2026-01-09T11:00:00Z' };
+    const alert = { body: ALERT_MARKER, created_at: '2026-01-10T11:00:00Z' };
+    assert.equal(storageWarningDue({ bucketBytes: STORAGE_WARN_BYTES, comments: [old, alert], now }), true);
+    assert.equal(storageWarningDue({ bucketBytes: STORAGE_WARN_BYTES - 1, comments: [], now }), false);
+  });
+});
+
+// Intent: THUL-12 part deepen-sites: the day's 36 minutes of capture are the same, and what the new sites leave adds pages.
+test('the minutes the new sites leave out of the day\'s 36 go to adding pages, and under 3 are not worth a browser', () => {
+  assert.equal(CAPTURE_MINUTES, 36);
+  assert.equal(backfillMinutes(10), 26);
+  assert.equal(backfillMinutes(10.9), 25);
+  assert.equal(backfillMinutes(33), 3);
+  assert.equal(backfillMinutes(33.5), 0);
+  assert.equal(backfillMinutes(40), 0);
+  assert.equal(backfillMinutes(5, 20), 15);
+});
+
+test('the collector gets the number of sites to capture at once', () => {
+  const settings = (concurrency) => collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'backfill', limit: 50, watchdogMin: 20, concurrency });
+  assert.equal(settings(3).SITE_CONCURRENCY, '3');
+  assert.equal(settings(undefined).SITE_CONCURRENCY, '1');
+});
+
+test('a collector run is told in one line: pages added, sites, and what the machine was asked for', () => {
+  const run = {
+    mode: 'backfill', concurrency: 3, counts: { selected: 4 },
+    resources: { cpus: 2, totalMiB: 7600, peakUsedMiB: 3100, minAvailableMiB: 4300, peakCpuPercent: 100, peakLoad1: 3.2 },
+    sites: [{ captured: { a: 'u', b: 'v' } }, { captured: {} }, { captured: { c: 'w' } }],
+  };
+  assert.equal(describeCollectorRun(run), 'backfill: 3 pages from 2 of 4 sites; 3 at once on 2 CPUs and 7600 MiB: peak memory in use 3100 MiB (least available 4300), peak CPU 100%, peak load 3.2');
+  assert.match(describeCollectorRun({ ...run, resources: undefined }), /^backfill: 3 pages from 2 of 4 sites$/);
+});
+
+// Intent: issue #84, Backblaze's daily download cap. What a run reads is counted by key, so the run's summary shows what it costs.
+test('what a run downloads from the bucket is counted by key, largest first', async () => {
+  const objects = { 'library.json': Buffer.alloc(11 * 1024 ** 2), 'writer.json': Buffer.from('{"writer":"workflow"}') };
+  const store = { async get(key) { return objects[key]; }, async getObject(key) { return key in objects ? { bytes: objects[key], etag: 'e' } : null; }, async head() { return { etag: 'e' }; } };
+  const tally = new Map();
+  const counted = countDownloads(store, tally, 'published/');
+  await counted.get('library.json');
+  await counted.getObject('writer.json');
+  assert.equal(await counted.getObject('missing.json'), null);
+  assert.deepEqual((await counted.head('library.json')), { etag: 'e' });
+  assert.deepEqual([...tally], [['published/library.json', 11 * 1024 ** 2], ['published/writer.json', 21]]);
+  assert.equal(describeDownloads(tally), 'downloaded 11.00 MiB from the bucket: published/library.json 11.00, published/writer.json 0.00 (MiB)');
+  assert.equal(describeDownloads(new Map()), 'downloaded 0.00 MiB from the bucket');
 });

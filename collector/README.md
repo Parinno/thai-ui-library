@@ -8,12 +8,12 @@ It only captures. Blur, tagging, embeddings, publishing and gallery refresh happ
 
 ## Two jobs
 
-`MODE` is required. Each job takes up to `LIMIT` sites (default 15, at most 50) and adds at most 10 pages to each, on desktop and mobile, until a site has 30.
+`MODE` is required. Each job takes up to `LIMIT` sites (default 15, at most 50) and adds at most 10 pages to each, on desktop and mobile, until a site has 30. `SITE_CONCURRENCY` (1 to 3, default 1) captures that many sites at once; one site's pages are still taken one at a time. With others running, a site waits to start while `MIN_AVAILABLE_MIB` (default 1200) is not available (macOS counts inactive memory as used, so lower it there). The run record's `resources` holds the peak memory, CPU and load of the run. A site's round is not cut by its share of the run's time in a backfill; no page or site starts in the last 90 seconds of `WATCHDOG_MIN`.
 
 | Mode | Label | Runs | Takes |
 |------|-------|------|-------|
 | `new` | `com.parin.thai-ui-library.collector` | 06:00 | sites in `data/site-editions.tsv` not yet captured from their address there, then queue hosts that are not in the ledger yet |
-| `backfill` | `com.parin.thai-ui-library.collector-backfill` | 07:00 | ledger hosts that are not complete, least recently backfilled first; captures only pages they do not have |
+| `backfill` | `com.parin.thai-ui-library.collector-backfill` | 07:00 | ledger hosts that are not complete: fewest backfills first, then most addresses left to try; captures only pages they do not have |
 
 ## Which pages a visit takes
 
@@ -25,11 +25,11 @@ The two jobs share one lock and one state folder. The 07:00 job waits for the lo
 
 ### Ledger
 
-`state/captured-hosts.json`, one entry per host: `capturedOn`, `out`, `runId`, `kinds` (`{ name: url }` of the pages kept: a page kind, `not-found`, `empty-cart` or `page-<hash of the address>`), `layouts` (`{ name: hashes }` of each kept page's large blocks), `tried` (addresses opened and not wanted), `addresses` (final addresses already kept, per size), `complete`, `edition` (the address from `data/site-editions.tsv` it was captured from), and after a backfill `backfillRuns` and `lastBackfillOn`.
+`state/captured-hosts.json`, one entry per host: `capturedOn`, `out`, `runId`, `kinds` (`{ name: url }` of the pages kept: a page kind, `not-found`, `empty-cart` or `page-<hash of the address>`), `layouts` (`{ name: hashes }` of each kept page's large blocks), `tried` (addresses opened and not wanted), `addresses` (final addresses already kept, per size), `complete`, `edition` (the address from `data/site-editions.tsv` it was captured from), `closedBy` (why it is complete: `ceiling`, `no-links`, `no-new-layout`, `idle`), `moreToTry` (addresses left to open, once the sitemap was read), and after a backfill `backfillRuns`, `idleRounds` and `lastBackfillOn`; `reopenedOn` and `earlierBackfillRuns` on a site opened again.
 
 - Entries from before kinds existed are migrated on the first run: the kinds are read from the `results.json` of the folder in `out` (a kind counts when any viewport has a good shot). The pages are in `kinds` by URL, so a backfill never captures a page again, even under another kind. An old entry whose folder cannot be read stops the run instead of being guessed.
 - Entries from before layouts were kept are read as they are: their pages are not opened again, and the home page's layout is added by the next backfill.
-- A host is `complete` when it has 30 pages, or no link or no new layout was left and no page failed. A host that is still incomplete after 3 backfill runs is marked complete.
+- A host is `complete` when it has 30 pages, or no link or no new layout was left and no page failed. There is no limit on backfills: a host that took no page in 3 backfills in a row (`MAX_IDLE_ROUNDS`) is marked complete with `closedBy: idle`. The first backfill opens once the hosts the old limit of 3 backfills closed (complete, no `closedBy`, under 30 pages).
 - A backfill opens the home URL in the ledger only to read its links. It takes no shot and adds no record for it. If that address does not answer, the collector stops rather than trying another address. Only an entry without a home URL starts from the queue. A backfill that is blocked adds no strike unless the site says no (denied), and never hides the pages the host already has.
 
 ## What a capture keeps

@@ -4,7 +4,8 @@
 // Two modes, run as two separate jobs: MODE=new takes hosts from the queue that are not in the ledger yet;
 // MODE=backfill revisits ledger hosts that are not complete and captures only pages they do not have.
 // Either way a visit takes the home page, one page per page kind, the empty pages (not found, empty cart), then pages with
-// a new layout: at most 10 a visit and 30 a site, on desktop and mobile.
+// a new layout: at most 10 a visit and 30 a site, on desktop and mobile. A site stays open for later backfills until it has
+// 30 pages, no new layout or no link left. SITE_CONCURRENCY sites are captured at once.
 // Keeps a run record per run (runs/<runId>.json) with heartbeat, status, exit code and counts,
 // last-run.json / last-success.json, a whole-run watchdog, bounded retries for transient errors only,
 // and immediate quarantine for sites that deny us. Never retries around a denial.
@@ -19,6 +20,8 @@
 //   SITE_EDITIONS      sites to capture from another address (default: <repo>/data/site-editions.tsv)
 //   QUARANTINE         quarantine list this collector appends to (default: <state>/quarantine.txt)
 //   MODE               new | backfill (required)
+//   SITE_CONCURRENCY   sites captured at the same time, 1 to 3 (default 1)
+//   MIN_AVAILABLE_MIB  with others in flight, a site starts only while this much memory is available (default 1200)
 //   LIMIT              max sites this run (default 15, clamped to 1..50)
 //   LOCK_WAIT_MIN      how long to wait for another run to finish before giving up (default: backfill 240, new 0)
 //   LOCK_POLL_SEC      seconds between lock checks while waiting (default 60)
@@ -36,7 +39,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DELAY_MS, pause, sleep, robotsAllows, capture, isBlocked, classifyBlock, blockReason, pickPages, addressKey } from './page-capture.mjs';
 import { cartLink, createMenuWords, createPageChooser, pageName, sitemapUrls } from './page-chooser.mjs';
-import { entryAfterCapture, migrateLedger, readResultsFile } from './ledger.mjs';
+import { PAGES_PER_SITE, entryAfterCapture, migrateLedger, readResultsFile, reopenCappedSites } from './ledger.mjs';
 import { selectSites } from './select-sites.mjs';
 import { ownSideFault } from './own-side-fault.mjs';
 import { findSiteAddress, findThaiAddress, isThaiPage, isThaiSite } from './site-address.mjs';
@@ -53,12 +56,17 @@ const RETRY_BACKOFF_MS = [pause(10_000), pause(30_000)];
 const DEFAULT_LIMIT = 15;
 const SITE_BUDGET_MS = 25 * 60_000; // a visit is about 20 page captures; see collector/README.md for the timings behind this
 const PAGES_PER_VISIT = 10;
-const PAGES_PER_SITE = 30;
 const PAGES_WITHOUT_NEW_LAYOUT = 12;
 const REFUSALS_IN_A_ROW = 3;
 // Past the site's share of the run's time, a visit opens no more pages beyond the page kinds and empty pages. A new site's
 // first visit also stops at this, so the day's new sites still fit in their run.
 const NEW_SITE_EXTRA_PAGES_MS = 3 * 60_000;
+const RUN_END_MARGIN_MS = 90_000;
+// Sites captured at once. 3 was 2.4 times faster than 1 on a Mac with 2.0 GB at its peak; a runner is measured with `resources` in the run record.
+const MAX_CONCURRENCY = 3;
+const CONCURRENCY = Math.min(MAX_CONCURRENCY, Math.max(1, parseInt(process.env.SITE_CONCURRENCY || '1', 10) || 1));
+// With others in flight, a site waits to start while less memory than this is available.
+const MIN_AVAILABLE_MIB = Number(process.env.MIN_AVAILABLE_MIB || 1200);
 const NOT_FOUND_PATH = '/this-page-does-not-exist';
 const HEARTBEAT_MS = 30_000;
 const EXIT_CODE = { success: 0, failure: 1, partial: 2, empty: 3, lock_contention: 4 };
@@ -301,13 +309,13 @@ const NOT_WANTED = ['same-layout', 'off-site', 'sign-in'];
 // Loads the home page and returns its links. A new site takes the home page's desktop capture here, so its
 // shots are real. A backfill only reads the links: the home page was captured before and is not captured again.
 async function loadHome(browser, host, home, rules, results, backfill, outcome, deadline, mark) {
-  const options = { site: host, shotsDir: SHOTS, enterCover: rules, ...(backfill ? { linksOnly: true } : { collectLinks: true }) };
-  // The browser's error names the address it was asked for, not the one a redirect led to.
+  // The browser's error names the address it was asked for, not the one a redirect led to. Only this site's contexts are
+  // watched: other sites are captured through the same browser at the same time.
   let unansweredBy = new URL(home).hostname;
-  const watch = (context) => context.on('requestfailed', (request) => {
+  const onContext = (context) => context.on('requestfailed', (request) => {
     if (request.isNavigationRequest()) unansweredBy = new URL(request.url()).hostname;
   });
-  browser.on('context', watch);
+  const options = { site: host, shotsDir: SHOTS, enterCover: rules, onContext, ...(backfill ? { linksOnly: true } : { collectLinks: true }) };
   let h;
   for (let attempt = 0; ; attempt++) {
     h = { ...await capture(browser, home, 'desktop', 'home', options), ...mark };
@@ -319,7 +327,6 @@ async function loadHome(browser, host, home, rules, results, backfill, outcome, 
     if (!backfill) { h.retriedAfter = true; delete h.links; results.push(h); }
     await sleep(RETRY_BACKOFF_MS[attempt]);
   }
-  browser.off('context', watch);
   if (h.error && !h.status) h.unansweredBy = unansweredBy;
   return h;
 }
@@ -358,7 +365,7 @@ async function openSiteInThai(browser, { host, url, sourceAddress }, loadHomePag
 }
 
 // entry is the ledger entry of a backfill host; undefined for a new site.
-async function captureSite(browser, queued, results, entry, extraUntil) {
+async function captureSite(browser, queued, results, entry, { extraUntil, runStopsAt }) {
   const { host, url: knownHome, edition } = queued;
   // carried by every record into the database, where publish tells these pages from the ones the edition replaces
   const mark = edition && { edition };
@@ -398,7 +405,7 @@ async function captureSite(browser, queued, results, entry, extraUntil) {
     return { site, outcome };
   }
 
-  const { stop, failed } = await takePages(browser, { home, rules, links, results, entry, outcome, deadline, extraUntil, homeRecord: h, edition, mark, warmUp });
+  const { stop, failed, moreToTry } = await takePages(browser, { home, rules, links, results, entry, outcome, deadline, extraUntil, runStopsAt, homeRecord: h, edition, mark, warmUp });
   if (stop === 'not-thai') {
     site.hardFail = true;
     outcome.outcome = 'failed';
@@ -413,6 +420,8 @@ async function captureSite(browser, queued, results, entry, extraUntil) {
   site.ms = Date.now() - startedAt;
   // Nothing more can be taken when the site is full, or every way to a new layout was tried.
   outcome.complete = stop === 'ceiling' || (['no links left', 'no new layout'].includes(stop) && !failed.length);
+  if (outcome.complete) outcome.closedBy = stop;
+  if (moreToTry !== undefined) outcome.moreToTry = moreToTry;
   site.hardFail = false;
   if (backfill && !site.pagesCaptured.length && failed.length) { outcome.outcome = 'failed'; outcome.reason = 'no page captured'; }
   else if (backfill && !site.pagesCaptured.length) outcome.outcome = 'unchanged';
@@ -422,12 +431,15 @@ async function captureSite(browser, queued, results, entry, extraUntil) {
 
 // Opens pages until the visit ends: the home page, one per page kind, the empty pages, then pages the chooser offers.
 // Fills in results and outcome. Returns { stop: why it ended, failed: [page names] }.
-async function takePages(browser, { home, rules, links, results, entry, outcome, deadline, extraUntil, homeRecord, edition, mark, warmUp }) {
+async function takePages(browser, { home, rules, links, results, entry, outcome, deadline, extraUntil, runStopsAt, homeRecord, edition, mark, warmUp }) {
   const have = entry?.kinds ?? {};
   const held = Object.keys(have).length;
   const room = Math.min(PAGES_PER_VISIT, PAGES_PER_SITE - held);
   const failed = [];
   if (room <= 0) return { stop: 'ceiling', failed };
+  let sitemapRead = false;
+  // moreToTry is known only once the sitemap was read: before that the chooser has seen only the links of the pages kept
+  const end = (stop) => ({ stop, failed, ...(sitemapRead && { moreToTry: chooser.left() }) });
 
   // Where the site's kept shots ended up, per size. A ledger entry from before addresses were kept has only the
   // addresses asked for.
@@ -466,7 +478,6 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
   if (cart && unpassed(cart)) empty.push({ name: 'empty-cart', url: cart, emptyPage: 'empty-cart' });
 
   let newPages = 0;
-  let sitemapRead = false;
   let withoutNewLayout = 0;
   let refusals = 0;
   async function nextPage() {
@@ -484,12 +495,13 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
   }
 
   for (;;) {
-    if (newPages >= room) return { stop: held + newPages >= PAGES_PER_SITE ? 'ceiling' : 'visit limit', failed };
-    if (withoutNewLayout >= PAGES_WITHOUT_NEW_LAYOUT) return { stop: 'no new layout', failed };
-    if (refusals >= REFUSALS_IN_A_ROW) return { stop: 'refused', failed };
-    if (Date.now() > deadline) return { stop: 'site time budget', failed };
+    if (newPages >= room) return end(held + newPages >= PAGES_PER_SITE ? 'ceiling' : 'visit limit');
+    if (withoutNewLayout >= PAGES_WITHOUT_NEW_LAYOUT) return end('no new layout');
+    if (refusals >= REFUSALS_IN_A_ROW) return end('refused');
+    if (Date.now() > deadline) return end('site time budget');
+    if (Date.now() >= runStopsAt) return end('run time');
     const p = await nextPage();
-    if (p.stop) return { stop: p.stop, failed };
+    if (p.stop) return end(p.stop);
     chooser.opened(p.url);
 
     const shots = p.desktop ? [p.desktop] : [];
@@ -516,7 +528,7 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
 
     // The pages an edition replaces leave the library once it has any page, so its home page has to be Thai at both sizes.
     if (edition && !entry && p.name === 'home' && !(shots.length === 2 && shots.every((r) => pageWasCaptured(r) && isThaiPage(r)))) {
-      return { stop: 'not-thai', failed };
+      return end('not-thai');
     }
 
     const [desktop] = shots;
@@ -532,6 +544,44 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
       outcome.tried.push(addressKey(p.url));
     } else failed.push(p.name);
   }
+}
+
+// ---------- the machine ----------
+// What the run asked of the machine, kept in the run record to decide how many sites a runner can take at once.
+const availableMiB = () => os.freemem() / 2 ** 20;
+const cpuTimes = () => os.cpus().reduce((sum, { times }) => ({ idle: sum.idle + times.idle, all: sum.all + Object.values(times).reduce((a, b) => a + b, 0) }), { idle: 0, all: 0 });
+
+function startMeter() {
+  const totalMiB = os.totalmem() / 2 ** 20;
+  const m = { cpus: os.cpus().length, totalMiB: Math.round(totalMiB), minAvailableMiB: Math.round(availableMiB()), peakUsedMiB: 0, peakCpuPercent: 0, peakLoad1: 0, samples: 0 };
+  let before = cpuTimes();
+  const sample = () => {
+    const now = cpuTimes();
+    const spent = now.all - before.all;
+    if (spent > 0) m.peakCpuPercent = Math.max(m.peakCpuPercent, Math.round(100 * (1 - (now.idle - before.idle) / spent)));
+    before = now;
+    const free = availableMiB();
+    m.minAvailableMiB = Math.min(m.minAvailableMiB, Math.round(free));
+    m.peakUsedMiB = Math.max(m.peakUsedMiB, Math.round(totalMiB - free));
+    m.peakLoad1 = Math.max(m.peakLoad1, +os.loadavg()[0].toFixed(2));
+    m.samples++;
+  };
+  const timer = setInterval(sample, 10_000);
+  timer.unref();
+  return { stop() { clearInterval(timer); sample(); return m; } };
+}
+
+// Sites in progress. With others running, a new one waits for memory; alone, it always goes.
+let inFlight = 0;
+async function roomForAnotherSite(until) {
+  let said = false;
+  while (availableMiB() < MIN_AVAILABLE_MIB) {
+    if (inFlight === 0) return true;
+    if (Date.now() >= until) return false;
+    if (!said) { said = true; log(`[collector] ${Math.round(availableMiB())} MiB available, under ${MIN_AVAILABLE_MIB}: the next site waits for one to end`); }
+    await sleep(pause(5000));
+  }
+  return true;
 }
 
 // ---------- main ----------
@@ -579,6 +629,14 @@ async function main() {
     writeJson(LEDGER_FILE, migration.ledger);
     log(`[collector] ledger: added page kinds to ${migration.migrated} older entries`);
   }
+  if (MODE === 'backfill') {
+    const { ledger, reopened } = reopenCappedSites(migration.ledger, TODAY);
+    if (reopened) {
+      migration.ledger = ledger;
+      writeJson(LEDGER_FILE, ledger);
+      log(`[collector] ledger: opened ${reopened} sites the limit of 3 backfills had closed`);
+    }
+  }
   const { sites: SITES, skipped } = selectSites(queue.lines, {
     blocklist,
     quarantine: loadDomainList(QUARANTINE_FILE),
@@ -601,15 +659,42 @@ async function main() {
   const results = todaysResults.results;
   const sites = todaysResults.sites;
   const runEndsAt = Date.now() + WATCHDOG_MS;
-  for (const [index, queued] of SITES.entries()) {
-    const gb = freeGb(OUT);
-    if (gb < MIN_FREE_GB) { run.stopReason = `low_disk_mid_run: ${gb.toFixed(1)} GB < ${MIN_FREE_GB} GB`; log(`[collector] ${run.stopReason}`); break; }
-    const backfill = MODE === 'backfill';
-    const extraUntil = Date.now() + Math.min(backfill ? Infinity : NEW_SITE_EXTRA_PAGES_MS, (runEndsAt - Date.now()) / (SITES.length - index));
-    const { site, outcome } = await captureSite(browser, queued, results, backfill ? readJson(LEDGER_FILE, {})[queued.host] : undefined, extraUntil);
+  // A visit is not cut by the watchdog: no page or site starts in the last stretch, so what was taken is saved.
+  const runStopsAt = runEndsAt - Math.min(RUN_END_MARGIN_MS, WATCHDOG_MS * 0.1);
+  const backfill = MODE === 'backfill';
+  const meter = startMeter();
+  let nextSite = 0;
+  let started = 0;
+  let stopped = false;
+
+  // Sites are captured side by side, each site's own pages one after the other with the usual pause between them.
+  async function worker() {
+    for (;;) {
+      if (stopped || nextSite >= SITES.length || Date.now() >= runStopsAt) return;
+      const gb = freeGb(OUT);
+      if (gb < MIN_FREE_GB) { run.stopReason = `low_disk_mid_run: ${gb.toFixed(1)} GB < ${MIN_FREE_GB} GB`; log(`[collector] ${run.stopReason}`); stopped = true; return; }
+      if (inFlight > 0 && !await roomForAnotherSite(runStopsAt)) return;
+      if (stopped || nextSite >= SITES.length || Date.now() >= runStopsAt) return;
+      const index = nextSite++;
+      const queued = SITES[index];
+      inFlight++;
+      started++;
+      try {
+        // A backfill round is bounded by its pages, the site's budget and the run's end. A new site's first visit shares the run's time.
+        const extraUntil = backfill ? Infinity : Date.now() + Math.min(NEW_SITE_EXTRA_PAGES_MS, ((runEndsAt - Date.now()) * CONCURRENCY) / (SITES.length - index));
+        const { site, outcome } = await captureSite(browser, queued, results, backfill ? readJson(LEDGER_FILE, {})[queued.host] : undefined, { extraUntil, runStopsAt });
+        recordSite(queued, site, outcome, sites, results);
+      } finally {
+        inFlight--;
+      }
+      await sleep(DELAY_MS);
+    }
+  }
+
+  function recordSite(queued, site, outcome, sites, results) {
     sites.push(site);
     writeJson(RESULTS_FILE, { sites, results });
-    const ledgerChange = { today: TODAY, out: OUT, runId: RUN_ID, captured: outcome.captured, addresses: outcome.addresses, layouts: outcome.layouts, tried: outcome.tried, complete: outcome.complete, backfill, edition: queued.edition };
+    const ledgerChange = { today: TODAY, out: OUT, runId: RUN_ID, captured: outcome.captured, addresses: outcome.addresses, layouts: outcome.layouts, tried: outcome.tried, complete: outcome.complete, closedBy: outcome.closedBy, moreToTry: outcome.moreToTry, backfill, edition: queued.edition };
     if (['captured', 'unchanged'].includes(outcome.outcome) || (backfill && outcome.outcome === 'failed')) {
       // a failed backfill still counts as one of the host's tries
       const ledger = readJson(LEDGER_FILE, {});
@@ -624,8 +709,14 @@ async function main() {
     else run.counts.failed++;
     run.sites.push(outcome);
     saveRun();
-    await sleep(DELAY_MS);
   }
+
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  // sites the run had no time to start were not selected in any way that counts
+  run.counts.selected = started;
+  run.concurrency = CONCURRENCY;
+  run.resources = meter.stop();
+  log(`[collector] resources ${JSON.stringify(run.resources)}`);
   clearTimeout(watchdog);
   await browser.close();
   browser = null;
