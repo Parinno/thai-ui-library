@@ -11,7 +11,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { clearTrialLeftovers, commitRun, loadState, lossProblem, movePointer, pruneSets, readPointer, saveSet, manifestOf, setIdOf, KEPT_SETS } from '../src/cloud-state.mjs';
-import { ALERT_MARKER, STORAGE_WARN_BYTES, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, alertDue, backfillMinutes, collectorEnv, describeCollectorRun, forgetFailedHosts, forgetFailedHostsAsBefore, minutesOfJobs, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, CAPTURE_MINUTES, hasTrialHeadroom, seedRefreshDue, skipReason, storageWarningDue, MONTHLY_MINUTE_LIMIT, WATCHDOG_GRACE_MINUTES, minutesSpentToday, bangkokDay } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, STORAGE_WARN_BYTES, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, alertDue, backfillMinutes, collectorEnv, describeCollectorRun, forgetFailedHosts, forgetFailedHostsAsBefore, unrecordedShots, minutesOfJobs, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, CAPTURE_MINUTES, hasTrialHeadroom, seedRefreshDue, skipReason, storageWarningDue, MONTHLY_MINUTE_LIMIT, WATCHDOG_GRACE_MINUTES, minutesSpentToday, bangkokDay } from '../src/cloud-gates.mjs';
 import { countDownloads, describeDownloads } from '../src/download-tally.mjs';
 import { createB2Storage, md5Of } from '../src/storage.mjs';
 import { setWriter, writerOf, MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW } from '../src/writer.mjs';
@@ -266,6 +266,26 @@ test('a lost page keeps the address the library already held for the other size'
     { 'a.test': { kinds: { home: 'h', fund: 'f' }, addresses: { desktop: ['h', 'held', 'f'], mobile: ['h', 'f'] } } }, ['a.test__promo__desktop.jpg', 'a.test__promo__mobile.jpg'],
     new Map([['a.test__promo__desktop.jpg', 'p'], ['a.test__promo__mobile.jpg', 'held']]));
   assert.deepEqual(partial['a.test'].addresses, { desktop: ['h', 'held', 'f'], mobile: ['h', 'f'] }, 'held stays at desktop size, the mobile copy this run added goes');
+});
+
+// Intent: the free +10 counts what the library took (THUL-16 review), read from ingest's own report at the edge of the allowance.
+test('what ingest left out decides which pages the free 10 gives back', () => {
+  const ingest = [{ errors: [{ file: 'a.test__fund__mobile.jpg' }], skipped: [
+    { file: 'a.test__fund__desktop.jpg', reason: 'shot file missing' },
+    { file: 'a.test__shop__desktop.jpg', reason: 'same bytes as an already published shot' },
+    { file: 'a.test__blog__desktop.jpg', reason: 'page blocked' },
+  ] }];
+  assert.deepEqual(unrecordedShots(ingest, false), ['a.test__fund__mobile.jpg'], 'off: only a shot ingest failed on, as before');
+  const lost = unrecordedShots(ingest, true);
+  assert.deepEqual(lost, ['a.test__fund__mobile.jpg', 'a.test__fund__desktop.jpg', 'a.test__shop__desktop.jpg']);
+  const taken = new Map([['a.test__fund__desktop.jpg', 'f'], ['a.test__fund__mobile.jpg', 'f'], ['a.test__shop__desktop.jpg', 's'], ['a.test__shop__mobile.jpg', 's'], ['a.test__blog__desktop.jpg', 'b']]);
+  const before = { 'a.test': { kinds: { home: 'h' }, addresses: { desktop: ['h'], mobile: ['h'] }, complete: false } };
+  const after = { 'a.test': { kinds: { home: 'h', fund: 'f', shop: 's', blog: 'b' }, addresses: { desktop: ['h', 'f', 's', 'b'], mobile: ['h', 'f', 's'] }, complete: true, closedBy: 'free-allowance' } };
+  const next = forgetFailedHosts(after, before, lost, taken)['a.test'];
+  // fund lost both sizes (error and missing file): given back. shop's desktop was not taken but its mobile was: it stays. blog was never lost.
+  assert.deepEqual(Object.keys(next.kinds), ['home', 'shop', 'blog']);
+  assert.deepEqual(next.addresses, { desktop: ['h', 's', 'b'], mobile: ['h', 's'] });
+  assert.equal(next.complete, false, 'a site that gave a page back is open for the next round');
 });
 
 test('with deepening off a lost shot puts the host back as before', () => {

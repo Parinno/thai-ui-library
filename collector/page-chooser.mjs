@@ -137,8 +137,8 @@ export function createMenuWords() {
   };
 }
 
-async function readSitemap(url) {
-  const res = await fetch(url, { headers: { 'User-Agent': DESKTOP_UA }, signal: AbortSignal.timeout(10_000) });
+async function readSitemap(url, until = Infinity) {
+  const res = await fetch(url, { headers: { 'User-Agent': DESKTOP_UA }, signal: AbortSignal.timeout(Math.min(10_000, Math.max(1, until - Date.now()))) });
   if (!res.ok) return '';
   const bytes = Buffer.from(await res.arrayBuffer());
   return (bytes[0] === 0x1f && bytes[1] === 0x8b ? zlib.gunzipSync(bytes) : bytes).toString('utf8');
@@ -153,7 +153,7 @@ export async function sitemapUrls(origin, rules, delayMs = DELAY_MS, until = Inf
     const file = queue.shift();
     let xml = '';
     // a sitemap that cannot be read only means fewer links to choose from
-    try { if (robotsAllows(rules, file)) xml = await readSitemap(file); } catch {}
+    try { if (robotsAllows(rules, file)) xml = await readSitemap(file, until); } catch {}
     const found = [...xml.matchAll(/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]]+?)\s*(?:\]\]>)?\s*<\/loc>/gi)].map((m) => m[1].replaceAll('&amp;', '&'));
     if (/<sitemapindex/i.test(xml)) queue.unshift(...found);
     else pages.push(...found);

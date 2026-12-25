@@ -399,23 +399,29 @@ const BLANK_RETRY_WAIT_MS = 5000;
 export async function capture(browser, url, vpName, pageKind, opts = {}) {
   const rec = { site: opts.site ?? slug(url), url, viewport: vpName, pageKind, ...(opts.emptyPage && { emptyPage: opts.emptyPage }) };
   const vendors = new Set();
+  // Only a caller that gives a time limit has the whole capture bounded by it, opening and closing the context included.
+  // Without one, the limit counts from the opened context and closing waits up to 10 seconds, as before deepening.
+  const bounded = opts.timeLimitMs !== undefined;
   const t0 = Date.now();
   const limit = opts.timeLimitMs ?? PAGE_TIME_LIMIT_MS;
-  let timer;
-  const overTime = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`page time limit: ${limit / 1000}s`)), limit); });
   let ctx;
+  const opening = browser.newContext({ ...VIEWPORTS[vpName], ...THAI });
+  // a context that opens after the limit passed is closed, not left behind
+  let late = false;
+  opening.then((opened) => { ctx = opened; if (late) opened.close().catch(() => {}); else opts.onContext?.(opened); }, () => {});
+  let timer;
+  const startTimer = () => new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`page time limit: ${limit / 1000}s`)), bounded ? Math.max(0, limit - (Date.now() - t0)) : limit); });
+  let overTime;
   try {
-    // the limit also covers opening the context: a slow browser start must not run past the caller's end
-    const opening = browser.newContext({ ...VIEWPORTS[vpName], ...THAI });
-    opening.then((opened) => { ctx = opened; opts.onContext?.(opened); }, () => {});
+    if (!bounded) await opening;
+    overTime = startTimer();
     await Promise.race([opening, overTime]);
     await Promise.race([capturePage(ctx, url, vpName, pageKind, opts, rec, vendors), overTime]);
-  } catch (e) { rec.error = e.message.split('\n')[0]; }
+  } catch (e) { rec.error = e.message.split('\n')[0]; late = !ctx; }
   clearTimeout(timer);
   // a copy: work abandoned at the time limit may still write to rec until the context is gone
   const done = { ...rec, vendors: [...vendors], msTotal: Date.now() - t0 };
-  // closing is paid out of what the limit leaves, up to 10 seconds; a context still closing goes down with the browser
-  const closeMs = Math.min(10000, Math.max(0, limit - (Date.now() - t0)));
+  const closeMs = bounded ? Math.min(10000, Math.max(0, limit - (Date.now() - t0))) : 10000;
   if (ctx) await waitAtMost(ctx.close().catch(() => {}), closeMs);
   return done;
 }

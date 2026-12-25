@@ -375,7 +375,7 @@ async function openSite({ home, rules, unanswered }, loadHomePage) {
 // A refusal is final, so it never leads to another address. Neither does a near-empty page, which may be a bot check.
 // A foreign site with no Thai address to go to is a failure, `not-thai`, so it stays out of the library.
 async function openSiteInThai(browser, { host, url, sourceAddress }, loadHomePage, deadline) {
-  const opened = await openSite(await findSiteAddress(url), loadHomePage);
+  const opened = await openSite(await findSiteAddress(url, { until: DEEPEN ? deadline : Infinity }), loadHomePage);
   const stays = opened.failure ? ['denied', 'thin'].includes(opened.failure.kind) : isThaiSite(host, opened.h);
   if (stays) return opened;
   const { kind, reason, unanswered } = opened.failure ?? { kind: 'not-thai', reason: 'the home page is not in Thai', unanswered: [] };
@@ -384,7 +384,7 @@ async function openSiteInThai(browser, { host, url, sourceAddress }, loadHomePag
   const hasTime = () => Date.now() + 2 * CAPTURE_NEED_MS + DELAY_MS <= deadline;
   const interrupted = { kind: 'transient', reason: 'the run ended before the Thai address was tried', unanswered: [], interrupted: true };
   if (!hasTime()) return { ...opened, failure: interrupted };
-  const thai = await findThaiAddress(browser, opened.home, sourceAddress, hasTime);
+  const thai = await findThaiAddress(browser, opened.home, sourceAddress, hasTime, DEEPEN ? deadline : Infinity);
   if (thai.outOfTime) return { ...opened, failure: interrupted };
   if (thai.home) {
     log(`  ${kind}: ${reason} at ${opened.home}; using ${thai.home}`);
@@ -410,7 +410,7 @@ async function captureSite(browser, queued, results, entry, { extraUntil, runSto
   const loadHomePage = (url, rules) => loadHome(browser, host, url, rules, results, backfill, outcome, deadline, mark);
   // A recorded home can be the Thai edition. A www retry can open another edition even when it adds only a prefix.
   const { home, rules, h, failure } = have.home || edition
-    ? await openSite(await findSiteAddress(knownHome, { tryWww: !have.home }), loadHomePage)
+    ? await openSite(await findSiteAddress(knownHome, { tryWww: !have.home, until: DEEPEN ? deadline : Infinity }), loadHomePage)
     : await openSiteInThai(browser, queued, loadHomePage, deadline);
   if (home !== knownHome) log(`  queued as ${knownHome}, opened at ${home}`);
 
@@ -673,15 +673,22 @@ async function main() {
   if (run.disk.startGb < MIN_FREE_GB) return finish(`low_disk_at_start: ${run.disk.startGb} GB < ${MIN_FREE_GB} GB`, 'failure');
 
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => stopAndExit(`signal ${sig}`));
+  // An end given by the caller counts from before the wait for the lock, and stays until the browser is closed.
+  let watchdog;
+  const armWatchdog = () => {
+    const watchdogMs = WATCHDOG_AT ? Math.max(1000, WATCHDOG_AT - Date.now()) : WATCHDOG_MS;
+    watchdog = setTimeout(() => stopAndExit(`watchdog: run exceeded ${Math.round(watchdogMs / 60_000)} min`), watchdogMs);
+  };
+  if (WATCHDOG_AT) armWatchdog();
   const lock = await acquireLockWaiting();
   if (!lock.ok) {
     const reason = `lock held by ${lock.holder ? `pid ${lock.holder.pid} run ${lock.holder.runId ?? '?'} since ${lock.holder.startedAt}` : 'another process'}; gave up after waiting ${lock.waitedMin} min`;
     log(`[collector] mode=${MODE} exiting without a run: ${reason}`);
+    clearTimeout(watchdog);
     return finish(reason, 'lock_contention');
   }
   if (lock.waitedMin > 0) log(`[collector] got the lock after waiting ${lock.waitedMin} min`);
-  const watchdogMs = WATCHDOG_AT ? Math.max(1000, WATCHDOG_AT - Date.now()) : WATCHDOG_MS;
-  const watchdog = setTimeout(() => stopAndExit(`watchdog: run exceeded ${Math.round(watchdogMs / 60_000)} min`), watchdogMs);
+  if (!watchdog) armWatchdog();
   const heartbeat = setInterval(() => { try { saveRun(); } catch {} }, HEARTBEAT_MS);
   heartbeat.unref();
 
@@ -797,8 +804,8 @@ async function main() {
   run.concurrency = CONCURRENCY;
   run.resources = meter.stop();
   log(`[collector] resources ${JSON.stringify(run.resources)}`);
-  clearTimeout(watchdog);
   await browser.close();
+  clearTimeout(watchdog);
   browser = null;
   finish(null);
 }

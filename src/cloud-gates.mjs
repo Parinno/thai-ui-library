@@ -116,6 +116,14 @@ export function alertDue({ publishedAt, comments, now, afterHours = ALERT_AFTER_
 // used, and a site that lost no page keeps its state, a closed site included. A page one of whose sizes was recorded stays:
 // the library lists it. A site left with nothing at all is dropped, so it is taken as a new site again.
 // `taken` maps each shot file the run made to the address its shot ended on, which a redirect makes differ from the one asked for.
+// The shot files the library did not take, from ingest's report. With deepening off, as before, only a shot ingest failed on.
+// With it on, a shot ingest left out also counts when its image is already held (same bytes) or its file was missing: the page
+// earned no part of the free 10.
+export function unrecordedShots(ingest, deepening) {
+  const notTaken = (shot) => shot.reason?.startsWith('same bytes') || shot.reason === 'shot file missing';
+  return ingest.flatMap((part) => [...part.errors.map((error) => error.file), ...(deepening ? part.skipped.filter(notTaken).map((shot) => shot.file) : [])]);
+}
+
 // What the run did before deepening: every host with a shot that was not recorded gets its earlier entry back.
 export function forgetFailedHostsAsBefore(ledger, before, files) {
   const next = { ...ledger };

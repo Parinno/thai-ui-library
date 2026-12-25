@@ -24,7 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { ALERT_MARKER, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, STORAGE_WARN_BYTES, backfillMinutes, hasTrialHeadroom, alertDue, collectorEnv, describeCollectorRun, forgetFailedHosts, forgetFailedHostsAsBefore, hoursSince, minutesOfJobs, seedRefreshDue, skipReason, storageWarningDue, minutesSpentToday, bangkokDay, CAPTURE_DAY_KEY, LEGACY_BACKFILL_MINUTES, CAPTURE_MINUTES, MIN_BACKFILL_MINUTES, WATCHDOG_GRACE_MINUTES } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, STORAGE_WARN_BYTES, backfillMinutes, hasTrialHeadroom, alertDue, collectorEnv, describeCollectorRun, forgetFailedHosts, forgetFailedHostsAsBefore, unrecordedShots, hoursSince, minutesOfJobs, seedRefreshDue, skipReason, storageWarningDue, minutesSpentToday, bangkokDay, CAPTURE_DAY_KEY, LEGACY_BACKFILL_MINUTES, CAPTURE_MINUTES, MIN_BACKFILL_MINUTES, WATCHDOG_GRACE_MINUTES } from '../src/cloud-gates.mjs';
 import { countDownloads, describeDownloads } from '../src/download-tally.mjs';
 import { downloadKept, keptFits, keptName, newestKept, packKept, rejectedName, unpackKept } from '../src/kept-captures.mjs';
 import { writeUnlistedReport } from '../src/unlisted-names.mjs';
@@ -459,11 +459,8 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
     const staged = path.join(work, 'staging/library.json');
     const report = fs.existsSync(path.join(out, 'results.json')) ? await cutAndPublishLocally(work, out) : null;
 
-    // With deepening off, as before: a shot is unrecorded only when ingest failed on it. With it on, a shot the library did not
-    // take also counts: its image is already held (same bytes) or its file was missing, so the page earns no part of the free 10.
     const deepening = env.CAPTURE_DEEPEN === 'on';
-    const notTaken = (shot) => shot.reason?.startsWith('same bytes') || shot.reason === 'shot file missing';
-    const unrecorded = (report?.ingest ?? []).flatMap((part) => [...part.errors.map((error) => error.file), ...(deepening ? part.skipped.filter(notTaken).map((shot) => shot.file) : [])]);
+    const unrecorded = unrecordedShots(report?.ingest ?? [], deepening);
     if (unrecorded.length) {
       fs.writeFileSync(ledgerFile, `${JSON.stringify(deepening ? forgetFailedHosts(readLedger(), ledgerBefore, unrecorded, shotsOf(out)) : forgetFailedHostsAsBefore(readLedger(), ledgerBefore, unrecorded), null, 1)}\n`);
       summary(`${unrecorded.length} shots could not be recorded; their sites are taken again later`);

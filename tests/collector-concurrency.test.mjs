@@ -106,12 +106,12 @@ describe('sites captured side by side', { concurrency: 1 }, () => {
   // Intent: the review of THUL-16, "one end for the whole run": work still going at the absolute stop time is ended there, and the
   // sites finished by then are kept, whole.
   test('a run still working at its absolute stop time ends there and keeps the sites it finished', async (t) => {
-    const { origin } = await startThaiSites(t, { count: 0, delayMs: 2500 });
+    const { origin } = await startThaiSites(t, { count: 0, hangHosts: ['bravo'] });
     const startedAt = Date.now();
-    const { run, ledger } = await collectNew(t, origin, { MIN_AVAILABLE_MIB: '0', WATCHDOG_AT: String(startedAt + 30_000) });
-    assert.ok(Date.now() - startedAt < 55_000, 'the run went on past its stop time');
+    const { run, ledger } = await collectNew(t, origin, { SITE_CONCURRENCY: '3', MIN_AVAILABLE_MIB: '0', WATCHDOG_AT: String(startedAt + 25_000) });
+    assert.ok(Date.now() - startedAt < 50_000, 'the run went on past its stop time');
     assert.match(String(run.reason ?? run.stopReason ?? run.status), /watchdog/);
-    assert.ok(Object.keys(ledger).length < HOSTS.length, 'the run was not cut');
+    assert.deepEqual(Object.keys(ledger).sort(), ['alfa.localhost', 'delta.localhost', 'echo.localhost'], 'the finished sites stay, the hung one is not recorded');
   });
 
   // Intent: the review of THUL-16, failure isolation: one site that refuses must not cost the others their capture.
@@ -153,6 +153,89 @@ describe('sites captured side by side', { concurrency: 1 }, () => {
     assert.equal(fs.existsSync(path.join(dir, 'state/hard-fails.json')), false, 'the stop was counted as a strike against the site');
     const quarantine = path.join(dir, 'state/quarantine.txt');
     assert.ok(!fs.existsSync(quarantine) || !/localhost/.test(fs.readFileSync(quarantine, 'utf8').replace(/^#.*$/gm, '')), 'a site was quarantined by the stop');
+  });
+
+  // Intent: the review of THUL-16, "freeze checkpoint writes during forced teardown": while the browser is closing, a worker that wakes
+  // from the memory wait starts no site, the visit that ends writes nothing, and the lock stays until the close is over.
+  // The browser is a stand-in for Playwright, loaded through PLAYWRIGHT_DIR, that holds close() until the test lets it go.
+  test('a worker that wakes while the browser is closing starts no site and writes nothing, and the lock is held until the close ends', async (t) => {
+    const { asked, origin } = await startThaiSites(t, { count: 0, delayMs: 100 });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'collector-closing-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const standIn = path.join(dir, 'playwright-stand-in');
+    const closeStarted = path.join(dir, 'close-started');
+    const closeMayEnd = path.join(dir, 'close-may-end');
+    fs.mkdirSync(path.join(standIn, 'node_modules/playwright'), { recursive: true });
+    fs.writeFileSync(path.join(standIn, 'package.json'), '{}');
+    fs.writeFileSync(path.join(standIn, 'node_modules/playwright/package.json'), JSON.stringify({ name: 'playwright', version: '0.0.0-stand-in', main: 'index.js' }));
+    fs.writeFileSync(path.join(standIn, 'node_modules/playwright/index.js'), `
+      const fs = require('node:fs');
+      const real = require(${JSON.stringify(path.join(REPO, 'node_modules/playwright'))});
+      exports.chromium = { launch: async (options) => {
+        const browser = await real.chromium.launch(options);
+        const close = browser.close.bind(browser);
+        browser.close = async () => {
+          fs.writeFileSync(${JSON.stringify(closeStarted)}, '1');
+          while (!fs.existsSync(${JSON.stringify(closeMayEnd)})) await new Promise((done) => setTimeout(done, 20));
+          return close();
+        };
+        return browser;
+      } };`);
+    fs.writeFileSync(path.join(dir, 'queue.jsonl'), `${origin('alfa')}/\n${origin('bravo')}/\n`);
+    const past = new Date(Date.now() - 60_000);
+    fs.utimesSync(path.join(dir, 'queue.jsonl'), past, past);
+    fs.mkdirSync(path.join(dir, 'state'));
+    const child = spawn(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
+      env: { ...process.env, MODE: 'new', LIMIT: '2', SITE_CONCURRENCY: '2', MIN_AVAILABLE_MIB: '99999999', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'), CAPTURE_STATE_DIR: path.join(dir, 'state'),
+        SITE_EDITIONS: '/dev/null', PLAYWRIGHT_DIR: standIn, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let log = '';
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => { log += chunk; });
+    const exited = new Promise((done) => child.on('exit', done));
+    const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+    const until = async (what, ready) => { const limit = Date.now() + 60_000; while (!ready() && Date.now() < limit) await wait(50); assert.ok(ready(), what); };
+    await until('the first visit never started', () => asked.some((request) => request.host === 'alfa.localhost'));
+    child.kill('SIGTERM');
+    await until('the browser was never asked to close', () => fs.existsSync(closeStarted));
+    // the close is held, so the visit under way ends by itself and the waiting worker wakes; give both time to show what they do
+    await wait(4000);
+    const lockFile = path.join(dir, 'state/capture-batch.lock');
+    const stillRunning = child.exitCode === null;
+    const wrote = ['captured-hosts.json', 'hard-fails.json'].filter((name) => fs.existsSync(path.join(dir, 'state', name)));
+    const results = path.join(dir, 'out/results.json');
+    const saved = fs.existsSync(results) ? JSON.parse(fs.readFileSync(results, 'utf8')) : { sites: [], results: [] };
+    const lockHeld = fs.existsSync(lockFile);
+    const bravoStarted = asked.some((request) => request.host === 'bravo.localhost') || /== bravo/.test(log);
+    fs.writeFileSync(closeMayEnd, '1');
+    await exited;
+    assert.ok(stillRunning, 'the run ended before the close did');
+    assert.equal(lockHeld, true, 'the lock was let go while the browser was still closing');
+    assert.equal(bravoStarted, false, 'a worker that woke while the browser closed started a site');
+    assert.deepEqual(wrote, [], 'state was written while the browser closed');
+    assert.deepEqual([saved.sites.length, saved.results.length], [0, 0], 'a visit that ended while the browser closed was saved');
+  });
+
+  // Intent: the review of THUL-16, "one end for the whole run, from the wait for the lock": a run that waits for a lock another
+  // run holds ends at the stop time it was given, not after the wait.
+  test('a run waiting for the lock ends at its stop time', async (t) => {
+    const { origin } = await startThaiSites(t, { count: 0 });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'collector-lockwait-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(dir, 'queue.jsonl'), `${origin('alfa')}/\n`);
+    const past = new Date(Date.now() - 60_000);
+    fs.utimesSync(path.join(dir, 'queue.jsonl'), past, past);
+    fs.mkdirSync(path.join(dir, 'state'));
+    fs.writeFileSync(path.join(dir, 'state/capture-batch.lock'), JSON.stringify({ pid: process.pid, runId: 'holder' }));
+    const startedAt = Date.now();
+    await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
+      env: { ...process.env, MODE: 'new', LIMIT: '1', LOCK_WAIT_MIN: '10', WATCHDOG_AT: String(startedAt + 4000), QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'),
+        CAPTURE_STATE_DIR: path.join(dir, 'state'), SITE_EDITIONS: '/dev/null', PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
+    }).catch((error) => { if (![1, 2, 3].includes(error.code)) throw error; });
+    assert.ok(Date.now() - startedAt < 20_000, 'the run went on waiting for the lock past its stop time');
+    assert.ok(fs.existsSync(path.join(dir, 'state/capture-batch.lock')), 'the run let go of a lock it never held');
+    const last = JSON.parse(fs.readFileSync(path.join(dir, 'state/last-run.json'), 'utf8'));
+    assert.match(String(last.stopReason), /watchdog/);
   });
 
   test('with no setting, sites are captured one at a time', async (t) => {

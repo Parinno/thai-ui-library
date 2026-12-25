@@ -24,8 +24,8 @@ function pageBody(id, pages, extraLinks = []) {
 //   maxAtOnce  most page requests being answered at the same moment, over all hosts
 //   maxPerHost the same for the busiest single host
 // extraLinks: [{ href, text }] the home page links to first, such as a link named like a page kind.
-// refuseHosts: names that answer 403 to every page. thinOnMobile: pages answer a phone with a near-empty page, so only the desktop shot is good.
-export async function startThaiSites(t, { count = 0, delayMs = 0, extraLinks = [], refuseHosts = [], thinOnMobile = false } = {}) {
+// refuseHosts: names that answer 403 to every page. hangHosts: names whose pages are never answered. thinOnMobile: pages answer a phone with a near-empty page, so only the desktop shot is good.
+export async function startThaiSites(t, { count = 0, delayMs = 0, extraLinks = [], refuseHosts = [], hangHosts = [], thinOnMobile = false } = {}) {
   const pages = pathsOf(count);
   const known = new Map(pages.map((p) => [p.path, p.id]));
   const asked = [];
@@ -36,6 +36,7 @@ export async function startThaiSites(t, { count = 0, delayMs = 0, extraLinks = [
     const path = req.url.split('?')[0];
     if (path === '/robots.txt') { res.writeHead(200); return res.end('User-agent: *\nAllow: /\n'); }
     if (refuseHosts.some((name) => host === `${name}.localhost`)) { asked.push({ host, path, at: Date.now(), done: Date.now() }); res.writeHead(403, { 'content-type': 'text/html' }); return res.end('<title>Forbidden</title>'); }
+    if (hangHosts.some((name) => host === `${name}.localhost`)) { asked.push({ host, path, at: Date.now(), done: null }); return; }
     const isPage = path === '/' || known.has(path) || path === '/this-page-does-not-exist';
     if (!isPage) { res.writeHead(404); return res.end(); }
     const request = { host, path, at: Date.now(), done: null };

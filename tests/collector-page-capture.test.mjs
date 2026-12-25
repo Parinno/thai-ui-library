@@ -313,3 +313,26 @@ test('a capture whose context never opens ends at its time limit with an error',
   assert.match(record.error, /page time limit/);
   assert.ok(Date.now() - started < 1200);
 });
+
+// Intent: the review of THUL-16 keeps what scheduled runs do before deepening is agreed. Without a time limit from the caller,
+// the 90 seconds count from the opened context, as before; with one, the whole capture, opening included, is inside it.
+test('the 90 seconds of a capture with no limit given start when its context is open, and a given limit counts from the start', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+  const browserWith = () => ({
+    newContext: () => new Promise((open) => setTimeout(() => open({ addInitScript: () => new Promise(() => {}), close: async () => {}, on() {} }), 5000)),
+  });
+  const run = (opts) => {
+    let result = null;
+    capture(browserWith(), 'http://127.0.0.1:9/', 'desktop', 'home', opts).then((record) => { result = record; });
+    return () => result;
+  };
+  const unlimited = run({});
+  const limited = run({ timeLimitMs: 90_000 });
+  t.mock.timers.tick(5000); await flush();
+  t.mock.timers.tick(86_000); await flush(); // 91 s after the start
+  assert.equal(unlimited(), null, 'the limit counted the time the context took to open');
+  assert.match(limited()?.error ?? '', /page time limit: 90s/);
+  t.mock.timers.tick(5000); await flush(); // 96 s: 90 s after the context opened
+  assert.match(unlimited()?.error ?? '', /page time limit: 90s/);
+});
