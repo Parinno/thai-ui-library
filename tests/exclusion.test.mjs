@@ -84,7 +84,7 @@ test('a backfill, which captures no home page, still judges the site by its home
 
   await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
     env: { ...process.env, MODE: 'backfill', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'),
-      CAPTURE_STATE_DIR: path.join(dir, 'state'), PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
+      CAPTURE_STATE_DIR: path.join(dir, 'state'), PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0', SITE_EDITIONS: '/dev/null' },
   });
 
   const { shots, skipped } = usableShots(path.join(dir, 'out'));

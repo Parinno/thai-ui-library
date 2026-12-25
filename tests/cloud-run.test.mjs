@@ -256,7 +256,7 @@ async function command(t, name, { repo = REPO, answer, env = {}, args = [], node
   const result = await promisify(execFile)(process.execPath, [...node, path.join(repo, 'scripts/cloud-run.mjs'), name, ...args], {
     env: {
       PATH: process.env.PATH, GITHUB_API_URL: url, GITHUB_REPOSITORY: 'owner/repo', GITHUB_REF: 'refs/heads/main',
-      B2_BUCKET: 'b', B2_ENDPOINT: url, B2_REGION: 'r', B2_KEY_ID: 'id', B2_APPLICATION_KEY: 'key', ...env,
+      B2_BUCKET: 'b', B2_ENDPOINT: url, B2_REGION: 'r', B2_KEY_ID: 'id', B2_APPLICATION_KEY: 'key', SITE_EDITIONS: '/dev/null', ...env,
     },
   }).then(({ stdout }) => ({ failed: false, stdout, stderr: '' }), (error) => ({ failed: true, stdout: error.stdout, stderr: error.stderr }));
   return { ...result, requests };
@@ -606,7 +606,7 @@ test('a site that refuses the runner goes on the Thai-connection list, not into 
   fs.utimesSync(path.join(work, 'seed/queue.jsonl'), past, past); // the collector waits out a queue still being written
   const settings = collectorEnv({ repo: REPO, work, out: path.join(work, 'captures'), mode: 'new', limit: 1, watchdogMin: 5 });
 
-  await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], { env: { ...process.env, ...settings, MIN_FREE_GB: '0' } })
+  await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], { env: { ...process.env, ...settings, SITE_EDITIONS: '/dev/null', MIN_FREE_GB: '0' } })
     .catch((error) => { if (error.code !== 1) throw error; });
 
   assert.match(fs.readFileSync(path.join(work, 'state/needs-thai-connection.txt'), 'utf8'), /^127\.0\.0\.1 # .*denied/m);

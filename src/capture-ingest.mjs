@@ -134,6 +134,7 @@ function captureFacts(captureName, captureDir, file, record, size, capturedAt, r
     file,
     site: record.site,
     pageKind: record.pageKind,
+    edition: record.edition ?? null,
     url: record.url,
     finalUrl: record.finalUrl ?? null,
     title: pageTitleOf(record),

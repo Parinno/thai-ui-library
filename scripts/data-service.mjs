@@ -26,6 +26,7 @@
 //   PUBLISHER_PYTHON   Python with pillow [python3]
 //   BLOCKLIST          comma-separated domain list files [data/blocklist.txt]
 //   QUARANTINE         comma-separated domain list files [data/quarantine.txt]
+//   SITE_EDITIONS      sites whose pages from any other address are not listed [data/site-editions.tsv]
 //   DATA_SERVICE_ENV_FILE  file of KEY=value lines loaded first (the launchd plist sets it); variables already set win
 //   B2_BUCKET, B2_ENDPOINT, B2_REGION, B2_KEY_ID, B2_APPLICATION_KEY   Backblaze B2 (ADR 0001). All unset: `run` skips the
 //                      upload with a log line and `upload` fails. Some set: error. Never B2_MASTER_*.
@@ -51,6 +52,7 @@ import { createIconFetcher } from '../src/icon-fetcher.mjs';
 import { fillProductIcons } from '../src/product-icons.mjs';
 import { parseCategoryOverrides } from '../src/seed-list-builder.mjs';
 import { publishLibrary } from '../src/library-publish.mjs';
+import { loadSiteEditions } from '../src/site-editions.mjs';
 import { iconStorageWithCatalog, openPublishedRead } from '../src/published-catalog.mjs';
 import { cleanupLocalCopies } from '../src/local-cleanup.mjs';
 import { collectorRuns, readJson } from '../src/after-collector.mjs';
@@ -88,6 +90,7 @@ const config = {
   blocklist: loadDomainList(listFiles(process.env.BLOCKLIST, path.join(REPO_ROOT, 'data/blocklist.txt'))),
   quarantine: loadDomainList(listFiles(process.env.QUARANTINE, path.join(REPO_ROOT, 'data/quarantine.txt'))),
   overrides: parseCategoryOverrides(fs.readFileSync(path.join(REPO_ROOT, 'data/seed/category-overrides.txt'), 'utf8')),
+  editions: loadSiteEditions(process.env.SITE_EDITIONS || path.join(REPO_ROOT, 'data/site-editions.tsv')),
   knownShotFolders: listFiles(process.env.KNOWN_SHOTS, path.join(DATA_ROOT, 'captures/dry-run-20261106/shots')),
 };
 if (values.name && captureDirs.length !== 1) {
@@ -170,7 +173,7 @@ try {
     }
     if ((command === 'publish' || command === 'run') && !remoteError) {
       try {
-        const publishOptions = { db, storeDir: config.storeDir, blocklist: config.blocklist, remoteKeys: remote?.listed ?? null };
+        const publishOptions = { db, storeDir: config.storeDir, blocklist: config.blocklist, editions: config.editions, remoteKeys: remote?.listed ?? null };
         if (remote) publishOptions.existing = remote.existing;
         report.publish = await publishLibrary(publishOptions);
       } catch (error) {

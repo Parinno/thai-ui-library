@@ -10,8 +10,9 @@ import { promisify } from 'node:util';
 import sharp from 'sharp';
 import { freshTestStore } from './support/test-store.mjs';
 import { REPO } from './support/repo.mjs';
-import { planTiles, usableShots } from '../src/capture-ingest.mjs';
+import { loadDomainList, planTiles, usableShots } from '../src/capture-ingest.mjs';
 import { buildLibrary, publishLibrary, PUBLISHED_BY } from '../src/library-publish.mjs';
+import { loadSiteEditions } from '../src/site-editions.mjs';
 
 const CAPTURE = path.join(REPO, 'tests/fixtures/capture/2026-11-08');
 const PUBLISHER_DIR = process.env.PUBLISHER_DIR || REPO;
@@ -176,7 +177,7 @@ test('images are written and listed without face detection running; failed Versi
   assert.ok(fs.existsSync(path.join(scratch, 'store', screens[0].versions[0].imageKeyPublic)), 'the image file stays');
 
   // the check before a change of writer (ADR 0011) asks whether the database can still rebuild every entry
-  await publishLibrary({ db: store.db, storeDir: path.join(scratch, 'store'), blocklist: new Set(), hideBlank: false });
+  await publishLibrary({ db: store.db, storeDir: path.join(scratch, 'store'), blocklist: new Set(), hide: false });
   assert.equal(ours(readLibrary()).length, 3);
 
   await store.db.query('UPDATE section_check SET blank = false');
@@ -232,4 +233,65 @@ test('a Version whose image the existing library already shows is not listed twi
   const library = buildLibrary(BASE_LIBRARY, [row, { ...row, version_id: 3, tile_index: 2, image_key_blurred: 'images/full/new.jpg', image_key_public: 'images/public/new.jpg' }]);
   assert.equal(library.sameImageAsExisting, 1);
   assert.deepEqual(library.screens.filter((s) => s.publishedBy).map((s) => s.tileIndex), [2]);
+});
+
+// Intent: THUL-34's answer, with the repository's own lists. Pages of the sites listed there leave the library (at once, or once
+// the Thai ones are in), without the publish losing more than the published store's 2% guard allows.
+test('the listed sites lose the pages taken elsewhere, within the same share of the library as blank Sections', () => {
+  const editions = loadSiteEditions(path.join(REPO, 'data/site-editions.tsv'));
+  const blocklist = loadDomainList([path.join(REPO, 'data/blocklist.txt')]);
+  const version = (id) => ({ id, capturedAt: '2026-12-03T00:00:00Z', blurState: 'done', imageKeyFull: `images/full/${id}.jpg`, imageKeyPublic: `images/public/${id}.jpg`, width: 1, height: 1 });
+  const screens = (domain, count) => Array.from({ length: count }, (_, i) => (
+    { ...BASE_LIBRARY.screens[0], id: `${domain}-${i}`, productId: domain, pageUrl: `https://${domain}/`, versions: [version(`${domain}-${i}`)] }));
+  const gone = ['mytoy.tv', 'toysegg.com', 'trip.com'];
+  const domains = ['my-best.com', 'uptodown.com', 'tradingview.com', 'pathofexile.com', 'piliapp.com', 'skyscanner.co.th', 'sec.or.th', 'hungryhub.com', ...gone];
+  const live = {
+    ...BASE_LIBRARY,
+    products: domains.map((domain) => ({ id: domain, name: domain, domain, category: 'Travel' })),
+    screens: [...domains.flatMap((domain) => screens(domain, 1)), ...screens('other.co.th', 1000)],
+  };
+  const listedOf = (library) => [...new Set(library.screens.map((screen) => screen.productId))].filter((domain) => domain !== 'other.co.th').sort();
+
+  const hidden = buildLibrary(live, [], { editions, blocklist });
+  assert.deepEqual(listedOf(hidden), ['hungryhub.com']);
+  assert.deepEqual(hidden.products.map((p) => p.domain), domains.filter((domain) => !gone.includes(domain)), 'a hidden site keeps its name and category');
+
+  const row = (domain, address) => ({ domain, product_name: domain, category: null, url: address, viewport: 'desktop', tile_index: 0, version_id: 9,
+    captured_at: new Date('2026-12-21T00:00:00Z'), capture: { pageKind: 'home', folder: 'f', file: 'x', edition: address },
+    image_key_blurred: `images/full/new-${domain}.jpg`, image_key_public: `images/public/new-${domain}.jpg`, faces_blurred: 0, width: 1, height: 1 });
+  const rows = [row('my-best.com', 'https://th.my-best.com/'), row('hungryhub.com', 'https://web.hungryhub.com/th/bangkok')];
+  const replaced = buildLibrary(live, rows, { editions, blocklist });
+  assert.deepEqual(replaced.screens.filter((s) => s.productId !== 'other.co.th').map((s) => s.pageUrl).sort(),
+    ['https://th.my-best.com/', 'https://web.hungryhub.com/th/bangkok']);
+
+  // 1.5% of 209 listed Versions is 3
+  const small = { ...live, screens: [...screens('my-best.com', 5), ...screens('hungryhub.com', 4), ...screens('other.co.th', 200)] };
+  const left = (library, domain) => library.screens.filter((s) => s.productId === domain && !s.publishedBy).length;
+  const first = buildLibrary(small, rows, { editions });
+  assert.deepEqual([left(first, 'my-best.com'), left(first, 'hungryhub.com'), first.wrongEditionLeftOut, first.wrongEditionStillListed], [2, 4, 3, 6]);
+  const second = buildLibrary(first, rows, { editions });
+  assert.deepEqual([left(second, 'my-best.com'), left(second, 'hungryhub.com')], [0, 3]);
+});
+
+test('a site captured from its listed address replaces its old pages, through ingest and publish', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) and PUBLISHER_DIR to run the real image step' }, async () => {
+  const address = 'https://th.good.fixture.test/';
+  fs.writeFileSync(path.join(scratch, 'editions.tsv'), `good.fixture.test\thide\t${address}\n`);
+  env.SITE_EDITIONS = path.join(scratch, 'editions.tsv');
+  const goodUrls = () => ours(readLibrary()).filter((s) => s.productId === 'good.fixture.test').map((s) => `${s.viewport} ${s.pageUrl}`).sort();
+
+  fs.writeFileSync(path.join(scratch, 'store/library.json'), JSON.stringify(BASE_LIBRARY)); // too small a library to take any out of
+  await run(['publish']);
+  assert.deepEqual(goodUrls(), []);
+
+  const folder = path.join(scratch, 'capture-thai');
+  fs.mkdirSync(path.join(folder, 'shots'), { recursive: true });
+  const file = 'good.fixture.test__home__mobile.jpg';
+  fs.writeFileSync(path.join(folder, 'shots', file), await sharp(path.join(CAPTURE, 'shots', file)).negate().jpeg().toBuffer());
+  const record = JSON.parse(fs.readFileSync(path.join(CAPTURE, 'results.json'), 'utf8')).results.find((r) => r.site === 'good.fixture.test' && r.pageKind === 'home' && r.viewport === 'mobile');
+  fs.writeFileSync(path.join(folder, 'results.json'), JSON.stringify({ sites: [], results: [{ ...record, url: address, finalUrl: address, edition: address }] }));
+  assert.equal((await run(['ingest', folder])).code, 0);
+  assert.equal((await run(['blur'])).code, 0);
+  await run(['publish']);
+  assert.deepEqual([...new Set(goodUrls())], [`mobile ${address}`]);
+  delete env.SITE_EDITIONS;
 });

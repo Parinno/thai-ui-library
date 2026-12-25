@@ -16,6 +16,7 @@
 //   CAPTURE_STATE_DIR  lock, ledger, fail counts, run records (default: ~/thai-ui-library-data/state)
 //   QUEUE_FILE         seed queue, read as one stable snapshot (default: <repo>/data/seed/queue.jsonl)
 //   BLOCKLIST          read-only skip lists, colon-separated (default: <repo>/data/blocklist.txt)
+//   SITE_EDITIONS      sites to capture from another address (default: <repo>/data/site-editions.tsv)
 //   QUARANTINE         quarantine list this collector appends to (default: <state>/quarantine.txt)
 //   MODE               new | backfill (required)
 //   LIMIT              max sites this run (default 15, clamped to 1..50)
@@ -37,7 +38,8 @@ import { cartLink, createPageChooser, pageName, sitemapUrls } from './page-choos
 import { entryAfterCapture, migrateLedger, readResultsFile } from './ledger.mjs';
 import { selectSites } from './select-sites.mjs';
 import { ownSideFault } from './own-side-fault.mjs';
-import { findSiteAddress, findThaiAddress, isThaiSite } from './site-address.mjs';
+import { findSiteAddress, findThaiAddress, isThaiPage, isThaiSite } from './site-address.mjs';
+import { loadSiteEditions } from '../src/site-editions.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
@@ -82,6 +84,7 @@ const LAST_RUN_FILE = path.join(STATE_DIR, 'last-run.json');
 const LAST_SUCCESS_FILE = path.join(STATE_DIR, 'last-success.json');
 const QUEUE_FILE = process.env.QUEUE_FILE || path.join(REPO_ROOT, 'data/seed/queue.jsonl');
 const BLOCKLIST_FILES = (process.env.BLOCKLIST || path.join(REPO_ROOT, 'data/blocklist.txt')).split(':').filter(Boolean);
+const EDITIONS_FILE = process.env.SITE_EDITIONS || path.join(REPO_ROOT, 'data/site-editions.tsv');
 const QUARANTINE_FILE = process.env.QUARANTINE || path.join(STATE_DIR, 'quarantine.txt');
 const MODE = process.env.MODE;
 const REQUESTED_LIMIT = parseInt(process.env.LIMIT || String(DEFAULT_LIMIT), 10) || DEFAULT_LIMIT;
@@ -295,7 +298,7 @@ const NOT_WANTED = ['same-layout', 'off-site', 'sign-in'];
 
 // Loads the home page and returns its links. A new site takes the home page's desktop capture here, so its
 // shots are real. A backfill only reads the links: the home page was captured before and is not captured again.
-async function loadHome(browser, host, home, results, backfill, outcome, deadline) {
+async function loadHome(browser, host, home, results, backfill, outcome, deadline, mark) {
   const options = { site: host, shotsDir: SHOTS, ...(backfill ? { linksOnly: true } : { collectLinks: true }) };
   // The browser's error names the address it was asked for, not the one a redirect led to.
   let unansweredBy = new URL(home).hostname;
@@ -305,7 +308,7 @@ async function loadHome(browser, host, home, results, backfill, outcome, deadlin
   browser.on('context', watch);
   let h;
   for (let attempt = 0; ; attempt++) {
-    h = await capture(browser, home, 'desktop', 'home', options);
+    h = { ...await capture(browser, home, 'desktop', 'home', options), ...mark };
     outcome.attempts = attempt + 1;
     const kind = classifyBlock(h);
     if (kind !== 'transient' || attempt >= TRANSIENT_RETRIES || Date.now() > deadline) break;
@@ -354,7 +357,10 @@ async function openSiteInThai(browser, { host, url, sourceAddress }, loadHomePag
 
 // entry is the ledger entry of a backfill host; undefined for a new site.
 async function captureSite(browser, queued, results, entry, extraUntil) {
-  const { host, url: knownHome } = queued;
+  const { host, url: knownHome, edition } = queued;
+  // carried by every record into the database, where publish tells these pages from the ones the edition replaces
+  const mark = edition && { edition };
+  const warmUp = edition && new URL(edition).search ? edition : undefined;
   const backfill = !!entry;
   const have = entry?.kinds ?? {};
   const startedAt = Date.now();
@@ -362,9 +368,10 @@ async function captureSite(browser, queued, results, entry, extraUntil) {
   const outcome = { host, outcome: null, attempts: 0, reason: null, captured: {}, addresses: { desktop: [], mobile: [] }, layouts: {}, tried: [], complete: false };
   log('==', host, backfill ? `(backfill, has ${Object.keys(have).join(',') || 'nothing'})` : '(new)');
 
-  const loadHomePage = (url) => loadHome(browser, host, url, results, backfill, outcome, deadline);
+  const loadHomePage = (url) => loadHome(browser, host, url, results, backfill, outcome, deadline, mark);
   // A site whose home page was captured stays on that address, so its pages all come from one edition of the site.
-  const { home, rules, h, failure } = have.home
+  // An edition is taken from its own address only; the pages loop below asks for Thai there, even under .th.
+  const { home, rules, h, failure } = have.home || edition
     ? await openSite(await findSiteAddress(knownHome), loadHomePage)
     : await openSiteInThai(browser, queued, loadHomePage);
   if (home !== knownHome) log(`  queued as ${knownHome}, opened at ${home}`);
@@ -390,7 +397,14 @@ async function captureSite(browser, queued, results, entry, extraUntil) {
     return { site, outcome };
   }
 
-  const { stop, failed } = await takePages(browser, { home, rules, links, results, entry, outcome, deadline, extraUntil, homeRecord: h });
+  const { stop, failed } = await takePages(browser, { home, rules, links, results, entry, outcome, deadline, extraUntil, homeRecord: h, edition, mark, warmUp });
+  if (stop === 'not-thai') {
+    site.hardFail = true;
+    outcome.outcome = 'failed';
+    outcome.reason = 'the home page was not captured in Thai at both sizes';
+    await strikeIfSiteAtFault(host, 'not-thai', outcome.reason, [], site, outcome);
+    return { site, outcome };
+  }
   site.pagesCaptured = Object.keys(outcome.captured);
   site.pagesFailed = failed;
   site.stoppedAt = stop;
@@ -407,7 +421,7 @@ async function captureSite(browser, queued, results, entry, extraUntil) {
 
 // Opens pages until the visit ends: the home page, one per page kind, the empty pages, then pages the chooser offers.
 // Fills in results and outcome. Returns { stop: why it ended, failed: [page names] }.
-async function takePages(browser, { home, rules, links, results, entry, outcome, deadline, extraUntil, homeRecord }) {
+async function takePages(browser, { home, rules, links, results, entry, outcome, deadline, extraUntil, homeRecord, edition, mark, warmUp }) {
   const have = entry?.kinds ?? {};
   const held = Object.keys(have).length;
   const room = Math.min(PAGES_PER_VISIT, PAGES_PER_SITE - held);
@@ -480,7 +494,7 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
       await sleep(DELAY_MS);
       // layouts are compared at desktop size, and links are read there
       const choosing = vp === 'desktop' && { layouts: p.name === 'home' ? undefined : layouts, collectLinks: true };
-      const r = await capture(browser, p.url, vp, p.name, { site: outcome.host, shotsDir: SHOTS, seen: seen[vp], emptyPage: p.emptyPage, ...choosing });
+      const r = { ...await capture(browser, p.url, vp, p.name, { site: outcome.host, shotsDir: SHOTS, seen: seen[vp], emptyPage: p.emptyPage, warmUp, ...choosing }), ...mark };
       log(`  ${p.name} ${vp} status=${r.status} h=${r.height} shot=${r.shot} ${r.error || ''}`);
       const found = r.links ?? [];
       delete r.links;
@@ -493,6 +507,11 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
         outcome.layouts[p.name] = r.layout;
         for (const link of found) chooser.add(link.href, 2, link.text);
       } else if (isBlocked(r) || NOT_WANTED.includes(r.shot) || r.shot === 'duplicate') break; // the other size would fare the same
+    }
+
+    // The pages an edition replaces leave the library once it has any page, so its home page has to be Thai at both sizes.
+    if (edition && !entry && p.name === 'home' && !(shots.length === 2 && shots.every((r) => pageWasCaptured(r) && isThaiPage(r)))) {
+      return { stop: 'not-thai', failed };
     }
 
     const [desktop] = shots;
@@ -560,6 +579,7 @@ async function main() {
     quarantine: loadDomainList(QUARANTINE_FILE),
     ledger: migration.ledger,
     doneToday: new Set(todaysResults.sites.map((s) => s.site)),
+    editions: loadSiteEditions(EDITIONS_FILE),
   }, { mode: MODE, limit: LIMIT });
   run.counts.selected = SITES.length;
   run.counts.skipped = skipped;
@@ -584,11 +604,13 @@ async function main() {
     const { site, outcome } = await captureSite(browser, queued, results, backfill ? readJson(LEDGER_FILE, {})[queued.host] : undefined, extraUntil);
     sites.push(site);
     writeJson(RESULTS_FILE, { sites, results });
-    const ledgerChange = { today: TODAY, out: OUT, runId: RUN_ID, captured: outcome.captured, addresses: outcome.addresses, layouts: outcome.layouts, tried: outcome.tried, complete: outcome.complete, backfill };
+    const ledgerChange = { today: TODAY, out: OUT, runId: RUN_ID, captured: outcome.captured, addresses: outcome.addresses, layouts: outcome.layouts, tried: outcome.tried, complete: outcome.complete, backfill, edition: queued.edition };
     if (['captured', 'unchanged'].includes(outcome.outcome) || (backfill && outcome.outcome === 'failed')) {
       // a failed backfill still counts as one of the host's tries
       const ledger = readJson(LEDGER_FILE, {});
-      ledger[queued.host] = entryAfterCapture(ledger[queued.host], ledgerChange);
+      // a site captured as an edition starts over: the pages the entry had are the ones being replaced
+      const previous = queued.edition && !backfill ? undefined : ledger[queued.host];
+      ledger[queued.host] = entryAfterCapture(previous, ledgerChange);
       writeJson(LEDGER_FILE, ledger);
     }
     if (outcome.outcome === 'captured') run.counts.captured++;

@@ -118,7 +118,7 @@ async function world(t) {
           GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/main', GITHUB_API_URL: `http://127.0.0.1:${port}`, GITHUB_REPOSITORY: 'owner/repo',
           B2_BUCKET: 'b', B2_ENDPOINT: `http://127.0.0.1:${port}`, B2_REGION: 'r', B2_KEY_ID: 'id', B2_APPLICATION_KEY: 'key',
           PG_CONTAINER: 'stand-in', DATABASE_URL: store.databaseUrl, PUBLISHER_PYTHON: process.env.PUBLISHER_PYTHON,
-          CLOUD_WORK: runner, CLOUD_KEEP: keep, GITHUB_OUTPUT: output, CAPTURE_LIMIT: '1', ...extra,
+          CLOUD_WORK: runner, CLOUD_KEEP: keep, GITHUB_OUTPUT: output, CAPTURE_LIMIT: '1', SITE_EDITIONS: '/dev/null', ...extra,
         },
       }).then(({ stdout, stderr }) => ({ failed: false, stdout, stderr }), (error) => ({ failed: true, stdout: error.stdout, stderr: error.stderr }));
       return { ...result, keptFile: path.join(keep, 'kept-captures.tar.gz'), markFile: path.join(keep, 'rejected.txt'), output: fs.readFileSync(output, 'utf8') };

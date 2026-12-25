@@ -51,9 +51,10 @@ async function site(t, answer, { redirect, page = BAAC_HOME, status = 200, at = 
     const here = { answer, page, status, ...at[subdomain] };
     if (here.answer === HANGS_UP) return req.socket.end();
     if (req.url !== '/robots.txt') {
+      const body = typeof here.page === 'function' ? here.page(req, res) : here.page;
       if (redirect) res.writeHead(302, { location: redirect });
       else res.writeHead(here.status, { 'content-type': 'text/html' });
-      return res.end(here.page);
+      return res.end(body);
     }
     if (!here.answer) return;
     res.writeHead(here.answer.status);
@@ -118,7 +119,7 @@ async function publicDns(t, names) {
 }
 
 // One new-sites run over one home page, whose host already has `strikes` hard fails and which the seed step found at `sourceAddress`.
-async function collect(t, home, { strikes = 0, dns, sourceAddress } = {}) {
+async function collect(t, home, { strikes = 0, dns, sourceAddress, edition, ledger = {} } = {}) {
   const host = new URL(home).hostname;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'collector-robots-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -127,10 +128,12 @@ async function collect(t, home, { strikes = 0, dns, sourceAddress } = {}) {
   const past = new Date(Date.now() - 60_000);
   fs.utimesSync(path.join(dir, 'queue.jsonl'), past, past); // the collector waits out a queue still being written
   fs.mkdirSync(path.join(dir, 'state'));
+  fs.writeFileSync(path.join(dir, 'state/captured-hosts.json'), JSON.stringify(ledger));
+  fs.writeFileSync(path.join(dir, 'editions.tsv'), edition ? `${host}\thide\t${edition}\n` : '');
   fs.writeFileSync(path.join(dir, 'state/hard-fails.json'), JSON.stringify(strikes ? { [host]: { count: strikes, reasons: [] } } : {}));
   await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
     env: { ...process.env, MODE: 'new', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'), PUBLIC_DNS: dns,
-      CAPTURE_STATE_DIR: path.join(dir, 'state'), PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
+      CAPTURE_STATE_DIR: path.join(dir, 'state'), SITE_EDITIONS: path.join(dir, 'editions.tsv'), PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
   }).catch((error) => error); // a run that captured nothing exits 1
   return {
     outcome: JSON.parse(read('state/last-run.json')).sites[0],
@@ -138,6 +141,8 @@ async function collect(t, home, { strikes = 0, dns, sourceAddress } = {}) {
     quarantined: read('state/quarantine.txt').split('\n').some((line) => line.startsWith(`${host} `)),
     pagesLoaded: JSON.parse(read('out/results.json')).results.length,
     shots: fs.readdirSync(path.join(dir, 'out/shots')).sort(),
+    results: JSON.parse(read('out/results.json')),
+    ledger: JSON.parse(read('state/captured-hosts.json'))[host],
   };
 }
 
@@ -295,6 +300,52 @@ describe('the address of the Thai pages', { concurrency: 4 }, () => {
     const { outcome } = await collect(t, homeByName(origin), { dns });
     assert.equal(outcome.outcome, 'failed');
     assert.deepEqual(asked.filter((request) => request.startsWith('th/')), ['th/robots.txt']);
+  });
+});
+
+// Intent: THUL-34's answer. A site in data/site-editions.tsv is captured again from its Thai address, and its home page is in
+// Thai on both desktop and mobile. www.pizzahut.co.th answers ?lang=th by remembering it in a cookie.
+describe('a site with a Thai address in the editions list', { concurrency: 2 }, () => {
+  const THAI_HOME = `${BAAC_HOME}<a href="/contact">ติดต่อเรา</a>`;
+  const ENGLISH_HOME = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Pizza delivery</title>
+<p>${'Order pizza online for delivery or takeaway from the branch nearest to you. '.repeat(5)}</p><a href="/contact">Contact us</a>`;
+  // A contact page that lays out like the home page is dropped as the same layout, so it has a form of its own.
+  const THAI_CONTACT = `<!doctype html><html lang="th"><meta charset="utf-8"><title>ติดต่อเรา</title><h1>ติดต่อเรา</h1>
+<form><label>ชื่อ <input name="name"></label><label>อีเมล <input name="email"></label><label>ข้อความ <textarea name="message"></textarea></label><button>ส่งข้อความ</button></form>
+<p>${'ธนาคารยินดีให้บริการท่านทุกวันทำการผ่านสาขาและศูนย์บริการลูกค้า '.repeat(6)}</p>
+<table><tr><td>โทรศัพท์</td><td>02-000-0000</td></tr><tr><td>ที่อยู่</td><td>กรุงเทพมหานคร</td></tr></table>
+<ul><li>จันทร์ถึงศุกร์</li><li>เวลาทำการ 08.30 - 16.30 น.</li><li>ปิดทำการวันหยุดนักขัตฤกษ์</li></ul>`;
+  const remembersThai = (req, res) => {
+    if (req.url.includes('lang=th')) res.setHeader('set-cookie', 'lang=th; Path=/');
+    if (req.url.startsWith('/contact') && req.headers.cookie?.includes('lang=th')) return THAI_CONTACT;
+    return req.url.includes('lang=th') || req.headers.cookie?.includes('lang=th') ? THAI_HOME : ENGLISH_HOME;
+  };
+
+  async function recapture(t, page) {
+    const { origin, asked } = await site(t, OPEN, { page: ENGLISH_HOME, at: { th: { page } } });
+    const home = homeByName(origin);
+    const edition = `${homeByName(origin, 'th.')}?lang=th`;
+    const old = { capturedOn: '2026-12-03', out: 'x', runId: 'x', kinds: { home, about: `${home}about` }, complete: false };
+    return { ...await collect(t, home, { edition, ledger: { localhost: old } }), asked, address: edition, old };
+  }
+
+  test('is captured again from that address, inner pages in the language it remembers', async (t) => {
+    const { outcome, results, ledger, address, asked } = await recapture(t, remembersThai);
+    assert.equal(outcome.outcome, 'captured');
+    assert.deepEqual(asked.filter((request) => !request.startsWith('th/')), [], 'the old address is not asked');
+    assert.deepEqual(results.results.filter((r) => r.pageKind !== 'not-found').map((r) => [r.pageKind, r.viewport, r.edition, r.thaiRatio > 0.5]).sort(),
+      [['contact', 'desktop'], ['contact', 'mobile'], ['home', 'desktop'], ['home', 'mobile']].map((page) => [...page, address, true]));
+    assert.equal(ledger.edition, address);
+    assert.deepEqual(Object.keys(ledger.kinds).sort(), ['contact', 'home'], 'the old pages are forgotten');
+  });
+
+  test('is not taken when its mobile home page is not in Thai', async (t) => {
+    const { outcome, results, ledger, old, strikes } = await recapture(t, (req) => (req.headers['user-agent'].includes('iPhone') ? ENGLISH_HOME : THAI_HOME));
+    assert.equal(outcome.outcome, 'failed');
+    assert.match(outcome.reason, /not captured in Thai at both sizes/);
+    assert.equal(results.sites[0].hardFail, true, 'ingest drops the whole site');
+    assert.deepEqual(ledger, old);
+    assert.equal(strikes, 1);
   });
 });
 

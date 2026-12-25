@@ -71,3 +71,7 @@ thscore5.com
 stripchat.com
 stripchat.global
 myavlive.com
+# Foreign sites whose captures were not Thai, hidden for good: toy video clips, and a travel site that refuses bots.
+mytoy.tv
+toysegg.com
+trip.com

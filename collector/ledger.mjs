@@ -5,7 +5,8 @@
 //     tried:    [address key]                   pages opened and not wanted (same layout, same address), not opened again
 //     addresses: { desktop: [url], mobile: [url] }  where the kept shots ended up after redirects, per size
 //     complete: true when no more kinds can be captured (nothing left to find, or the backfill gave up)
-//     backfillRuns, lastBackfillOn }            set by backfill runs
+//     backfillRuns, lastBackfillOn,            set by backfill runs
+//     edition }                                 the address from data/site-editions.tsv the site was captured from
 // Entries written before kinds existed carry only capturedOn, out and runId.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,7 +51,7 @@ export function readResultsFile(out) {
 // The ledger entry after a capture or backfill of one host.
 // `captured` is { kind: url } for the pages taken this time; `addresses` is where their shots ended up, per size;
 // `complete` says nothing more can be taken.
-export function entryAfterCapture(previous, { today, out, runId, captured, addresses, layouts = {}, tried = [], complete, backfill }) {
+export function entryAfterCapture(previous, { today, out, runId, captured, addresses, layouts = {}, tried = [], complete, backfill, edition }) {
   const chosenBy = {
     ...((previous?.layouts || Object.keys(layouts).length) && { layouts: { ...previous?.layouts, ...layouts } }),
     ...((previous?.tried || tried.length) && { tried: [...new Set([...(previous?.tried ?? []), ...tried])] }),
@@ -59,7 +60,7 @@ export function entryAfterCapture(previous, { today, out, runId, captured, addre
   // an entry from before addresses were kept has only the addresses asked for
   const before = (size) => previous?.addresses?.[size] ?? Object.values(previous?.kinds ?? {});
   const kept = addresses && { addresses: { desktop: [...before('desktop'), ...addresses.desktop], mobile: [...before('mobile'), ...addresses.mobile] } };
-  if (!backfill) return { capturedOn: today, out, runId, kinds, ...kept, ...chosenBy, complete };
+  if (!backfill) return { capturedOn: today, out, runId, kinds, ...kept, ...chosenBy, complete, ...(edition && { edition }) };
   const backfillRuns = (previous.backfillRuns ?? 0) + 1;
   return { ...previous, kinds, ...kept, ...chosenBy, complete: complete || backfillRuns >= MAX_BACKFILL_RUNS, backfillRuns, lastBackfillOn: today };
 }

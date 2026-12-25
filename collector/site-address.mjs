@@ -10,7 +10,7 @@ const THAI_PAGE_RATIO = 0.1;
 // lobbies without a login form on screen had at most 22, and the public home pages at least 29.
 const PUBLIC_HOME_LINKS = 25;
 
-const isThaiPage = (page) => (page.thaiRatio ?? 0) >= THAI_PAGE_RATIO;
+export const isThaiPage = (page) => (page.thaiRatio ?? 0) >= THAI_PAGE_RATIO;
 
 // Whether a site that opens with this home page belongs in the library. Under .th it does in any language: the English pages of
 // a Thai organisation are Thai UI.

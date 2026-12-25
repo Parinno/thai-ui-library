@@ -553,7 +553,7 @@ async function checkDatabaseRebuilds({ url, live, published, scratch }) {
   await db.connect();
   const storeDir = path.join(scratch, 'store');
   try {
-    await publishLibrary({ db, storeDir, blocklist, remoteKeys: await loadPublishedCatalog(published), existing: live, hideBlank: false });
+    await publishLibrary({ db, storeDir, blocklist, remoteKeys: await loadPublishedCatalog(published), existing: live, hide: false });
   } finally {
     await db.end();
   }
