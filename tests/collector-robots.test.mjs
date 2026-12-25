@@ -87,6 +87,17 @@ test('a site with no robots.txt stays open, and one with rules is read', async (
   assert.equal(robotsAllows(await loadRobots(rules.origin), `${rules.origin}/members/1`), false);
 });
 
+// Issue #115: rmutt.ac.th answered /robots.txt with its security check page as HTTP 200 HTML. That is no answer about the rules.
+test('a security check page served as robots.txt closes the site, and an HTML page without a check does not', async (t) => {
+  const check = '<!DOCTYPE html><html><head><title>Request unsuccessful. Incapsula incident</title></head><body>Additional security check is required</body></html>';
+  const blocked = await site(t, { status: 200, body: check });
+  const rules = await loadRobots(blocked.origin);
+  assert.equal(robotsAllows(rules, `${blocked.origin}/`), false);
+  assert.match(rules.unavailable, /security check/);
+  const soft404 = await site(t, { status: 200, body: '<!doctype html><html><body>หน้าแรกของเรา</body></html>' });
+  assert.equal(await allowsHome(soft404.origin), true);
+});
+
 // Stands in for public DNS over the real protocol: `names` maps a host to its IPv4 address, any other host does not exist.
 async function publicDns(t, names) {
   const server = dgram.createSocket('udp4');

@@ -18,6 +18,9 @@ export const DELAY_MS = 3000;
 const MAX_SHOT_CSS_HEIGHT = { desktop: 30000, mobile: 15000 };
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Words of a page that refuses us: a challenge, a block, a country limit. The page reads them in its own text, and in the
+// text of each frame (a security check is often drawn in a frame while the document around it stays empty).
+const BLOCK_WORDS = 'just a moment|attention required|access denied|request blocked|captcha|verify you are human|incapsula|forbidden|not available in your (country|region)';
 const slug = (u) => new URL(u).hostname.replace(/^www\./, '');
 
 // ---------- robots.txt ----------
@@ -30,7 +33,10 @@ export async function loadRobots(origin) {
     const res = await fetch(origin + '/robots.txt', { headers: { 'User-Agent': DESKTOP_UA }, signal: AbortSignal.timeout(10000) });
     if (res.status >= 500) return closed(`HTTP ${res.status}`);
     if (!res.ok) return [];
-    const lines = (await res.text()).split(/\r?\n/);
+    const body = await res.text();
+    // A security check served in place of robots.txt is no answer from the site: not "no rules".
+    if (/^\s*<(!doctype|html)/i.test(body) && new RegExp(BLOCK_WORDS + '|security check|imperva', 'i').test(body)) return closed('security check page instead of robots.txt', new URL(origin).hostname);
+    const lines = body.split(/\r?\n/);
     const rules = Object.assign([], { sitemaps: [] }); let applies = false; let lastWasAgent = false;
     for (const raw of lines) {
       const line = raw.replace(/#.*/, '').trim(); if (!line) continue;
@@ -54,7 +60,7 @@ export function robotsAllows(rules, url) {
 }
 
 // ---------- in-page helpers (run in browser) ----------
-const PAGE_HELPERS = () => {
+const PAGE_HELPERS = (blockWords) => {
   const vis = (el) => { const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
     return cs.display !== 'none' && cs.visibility !== 'hidden' && +cs.opacity > 0.05 && r.width > 4 && r.height > 4; };
   function* walk(root) { for (const el of root.querySelectorAll('*')) { yield el; if (el.shadowRoot) yield* walk(el.shadowRoot); } }
@@ -208,7 +214,7 @@ const PAGE_HELPERS = () => {
         thaiRatio: thai + latin ? +(thai / (thai + latin)).toFixed(2) : null,
         scrollHeight: Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0),
         innerScroller,
-        blockText: (/just a moment|attention required|access denied|request blocked|captcha|verify you are human|incapsula|forbidden|not available in your (country|region)/i.exec(document.title + ' ' + txt.slice(0, 3000)) || [null])[0],
+        blockText: (new RegExp(blockWords, 'i').exec(document.title + ' ' + txt.slice(0, 3000)) || [null])[0],
         asksForPassword: [...document.querySelectorAll('input[type=password]')].some(vis),
         linkCount: document.links.length,
         langPicker: /select (your )?(language|region|country)|เลือกภาษา/i.test(txt.slice(0, 4000)),
@@ -364,7 +370,7 @@ export async function capture(browser, url, vpName, pageKind, opts = {}) {
 }
 
 async function capturePage(ctx, url, vpName, pageKind, opts, rec, vendors) {
-  await ctx.addInitScript(PAGE_HELPERS);
+  await ctx.addInitScript(PAGE_HELPERS, BLOCK_WORDS);
   const page = await ctx.newPage();
   page.on('request', (r) => { const m = /onetrust|cookiebot|cookieyes|cookiewow|pdpa\.pro|cookie-script|usercentrics|didomi|trustarc|osano|line\.me|lin\.ee|zwiz|botnoi|zendesk|tawk|intercom|facebook\.com\/plugins|chatwoot|recaptcha|hcaptcha|challenges\.cloudflare/i.exec(r.url()); if (m) vendors.add(m[0].toLowerCase()); });
   const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
@@ -378,10 +384,22 @@ async function capturePage(ctx, url, vpName, pageKind, opts, rec, vendors) {
   }
 }
 
+async function blockTextInFrames(page) {
+  const re = new RegExp(BLOCK_WORDS, 'i');
+  for (const frame of page.frames()) {
+    if (frame === page.mainFrame()) continue;
+    const text = await frame.evaluate(() => document.title + ' ' + (document.body?.innerText ?? '').slice(0, 3000)).catch(() => '');
+    const found = re.exec(text);
+    if (found) return found[0];
+  }
+  return undefined;
+}
+
 async function readAndShoot(page, vpName, pageKind, opts, rec) {
   await settle(page);
   Object.assign(rec, await page.evaluate(() => __cap.page()));
   rec.finalUrl = page.url();
+  if (!rec.blockText) rec.blockText = await blockTextInFrames(page);
   rec.layout = layoutOf(await page.evaluate(() => __cap.layout()));
   rec.overlaysInitial = await page.evaluate(() => __cap.summary());
   if (opts.linksOnly) {
