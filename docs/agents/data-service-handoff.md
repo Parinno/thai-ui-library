@@ -103,7 +103,7 @@ Same `library.json` shape as gallery-mvp `docs/agents/gallery-contract.md`, with
 
 - New Screens carry `"publishedBy": "data-service"`. Their id is `<domain>__<pageKind>-<sha256(url)[:8]>__<viewport>__t<tile>`, so it never collides with sample ids.
 - Their Versions carry `captureId` (`<capture folder>/<shot file>#t<tile>`), `facesBlurred`, `width`, `height` (the blurred full tile) and `blurState: "done"`. Pending and failed Versions are never listed at all.
-- Flavor: `untagged` (`{ id: "untagged", name: "untagged", nameTh: null }`). The $0 plan has no tagger, and the gallery puts an unknown page type under "Other page types".
+- Flavor: `untagged` (`{ id: "untagged", name: "untagged", nameTh: null }`). The $0 plan has no tagger. The query service derives eligible page types from page jobs at read time; see `gallery-contract.md`.
 - Entries without `publishedBy` (the sample) are copied through as they are. A blocklisted domain's Screens and Product are removed. `sample` and `sampleNote` are kept from the existing file.
 - Each publish rebuilds every `data-service` entry from Postgres. A Version that stops being servable (blocklisted, or reset) drops out on the next publish.
 
@@ -348,7 +348,7 @@ Recommended minimal setup, free tiers, on Parin's approval:
 No edit is needed for new Screens to show. Things to know:
 
 - **Restart to pick up a publish (needed now: 36 new Screens are waiting; and after every automatic publish).** The after-collector job only rewrites `library.json`; it doesn't (and must not) restart the gallery. `gallery/lib/library.ts` caches the loaded library for the life of the process (`loaded ??= open()`), so a running `next start` or `dev` keeps the old `library.json` until it restarts. To make it live, re-read when the file's mtime changes.
-- **`untagged` page type.** New Screens show under "Other page types" as `untagged` until a tagger runs. Its name comes from `UNTAGGED_FLAVOR` in `src/library-publish.mjs`; say if you want a different label or a Thai name.
+- **`untagged` page type.** New Screens are published as `untagged`. The query service derives eligible page types from page jobs without changing the published file. The gallery places page types it does not group under "Other page types".
 - **Product names are domains** for hosts the seed doesn't know (`product.name` is set from the domain on first sight). The 525 seeded Products keep their names.
 - `thaiRatio` and `tileText` are null for new Screens, because the collector doesn't record tile text.
 - The extra fields (`publishedBy`, `captureId`, `facesBlurred`) are safe to ignore.

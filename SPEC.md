@@ -67,7 +67,7 @@ flowchart TD
   b2 -->|"read-only key<br/>library.json HEAD every 5 min<br/>image bytes on a CDN miss"| gallery["Gallery on Vercel<br/>thai-ui-library.vercel.app"]
   gallery -->|"save library.json<br/>when it changed"| saved[("Vercel Runtime Cache<br/>last library.json")]
   saved -->|"first request of<br/>a new process"| gallery
-  names[("data/names/<br/>in the repository")] -->|"site and page names,<br/>applied when read"| gallery
+  names[("data/names/<br/>in the repository")] -->|"site and page names,<br/>page types derived when read"| gallery
   b2 -->|"library.json<br/>if changed since<br/>the last build"| build["Vercel build"]
   build -->|"each deployment carries<br/>a copy of library.json"| gallery
 ```
@@ -220,6 +220,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 ### Names
 
 - Product and page names are worked out by `src/library-query.mjs` each time it reads the library, so the gallery and the MCP server say the same thing and `library.json` is not rewritten. Links are built from ids, not names.
+- The query service assigns untagged Website Sections to their page job when that job has at least 10 servable Sections across three Products. It counts both viewports before applying query filters. Jobs below the threshold and pages without a job remain untagged. Existing tagged Sections keep their Flavor.
 - `data/names/sites.tsv` (domain, name) and `data/names/pages.tsv` (address, job, the site's own words) always win. A page keeps its listed name when a later publish gives it another title.
 - A site or page with no line is named by rule from what the library holds. A rule that is not sure shows the site's own words or the domain. No two pages of one Product share a name.
 - `.vercelignore` uploads `data/names/` with the gallery, so a change to a list reaches the gallery with its deployment, not with a capture run.

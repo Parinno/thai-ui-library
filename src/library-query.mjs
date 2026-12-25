@@ -184,7 +184,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     const key = version.imageKeyFull;
     return {
       id,
-      flavor: screen.flavor,
+      flavor: flavorOf(screen),
       product: screen.productId,
       viewport: screen.viewport,
       capturedAt: version.capturedAt,
@@ -251,6 +251,38 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     return pageNames.get(screen.pageUrl);
   }
 
+  // Eligibility is fixed across viewport, month and other query filters.
+  let jobFlavors;
+  function flavorsForJobs() {
+    if (jobFlavors) return jobFlavors;
+    const counts = new Map();
+    for (const { screen } of servableScreens()) {
+      if (screen.flavor !== 'untagged' || kindOf(screen) !== 'website') continue;
+      const page = pageNameOf(screen);
+      if (!page.job) continue;
+      const count = counts.get(page.job) ?? { sections: 0, products: new Set(), nameTh: page.jobTh };
+      count.sections += 1;
+      count.products.add(screen.productId);
+      counts.set(page.job, count);
+    }
+    jobFlavors = new Map();
+    const existingIds = { Home: 'home-page', 'About us': 'about-page', Article: 'article-page' };
+    for (const [name, count] of counts) {
+      if (count.sections < 10 || count.products.size < 3) continue;
+      const id = existingIds[name] ?? name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      if (!existingIds[name] && flavorsById.has(id)) throw new Error(`Page job ${name} conflicts with flavor ${id}`);
+      const flavor = { id, name, nameTh: count.nameTh };
+      jobFlavors.set(name, flavor);
+      flavorsById.set(id, flavor);
+    }
+    return jobFlavors;
+  }
+
+  function flavorOf(screen) {
+    if (screen.flavor !== 'untagged' || kindOf(screen) !== 'website') return screen.flavor;
+    return flavorsForJobs().get(pageNameOf(screen).job)?.id ?? screen.flavor;
+  }
+
   // The Product's logo, when the store has one: where to fetch it and its size. Null when it has none.
   function productView(product, sectionCount, pageCount, kinds) {
     return {
@@ -267,8 +299,9 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
 
   function listFlavors({ access }) {
     checkAccess(access);
-    const counts = countBy(servableScreens(), ({ screen }) => screen.flavor);
-    return library.flavors
+    flavorsForJobs();
+    const counts = countBy(servableScreens(), ({ screen }) => flavorOf(screen));
+    return [...flavorsById.values()]
       .filter((flavor) => counts.has(flavor.id))
       .map((flavor) => flavorView(flavor, counts.get(flavor.id)));
   }
@@ -339,12 +372,12 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     const matches = servableScreens({ month }).filter((entry) => {
       const { screen, versions } = entry;
       if (kind !== undefined && kindOf(screen) !== kind) return false;
-      if (flavor !== undefined && screen.flavor !== flavor) return false;
+      if (flavor !== undefined && flavorOf(screen) !== flavor) return false;
       if (product !== undefined && screen.productId !== product) return false;
       if (category !== undefined && productsById.get(screen.productId).category !== category) return false;
       if (viewport !== undefined && screen.viewport !== viewport) return false;
       if (words.length === 0) return true;
-      const flavorRecord = flavorsById.get(screen.flavor);
+      const flavorRecord = flavorsById.get(flavorOf(screen));
       const site = productsById.get(screen.productId);
       const page = pageNameOf(screen);
       const haystack = [flavorRecord.name, flavorRecord.nameTh, versions[0].tileText, screen.pageTitle,
