@@ -300,8 +300,8 @@ const NOT_WANTED = ['same-layout', 'off-site', 'sign-in'];
 
 // Loads the home page and returns its links. A new site takes the home page's desktop capture here, so its
 // shots are real. A backfill only reads the links: the home page was captured before and is not captured again.
-async function loadHome(browser, host, home, results, backfill, outcome, deadline, mark) {
-  const options = { site: host, shotsDir: SHOTS, ...(backfill ? { linksOnly: true } : { collectLinks: true }) };
+async function loadHome(browser, host, home, rules, results, backfill, outcome, deadline, mark) {
+  const options = { site: host, shotsDir: SHOTS, enterCover: rules, ...(backfill ? { linksOnly: true } : { collectLinks: true }) };
   // The browser's error names the address it was asked for, not the one a redirect led to.
   let unansweredBy = new URL(home).hostname;
   const watch = (context) => context.on('requestfailed', (request) => {
@@ -333,7 +333,7 @@ async function openSite({ home, rules, unanswered }, loadHomePage) {
     return { home, rules, failure: { kind: 'transient', reason: `robots.txt unavailable: ${rules.unavailable}${alsoSilent.join('')}`, unanswered } };
   }
   if (!robotsAllows(rules, home)) return { home, rules, failure: { kind: 'denied', reason: 'robots.txt disallows the home page', unanswered: [] } };
-  const h = await loadHomePage(home);
+  const h = await loadHomePage(home, rules);
   const kind = classifyBlock(h);
   if (!kind) return { home, rules, h };
   const silent = h.unansweredBy ? [{ host: h.unansweredBy, error: blockReason(h) }] : [];
@@ -370,7 +370,7 @@ async function captureSite(browser, queued, results, entry, extraUntil) {
   const outcome = { host, outcome: null, attempts: 0, reason: null, captured: {}, addresses: { desktop: [], mobile: [] }, layouts: {}, tried: [], complete: false };
   log('==', host, backfill ? `(backfill, has ${Object.keys(have).join(',') || 'nothing'})` : '(new)');
 
-  const loadHomePage = (url) => loadHome(browser, host, url, results, backfill, outcome, deadline, mark);
+  const loadHomePage = (url, rules) => loadHome(browser, host, url, rules, results, backfill, outcome, deadline, mark);
   // A site whose home page was captured stays on that address, so its pages all come from one edition of the site.
   // An edition is taken from its own address only; the pages loop below asks for Thai there, even under .th.
   const { home, rules, h, failure } = have.home || edition
@@ -496,7 +496,7 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
       await sleep(DELAY_MS);
       // layouts are compared at desktop size, and links are read there
       const choosing = vp === 'desktop' && { layouts: p.name === 'home' ? undefined : layouts, collectLinks: true };
-      const r = { ...await capture(browser, p.url, vp, p.name, { site: outcome.host, shotsDir: SHOTS, seen: seen[vp], emptyPage: p.emptyPage, warmUp, ...choosing }), ...mark };
+      const r = { ...await capture(browser, p.url, vp, p.name, { site: outcome.host, shotsDir: SHOTS, seen: seen[vp], emptyPage: p.emptyPage, warmUp, ...(p.name === 'home' && { enterCover: rules }), ...choosing }), ...mark };
       log(`  ${p.name} ${vp} status=${r.status} h=${r.height} shot=${r.shot} ${r.error || ''}`);
       const found = r.links ?? [];
       delete r.links;
