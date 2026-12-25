@@ -724,7 +724,10 @@ async function main() {
   const sites = todaysResults.sites;
   // One clock for the whole run: sites, pages and the new sites' shares all end at runStopsAt.
   // Without a budget the watchdog's end less a margin stands in, so a visit is not cut by it and what was taken is saved.
-  const runStopsAt = DEADLINE_AT ?? Date.now() + WATCHDOG_MS - Math.min(RUN_END_MARGIN_MS, WATCHDOG_MS * 0.1);
+  // Without deepening and without an end from the caller, a run takes work until the watchdog, as it did before; the new sites'
+  // shares of time are then counted to the watchdog's end.
+  const runEndsAt = Date.now() + WATCHDOG_MS;
+  const runStopsAt = DEADLINE_AT ?? (DEEPEN ? runEndsAt - Math.min(RUN_END_MARGIN_MS, WATCHDOG_MS * 0.1) : Infinity);
   const backfill = MODE === 'backfill';
   const meter = startMeter();
   let nextSite = 0;
@@ -746,7 +749,7 @@ async function main() {
       started++;
       try {
         // A backfill round is bounded by its pages, the site's budget and the run's end. A new site's first visit shares the run's time.
-        const extraUntil = backfill && DEEPEN ? Infinity : Date.now() + Math.min(NEW_SITE_EXTRA_PAGES_MS, ((runStopsAt - Date.now()) * CONCURRENCY) / (SITES.length - index));
+        const extraUntil = backfill && DEEPEN ? Infinity : Date.now() + Math.min(NEW_SITE_EXTRA_PAGES_MS, (((Number.isFinite(runStopsAt) ? runStopsAt : runEndsAt) - Date.now()) * CONCURRENCY) / (SITES.length - index));
         // The site's shots stay in its own list until the visit is whole: a checkpoint written by another site must not carry them.
         const taken = [];
         const { site, outcome } = await captureSite(browser, queued, taken, backfill ? readJson(LEDGER_FILE, {})[queued.host] : undefined, { extraUntil, runStopsAt });

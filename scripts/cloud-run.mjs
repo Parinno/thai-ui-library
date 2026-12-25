@@ -214,8 +214,13 @@ async function capture(work, startedAt, state) {
   }
 }
 
-// The shot files a capture folder holds, as the collector named them.
-const shotFilesOf = (out) => (fs.existsSync(path.join(out, 'shots')) ? fs.readdirSync(path.join(out, 'shots')) : []);
+// The shots a capture folder holds, by file name, with the address each ended on.
+function shotsOf(out) {
+  const file = path.join(out, 'results.json');
+  if (!fs.existsSync(file)) return new Map();
+  const { results = [] } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  return new Map(results.filter((r) => ['ok', 'clipped'].includes(r.shot) && r.pageKind).map((r) => [`${r.site}__${r.pageKind}__${r.viewport}.jpg`, r.finalUrl ?? r.url]));
+}
 
 const readRunsSince = (work, mode, since) => readRuns(path.join(work, 'state')).filter((run) => run.mode === mode && Date.parse(run.startedAt) >= since);
 
@@ -454,9 +459,10 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
     const staged = path.join(work, 'staging/library.json');
     const report = fs.existsSync(path.join(out, 'results.json')) ? await cutAndPublishLocally(work, out) : null;
 
-    const unrecorded = (report?.ingest ?? []).flatMap((part) => part.errors.map((error) => error.file));
+    // a shot is unrecorded when ingest failed on it or left it out because the library already holds its image
+    const unrecorded = (report?.ingest ?? []).flatMap((part) => [...part.errors.map((error) => error.file), ...part.skipped.filter((shot) => shot.reason?.startsWith('same bytes')).map((shot) => shot.file)]);
     if (unrecorded.length) {
-      fs.writeFileSync(ledgerFile, `${JSON.stringify(forgetFailedHosts(readLedger(), ledgerBefore, unrecorded, shotFilesOf(out)), null, 1)}\n`);
+      fs.writeFileSync(ledgerFile, `${JSON.stringify(forgetFailedHosts(readLedger(), ledgerBefore, unrecorded, shotsOf(out)), null, 1)}\n`);
       summary(`${unrecorded.length} shots could not be recorded; their sites are taken again later`);
     }
 

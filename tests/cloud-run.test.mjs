@@ -241,12 +241,22 @@ test('a shot that could not be recorded leaves only its own page to be taken aga
 });
 
 // Intent: the free +10 counts pages the library lists, and a page one of whose sizes was recorded is listed (THUL-16 review).
-test('a page that lost one of its two shots stays, and one that lost its only shot goes', () => {
-  const entry = { kinds: { home: 'h', fund: 'f', shop: 's' }, addresses: { desktop: ['h', 'f', 's'], mobile: ['h', 'f'] }, complete: false };
-  const next = forgetFailedHosts({ 'a.test': entry }, {}, ['a.test__fund__mobile.jpg', 'a.test__shop__desktop.jpg'],
-    ['a.test__home__desktop.jpg', 'a.test__home__mobile.jpg', 'a.test__fund__desktop.jpg', 'a.test__fund__mobile.jpg', 'a.test__shop__desktop.jpg']);
+test('a page that lost one of its two shots stays, and one that lost every shot goes, with the address each ended on', () => {
+  const entry = { kinds: { home: 'h', fund: 'f', shop: 's' }, addresses: { desktop: ['h', 'f', 's2'], mobile: ['h', 'f', 's2'] }, complete: true, closedBy: 'free-allowance' };
+  const taken = new Map(['home__desktop', 'home__mobile', 'fund__desktop', 'fund__mobile', 'shop__desktop', 'shop__mobile'].map((name) => {
+    const [kind] = name.split('__');
+    return [`a.test__${name}.jpg`, kind === 'shop' ? 's2' : kind[0] === 'h' ? 'h' : 'f'];
+  }));
+  const next = forgetFailedHosts({ 'a.test': entry }, {}, ['a.test__fund__mobile.jpg', 'a.test__shop__desktop.jpg', 'a.test__shop__mobile.jpg'], taken);
   assert.deepEqual(Object.keys(next['a.test'].kinds), ['home', 'fund']);
-  assert.deepEqual(next['a.test'].addresses.desktop, ['h', 'f']);
+  assert.deepEqual(next['a.test'].addresses, { desktop: ['h', 'f'], mobile: ['h', 'f'] }, 'the redirect destination went too');
+  assert.equal(next['a.test'].complete, false);
+});
+
+test('a site that lost no page keeps its closed state', () => {
+  const entry = { kinds: { home: 'h', fund: 'f' }, complete: true, closedBy: 'free-allowance' };
+  const taken = new Map([['a.test__fund__desktop.jpg', 'f'], ['a.test__fund__mobile.jpg', 'f']]);
+  assert.deepEqual(forgetFailedHosts({ 'a.test': entry }, {}, ['a.test__fund__mobile.jpg'], taken), { 'a.test': entry });
 });
 
 test('only a trial with no library is emptied of what an unfinished run left', async () => {

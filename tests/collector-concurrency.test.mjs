@@ -95,6 +95,14 @@ describe('sites captured side by side', { concurrency: 1 }, () => {
     assert.deepEqual([run.counts.captured, run.counts.selected, asked.length], [0, 0, 0]);
   });
 
+  // Intent: the review of THUL-16, "no change to the live library before consent": with deepening off and no end given, a run takes
+  // sites until its watchdog, as before, so one that starts late in a short round is still captured.
+  test('without deepening or an end from the caller, sites start until the watchdog', async (t) => {
+    const { origin } = await startThaiSites(t, { count: 0 });
+    const { run } = await collectNew(t, origin, { WATCHDOG_MIN: '2', MIN_AVAILABLE_MIB: '0' });
+    assert.equal(run.counts.captured, HOSTS.length);
+  });
+
   // Intent: the review of THUL-16, failure isolation: one site that refuses must not cost the others their capture.
   test('a site that refuses does not stop the sites captured beside it', async (t) => {
     const { origin } = await startThaiSites(t, { count: 0, refuseHosts: ['bravo'] });

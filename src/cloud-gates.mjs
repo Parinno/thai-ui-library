@@ -111,25 +111,28 @@ export function alertDue({ publishedAt, comments, now, afterHours = ALERT_AFTER_
 
 // The collector marks a host as captured before its shots are recorded, and the runner then throws the shots away.
 // A host with a shot that could not be recorded gets its earlier entry back, so a later run takes it again.
-// A shot the library could not record leaves its page untaken, so the page goes back to being a page to try.
-// The pages of the same visit that were recorded stay, with the free allowance they used; a site left with
-// nothing at all is dropped, so it is taken as a new site again. A page whose other size was recorded stays: the library
-// lists it, and it counts against the free pages. `taken` is the shot files the run made, to tell a page that lost
-// its only shot from one that lost one of two.
-export function forgetFailedHosts(ledger, before, files, taken = files) {
+// A shot the library did not record (an error, or the same image as one it already holds) leaves its page untaken, so the
+// page goes back to being a page to try. The pages of the same visit that were recorded stay, with the free allowance they
+// used, and a site that lost no page keeps its state, a closed site included. A page one of whose sizes was recorded stays:
+// the library lists it. A site left with nothing at all is dropped, so it is taken as a new site again.
+// `taken` maps each shot file the run made to the address its shot ended on, which a redirect makes differ from the one asked for.
+export function forgetFailedHosts(ledger, before, files, taken = new Map(files.map((file) => [file, null]))) {
   const next = { ...ledger };
-  const failed = new Map();
+  const lostPages = new Map();
   for (const file of files) {
     const [host, kind] = file.split('__');
-    if (!failed.has(host)) failed.set(host, new Set());
-    if (!taken.some((shot) => shot.startsWith(`${host}__${kind}__`) && !files.includes(shot))) failed.get(host).add(kind);
+    const sizes = [...taken.keys()].filter((shot) => shot.startsWith(`${host}__${kind}__`));
+    if (sizes.every((shot) => files.includes(shot))) lostPages.set(`${host}\n${kind}`, { host, kind, sizes });
   }
-  for (const [host, kinds] of failed) {
+  const byHost = Map.groupBy([...lostPages.values()], (page) => page.host);
+  for (const [host, pages] of byHost) {
     const entry = next[host];
     if (!entry) continue;
-    const lost = [...kinds].filter((kind) => entry.kinds?.[kind] && before[host]?.kinds?.[kind] !== entry.kinds[kind]);
-    const urls = new Set(lost.map((kind) => entry.kinds[kind]));
-    const keptKinds = Object.fromEntries(Object.entries(entry.kinds ?? {}).filter(([kind]) => !lost.includes(kind)));
+    const lost = pages.filter(({ kind }) => entry.kinds?.[kind] && before[host]?.kinds?.[kind] !== entry.kinds[kind]);
+    if (!lost.length) continue;
+    const kinds = new Set(lost.map((page) => page.kind));
+    const gone = new Set(lost.flatMap((page) => [entry.kinds[page.kind], ...page.sizes.map((shot) => taken.get(shot))]).filter(Boolean));
+    const keptKinds = Object.fromEntries(Object.entries(entry.kinds).filter(([kind]) => !kinds.has(kind)));
     if (!Object.keys(keptKinds).length) {
       if (before[host]) next[host] = before[host]; else delete next[host];
       continue;
@@ -138,8 +141,8 @@ export function forgetFailedHosts(ledger, before, files, taken = files) {
     next[host] = {
       ...rest,
       kinds: keptKinds,
-      ...(entry.layouts && { layouts: Object.fromEntries(Object.entries(entry.layouts).filter(([kind]) => !lost.includes(kind))) }),
-      ...(entry.addresses && { addresses: Object.fromEntries(Object.entries(entry.addresses).map(([size, list]) => [size, list.filter((url) => !urls.has(url))])) }),
+      ...(entry.layouts && { layouts: Object.fromEntries(Object.entries(entry.layouts).filter(([kind]) => !kinds.has(kind))) }),
+      ...(entry.addresses && { addresses: Object.fromEntries(Object.entries(entry.addresses).map(([size, list]) => [size, list.filter((url) => !gone.has(url))])) }),
       complete: false,
     };
   }
