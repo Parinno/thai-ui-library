@@ -36,6 +36,14 @@ const ROUTES = {
   '/framed-check': () => html('<iframe src="/check-frame"></iframe>'),
   '/check-frame': () => html('<h1>Additional security check is required</h1><p>Please solve the CAPTCHA to continue.</p>'),
   '/about': () => content('เกี่ยวกับเรา'),
+  // Issue #121: grabshopth.com and disaster.go.th open on a cover with one enter control; the home page is behind it.
+  '/cover-link': () => html('<img alt="" width="300" height="200"><a href="/cover-home">เข้าสู่เว็บไซต์</a>'),
+  '/cover-button': () => html('<button class="btnGoSite" onclick="location.href=\'/cover-home\'">เข้าสู่เว็บไซต์</button>'),
+  '/cover-member': () => html('<a href="/login">เข้าสู่เว็บไซต์</a>'),
+  '/cover-age': () => html('<p>ผู้ที่มีอายุต่ำกว่า 18 ปี ไม่อนุญาตให้เข้าชม</p><a href="/cover-home">เข้าสู่เว็บไซต์</a>'),
+  '/cover-other-host': () => html(`<a href="${origin.replace('127.0.0.1', 'localhost')}/cover-home">เข้าสู่เว็บไซต์</a>`),
+  '/cover-two-steps': () => html('<a href="/cover-link">เข้าสู่เว็บไซต์</a>'),
+  '/cover-home': () => html(`<header><nav><a href="/about">เกี่ยวกับเรา</a></nav></header>${`<p>${WORDS}</p>`.repeat(6)}`),
 };
 
 let server;
@@ -148,4 +156,87 @@ test('a security check drawn in a frame is a refusal, not thin content', async (
   const r = await take('/framed-check', 'desktop', 'home');
   assert.match(r.blockText, /captcha/i);
   assert.equal(classifyBlock(r), 'denied');
+});
+
+// Intent (issue #121): a home page that is only a cover with an enter control is captured from the page behind it, by a link or
+// by a button with no address, once, on the same host, under robots.txt, and never into a sign-in or age page.
+const OPEN = [];
+const enter = (url, options = {}) => take(url, 'desktop', 'home', { enterCover: OPEN, ...options });
+
+test('a cover with an enter link is read from the page behind it, and its links are the home page\'s', async () => {
+  const r = await enter('/cover-link', { collectLinks: true });
+  assert.equal(r.finalUrl, `${origin}/cover-home`);
+  assert.ok(r.textLen >= 200, `${r.textLen} characters`);
+  assert.equal(r.shot, 'ok');
+  assert.equal(classifyBlock(r), null);
+  assert.equal(r.cover.control, 'เข้าสู่เว็บไซต์');
+  assert.deepEqual(r.links.map((l) => l.text), ['เกี่ยวกับเรา']);
+});
+
+test('a cover whose enter control is a button with no address is pressed once', async () => {
+  const r = await enter('/cover-button');
+  assert.equal(r.finalUrl, `${origin}/cover-home`);
+  assert.equal(classifyBlock(r), null);
+});
+
+test('without the cover option a cover is still thin', async () => {
+  assert.equal(classifyBlock(await take('/cover-link', 'desktop', 'home')), 'thin');
+});
+
+test('an age gate is not entered, whatever its button says', async () => {
+  const r = await enter('/cover-age');
+  assert.equal(r.finalUrl, `${origin}/cover-age`);
+  assert.equal(r.cover, undefined);
+  assert.equal(classifyBlock(r), 'thin');
+});
+
+test('a cover is entered once: a second cover behind it stays thin', async () => {
+  const r = await enter('/cover-two-steps');
+  assert.equal(r.finalUrl, `${origin}/cover-link`);
+  assert.equal(classifyBlock(r), 'thin');
+});
+
+for (const [name, url, options, why] of [
+  ['an enter link into a sign-in page', '/cover-member', {}, /not allowed/],
+  ['an enter link to another host', '/cover-other-host', {}, /not allowed/],
+  ['an enter link robots.txt disallows', '/cover-link', { enterCover: [{ allow: false, val: '/cover-home' }] }, /not allowed/],
+  ['an enter button whose press leads to a page robots.txt disallows', '/cover-button', { enterCover: [{ allow: false, val: '/cover-home' }] }, /no page we may open/],
+]) {
+  test(`${name} is not entered: the page stays thin and has no shot`, async () => {
+    const r = await enter(url, options);
+    assert.match(r.cover?.refused ?? 'no cover reading', why);
+    assert.equal(r.finalUrl, `${origin}${url}`);
+    assert.equal(classifyBlock(r), 'thin');
+    assert.equal(r.shot, 'blocked');
+  });
+}
+
+test('a collector run captures a cover site from the page behind it at both sizes, and picks its pages from there', async () => {
+  const site = http.createServer((req, res) => {
+    const path_ = req.url.split('?')[0];
+    const pages = {
+      '/': html('<a href="/home/">เข้าสู่เว็บไซต์</a>'),
+      '/home/': html(`<header><nav><a href="/contact">ติดต่อเรา</a></nav></header>${`<p>${WORDS}</p>`.repeat(6)}`),
+      '/contact': content('ติดต่อเรา'),
+    };
+    if (!pages[path_]) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(pages[path_]);
+  });
+  await new Promise((done) => site.listen(0, '127.0.0.1', done));
+  const run = fs.mkdtempSync(path.join(dir, 'cover-run-'));
+  try {
+    fs.writeFileSync(path.join(run, 'queue.jsonl'), `http://127.0.0.1:${site.address().port}/\n`);
+    const past = new Date(Date.now() - 60_000);
+    fs.utimesSync(path.join(run, 'queue.jsonl'), past, past);
+    await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
+      env: { ...process.env, MODE: 'new', QUEUE_FILE: path.join(run, 'queue.jsonl'), CAPTURE_OUT: path.join(run, 'out'),
+        CAPTURE_STATE_DIR: path.join(run, 'state'), PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0', SITE_EDITIONS: '/dev/null' },
+    });
+    const { results } = JSON.parse(fs.readFileSync(path.join(run, 'out/results.json'), 'utf8'));
+    assert.deepEqual(results.slice(0, 4).map((r) => `${r.pageKind} ${r.viewport} ${r.shot} ${new URL(r.finalUrl).pathname}`), [
+      'home desktop ok /home/', 'home mobile ok /home/', 'contact desktop ok /contact', 'contact mobile ok /contact',
+    ]);
+    assert.equal(fs.existsSync(path.join(run, 'state/hard-fails.json')), false);
+  } finally { site.closeAllConnections(); site.close(); }
 });

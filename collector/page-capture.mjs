@@ -357,7 +357,8 @@ const BLANK_RETRY_WAIT_MS = 5000;
 // keys this site already has at this size: a page that ends up on one of them is not shot. With layouts (those of the pages
 // kept so far) a page that is blocked, has left its host, asks to sign in or looks like one of them is not shot either.
 // emptyPage marks a page asked for because it is empty by design: 'not-found' or 'empty-cart'. warmUp is an address opened
-// first, for a site that remembers the language asked for there in a cookie.
+// first, for a site that remembers the language asked for there in a cookie. enterCover is the site's robots.txt rules: a home
+// page that is only a cover with an enter control is then read from the page behind it.
 export async function capture(browser, url, vpName, pageKind, opts = {}) {
   const ctx = await browser.newContext({ ...VIEWPORTS[vpName], ...THAI });
   const rec = { site: opts.site ?? slug(url), url, viewport: vpName, pageKind, ...(opts.emptyPage && { emptyPage: opts.emptyPage }) };
@@ -410,18 +411,88 @@ async function blockTextInFrames(page) {
   return undefined;
 }
 
-async function readAndShoot(page, vpName, pageKind, opts, rec) {
-  await settle(page);
+async function readPage(page, rec) {
   Object.assign(rec, await page.evaluate(() => __cap.page()));
   rec.finalUrl = page.url();
   if (!rec.blockText) rec.blockText = await blockTextInFrames(page);
+}
+
+// ---------- cover pages ----------
+// A cover page is a home page that is only a picture and a way in ("เข้าสู่เว็บไซต์", Enter). The real home page is behind it.
+// The control's whole text must be one of these words; "เข้าสู่ระบบ" (sign in) is not one.
+const ENTER_WORDS = /^(เข้าสู่|เข้า)\s*(หน้า)?\s*(เว็บไซต์|เว็บไซท์|เว็บ|หน้าหลัก)(\s*หลัก)?$|^(click (here )?to )?enter( the)?( web ?site| site)?$/i;
+// Words of an age gate. One is never entered, whatever its button says.
+const AGE_GATE = /อายุ|ผู้ใหญ่|\b(18|20)\s*\+|over\s*(18|20)|\bage\b|adults? only/i;
+
+function isCover(rec, opts) {
+  return !!opts.enterCover && rec.pageKind === 'home' && !opts.emptyPage && rec.textLen < 200 && rec.status < 400
+    && !rec.blockText && !rec.loadError && !rec.asksForPassword && !NEVER_OPEN.test(rec.finalUrl)
+    && !AGE_GATE.test(`${rec.title} ${rec.textSample}`);
+}
+
+// The control that enters the site, marked [data-cover-enter]: { text, href }, where href is '' for a button or a link with no address.
+function findEnterControl(page) {
+  return page.evaluate((source) => {
+    const words = new RegExp(source, 'i');
+    for (const el of document.querySelectorAll('a, button, [role=button], input[type=button], input[type=submit]')) {
+      if (!el.checkVisibility()) continue;
+      const text = (el.innerText || el.value || el.getAttribute('aria-label') || el.title || el.querySelector('img[alt]')?.alt || '').replace(/[\s>»›→]+/g, ' ').trim();
+      if (!words.test(text)) continue;
+      el.setAttribute('data-cover-enter', '');
+      const raw = el.tagName === 'A' ? el.getAttribute('href') || '' : '';
+      return { text, href: /^(#|javascript:)/i.test(raw.trim()) || !/^https?:/i.test(el.href ?? '') ? '' : el.href };
+    }
+    return null;
+  }, ENTER_WORDS.source);
+}
+
+// Enters the site once: follows the control's link, or presses a control with no address. Stays on the site's host, under its
+// robots.txt, never in a sign-in page, and waits DELAY_MS before it asks the site for another page. Returns whether the page
+// changed; rec.cover says what happened.
+async function enterCover(page, rec, rules) {
+  rec.cover = { from: rec.finalUrl };
+  const control = await findEnterControl(page);
+  if (!control) { rec.cover.refused = 'no enter control'; return false; }
+  rec.cover.control = control.text;
+  if (AGE_GATE.test(control.text)) { rec.cover.refused = 'age gate'; return false; }
+  const allowed = (href) => {
+    try { return /^https?:$/.test(new URL(href).protocol) && slug(href) === slug(rec.url) && !NEVER_OPEN.test(href) && robotsAllows(rules, href); } catch { return false; }
+  };
+  if (control.href && !allowed(control.href)) { rec.cover.refused = `not allowed: ${control.href}`; return false; }
+  await sleep(DELAY_MS);
+  if (control.href) {
+    const res = await page.goto(control.href, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    rec.status = res ? res.status() : null;
+    return true;
+  }
+  // A press may lead anywhere, so the browser is not let load a page the checks above would refuse.
+  await page.route('**/*', (route) => {
+    const request = route.request();
+    return request.isNavigationRequest() && request.frame() === page.mainFrame() && request.url() !== rec.cover.from && !allowed(request.url()) ? route.abort() : route.continue();
+  });
+  try {
+    await page.locator('[data-cover-enter]').first().click({ timeout: 5000 });
+    await page.waitForURL((url) => url.href !== rec.cover.from, { timeout: 10000, waitUntil: 'domcontentloaded' });
+    // A refused navigation ends on the browser's error page, which is a change of address too.
+    if (!allowed(page.url())) throw new Error('refused');
+    return true;
+  } catch { rec.cover.refused = 'the press led to no page we may open'; return false; }
+}
+
+async function readAndShoot(page, vpName, pageKind, opts, rec) {
+  await settle(page);
+  await readPage(page, rec);
+  if (isCover(rec, opts) && await enterCover(page, rec, opts.enterCover)) {
+    await settle(page);
+    await readPage(page, rec);
+  }
   rec.layout = layoutOf(await page.evaluate(() => __cap.layout()));
   rec.overlaysInitial = await page.evaluate(() => __cap.summary());
   if (opts.linksOnly) {
     rec.links = await page.evaluate(PAGE_LINKS);
     return;
   }
-  const skip = whyNoShot(rec, opts);
+  const skip = rec.cover?.refused ? 'blocked' : whyNoShot(rec, opts);
   if (skip) {
     rec.shot = skip;
   } else {
