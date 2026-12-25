@@ -44,7 +44,17 @@ const ROUTES = {
   '/cover-other-host': () => html(`<a href="${origin.replace('127.0.0.1', 'localhost')}/cover-home">เข้าสู่เว็บไซต์</a>`),
   '/cover-two-steps': () => html('<a href="/cover-link">เข้าสู่เว็บไซต์</a>'),
   '/cover-home': () => html(`<header><nav><a href="/about">เกี่ยวกับเรา</a></nav></header>${`<p>${WORDS}</p>`.repeat(6)}`),
+  // Issue #115: rmutt.ac.th's Imperva answers the stylesheet request with its security check page, status 200
+  '/styled': () => html(`<link rel="stylesheet" href="/site.css">${`<p>${WORDS}</p>`.repeat(6)}`),
+  '/site.css': () => 'p { color: #123; }',
+  '/css-is-check-page': () => html(`<link rel="stylesheet" href="/check.css">${`<p>${WORDS}</p>`.repeat(6)}`),
+  '/check.css': () => html('<h1>Additional security check is required</h1>'),
+  '/forbidden.css': () => 'p { color: red; }',
+  '/css-forbidden': () => html(`<link rel="stylesheet" href="/forbidden.css">${`<p>${WORDS}</p>`.repeat(6)}`),
+  '/font-css-elsewhere': () => html(`<link rel="stylesheet" href="http://localhost:${new URL(origin).port}/forbidden.css">${`<p>${WORDS}</p>`.repeat(6)}`),
 };
+const STATUS = { '/forbidden.css': 403 };
+const CSS = new Set(['/site.css']);
 
 let server;
 let origin;
@@ -58,7 +68,7 @@ before(async () => {
     if (req.url === '/contact') { res.writeHead(302, { location: '/about' }); return res.end(); }
     const route = ROUTES[req.url];
     if (!route) { res.writeHead(404); return res.end(); }
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.writeHead(STATUS[req.url] ?? 200, { 'content-type': CSS.has(req.url) ? 'text/css' : 'text/html; charset=utf-8' });
     res.end(route());
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
@@ -111,6 +121,33 @@ test('a page showing the Next.js error screen by the time it is shot is not kept
   assert.equal(record.loadError, 'Next.js error page');
   assert.equal(fs.existsSync(shotOf('home', 'desktop')), false);
   assert.equal(classifyBlock(record), 'transient');
+});
+
+// Intent: THUL-65. rmutt.ac.th was published with no CSS because its stylesheet request met Imperva's check; that is a refusal like THUL-30's.
+test('a page whose stylesheet is answered by a security check page is not shot, and counts as denied', async () => {
+  const record = await take('/css-is-check-page', 'desktop', 'home');
+  assert.equal(record.status, 200);
+  assert.match(record.cssFailed, /check\.css: text\/html, not CSS/);
+  assert.equal(record.shot, 'css-failed');
+  assert.equal(fs.existsSync(shotOf('home', 'desktop')), false);
+  assert.equal(classifyBlock(record), 'denied');
+});
+
+test('a page whose stylesheet answers 403 is not shot, and counts as denied', async () => {
+  const record = await take('/css-forbidden', 'mobile', 'home');
+  assert.match(record.cssFailed, /HTTP 403/);
+  assert.equal(record.shot, 'css-failed');
+  assert.equal(fs.existsSync(shotOf('home', 'mobile')), false);
+  assert.equal(classifyBlock(record), 'denied');
+});
+
+test('a page whose stylesheet loads is shot, and so is one whose failed stylesheet comes from another host', async () => {
+  const styled = await take('/styled', 'desktop', 'fund');
+  assert.equal(styled.cssFailed, undefined);
+  assert.equal(styled.shot, 'ok');
+  const elsewhere = await take('/font-css-elsewhere', 'desktop', 'news');
+  assert.equal(elsewhere.cssFailed, undefined);
+  assert.equal(elsewhere.shot, 'ok');
 });
 
 test('a page that hangs ends at its time limit', async () => {

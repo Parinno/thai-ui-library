@@ -27,6 +27,19 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BLOCK_WORDS = 'just a moment|attention required|access denied|request blocked|captcha|verify you are human|incapsula|forbidden|not available in your (country|region)';
 const slug = (u) => new URL(u).hostname.replace(/^www\./, '');
 
+// A stylesheet of the site itself that did not load as CSS: an error status, no connection, or a page where the CSS should be
+// (a security check answers a stylesheet request with its own HTML). Without it the page is shot as bare HTML, so such a page
+// is read as a refusal. A stylesheet from another host (fonts, widgets) failing leaves the page as it was.
+const ownHost = (a, b) => { const x = a.replace(/^www\./, ''), y = b.replace(/^www\./, ''); return x === y || x.endsWith(`.${y}`) || y.endsWith(`.${x}`); };
+export function stylesheetFailure(pageUrl, { url, status, contentType, error }) {
+  let host; try { host = new URL(url).hostname; } catch { return undefined; }
+  if (!ownHost(host, new URL(pageUrl).hostname)) return undefined;
+  if (error) return error === 'net::ERR_ABORTED' ? undefined : `${url}: ${error}`;
+  if (status >= 400) return `${url}: HTTP ${status}`;
+  if (contentType && !/css/i.test(contentType)) return `${url}: ${contentType.split(';')[0].trim()}, not CSS`;
+  return undefined;
+}
+
 // ---------- robots.txt ----------
 // A robots.txt that cannot be read (5xx, timeout, no connection) closes the whole site: we do not know what it forbids.
 // Any other error status means the site has no rules. The returned list carries `unavailable` with the reason and, when
@@ -387,6 +400,14 @@ async function waitAtMost(work, ms) {
 async function capturePage(ctx, url, vpName, pageKind, opts, rec, vendors) {
   await ctx.addInitScript(PAGE_HELPERS, BLOCK_WORDS);
   const page = await ctx.newPage();
+  page.on('response', (r) => {
+    if (r.request().resourceType() !== 'stylesheet' || rec.cssFailed) return;
+    rec.cssFailed = stylesheetFailure(url, { url: r.url(), status: r.status(), contentType: r.headers()['content-type'] });
+  });
+  page.on('requestfailed', (r) => {
+    if (r.resourceType() !== 'stylesheet' || rec.cssFailed) return;
+    rec.cssFailed = stylesheetFailure(url, { url: r.url(), error: r.failure()?.errorText });
+  });
   page.on('request', (r) => { const m = /onetrust|cookiebot|cookieyes|cookiewow|pdpa\.pro|cookie-script|usercentrics|didomi|trustarc|osano|line\.me|lin\.ee|zwiz|botnoi|zendesk|tawk|intercom|facebook\.com\/plugins|chatwoot|recaptcha|hcaptcha|challenges\.cloudflare/i.exec(r.url()); if (m) vendors.add(m[0].toLowerCase()); });
   if (opts.warmUp) await page.goto(opts.warmUp, { waitUntil: 'load', timeout: 45000 });
   const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
@@ -492,7 +513,7 @@ async function readAndShoot(page, vpName, pageKind, opts, rec) {
     rec.links = await page.evaluate(PAGE_LINKS);
     return;
   }
-  const skip = rec.cover?.refused ? 'blocked' : whyNoShot(rec, opts);
+  const skip = rec.cover?.refused ? 'blocked' : (whyNoShot(rec, opts) ?? (rec.cssFailed ? 'css-failed' : null));
   if (skip) {
     rec.shot = skip;
   } else {
@@ -529,6 +550,8 @@ async function readAndShoot(page, vpName, pageKind, opts, rec) {
       rec.loadError = await page.evaluate(() => __cap.loadError());
       if (rec.loadError) { rec.shot = 'load-error'; fs.rmSync(file, { force: true }); }
     }
+    // A stylesheet can fail late too, while the page is scrolled (one loaded on demand).
+    if (['ok', 'clipped'].includes(rec.shot) && rec.cssFailed) { rec.shot = 'css-failed'; fs.rmSync(file, { force: true }); }
     rec.msShot = Date.now() - tS;
   }
   if (opts.collectLinks) rec.links = await page.evaluate(PAGE_LINKS);
@@ -548,7 +571,7 @@ function whyNoShot(rec, { seen, layouts }) {
 export function isBlocked(r) {
   const designed = r.emptyPage === 'not-found' && [404, 410].includes(r.status);
   const thin = r.emptyPage ? r.linkCount === 0 : r.textLen !== undefined && r.textLen < 200;
-  return !!(r.error || (r.status >= 400 && !designed) || r.blockText || r.loadError || thin);
+  return !!(r.error || (r.status >= 400 && !designed) || r.blockText || r.cssFailed || r.loadError || thin);
 }
 
 // The page kinds taken after the home page, most useful first. 'fund' and 'account' keep their old names:
@@ -623,7 +646,7 @@ export function pickPages(home, links, rules, have = {}) {
 const DENIED_STATUS = new Set([401, 403, 407, 429, 451]);
 export function classifyBlock(r) {
   if (!isBlocked(r)) return null;
-  if (r.blockText) return 'denied';
+  if (r.blockText || r.cssFailed) return 'denied';
   if (r.status && DENIED_STATUS.has(r.status)) return 'denied';
   if (r.status && r.status >= 500) return 'transient';
   if (r.error) return /net::ERR_(NAME_NOT_RESOLVED|CERT|SSL|BLOCKED|ACCESS_DENIED)/.test(r.error) ? 'unreachable' : 'transient';
@@ -633,5 +656,5 @@ export function classifyBlock(r) {
 }
 
 export function blockReason(r) {
-  return r.error || r.blockText || (r.status >= 400 ? `HTTP ${r.status}` : r.loadError || `textLen ${r.textLen}`);
+  return r.error || r.blockText || (r.cssFailed && `stylesheet ${r.cssFailed}`) || (r.status >= 400 ? `HTTP ${r.status}` : r.loadError || `textLen ${r.textLen}`);
 }
