@@ -87,6 +87,14 @@ describe('sites captured side by side', { concurrency: 1 }, () => {
     assert.deepEqual([run.counts.captured, run.counts.selected, asked.length], [0, 0, 0]);
   });
 
+  // Intent: the review of THUL-16, "the clock starts before setup": an end the caller sets in epoch milliseconds is the end of the
+  // whole run, so a run whose end is under 200 seconds away starts no site however long its setup took.
+  test('with the end of the run under 200 seconds away no site is started', async (t) => {
+    const { asked, origin } = await startThaiSites(t, { count: 0 });
+    const { run } = await collectNew(t, origin, { SITE_CONCURRENCY: '3', RUN_DEADLINE_AT: String(Date.now() + 150_000), MIN_AVAILABLE_MIB: '0' });
+    assert.deepEqual([run.counts.captured, run.counts.selected, asked.length], [0, 0, 0]);
+  });
+
   // Intent: the review of THUL-16, failure isolation: one site that refuses must not cost the others their capture.
   test('a site that refuses does not stop the sites captured beside it', async (t) => {
     const { origin } = await startThaiSites(t, { count: 0, refuseHosts: ['bravo'] });
@@ -120,6 +128,10 @@ describe('sites captured side by side', { concurrency: 1 }, () => {
     assert.deepEqual([saved.sites.length, saved.results.length], [0, 0], 'half a visit reached results.json');
     assert.equal(fs.existsSync(path.join(dir, 'state/captured-hosts.json')), false, 'a site not finished is in the ledger');
     assert.equal(fs.existsSync(path.join(dir, 'state/capture-batch.lock')), false, 'the lock was not let go');
+    // closing the browser under the visit makes it fail; that failure is the stop's, not the site's
+    assert.equal(fs.existsSync(path.join(dir, 'state/hard-fails.json')), false, 'the stop was counted as a strike against the site');
+    const quarantine = path.join(dir, 'state/quarantine.txt');
+    assert.ok(!fs.existsSync(quarantine) || !fs.readFileSync(quarantine, 'utf8').includes('alfa.localhost'), 'the site was quarantined by the stop');
   });
 
   test('with no setting, sites are captured one at a time', async (t) => {

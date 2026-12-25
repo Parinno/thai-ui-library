@@ -90,11 +90,12 @@ export function createPageChooser(home, rules, taken = new Set()) {
     for (const [tries, group] of [[shapeTries, shapeOf(parts)], [sectionTries, sectionOf(parts)]]) tries.set(group, (tries.get(group) ?? 0) + 1);
   }
 
-  // The next address to open, or null when none is left.
-  function next() {
+  // The next address to open, or null when none is left. `skip` names addresses the caller already has, so they
+  // use no try of their shape.
+  function next(skip = () => false) {
     let best = null;
     for (const [key, { url, parts, source }] of found) {
-      if (tried.has(key)) continue;
+      if (tried.has(key) || skip(url)) continue;
       const tries = shapeTries.get(shapeOf(parts)) ?? 0;
       if (tries >= PER_SHAPE) continue;
       const cost = tries * 6 + (sectionTries.get(sectionOf(parts)) ?? 0) + source * 1.2 + parts.length * 0.4;
@@ -106,10 +107,10 @@ export function createPageChooser(home, rules, taken = new Set()) {
 
   // How many pages next() could still offer: per shape, the tries it has left or the addresses it has, whichever is fewer.
   // A thousand addresses of one shape are two pages, not a thousand.
-  function left() {
+  function left(skip = () => false) {
     const waiting = new Map();
-    for (const [key, { parts }] of found) {
-      if (!tried.has(key)) waiting.set(shapeOf(parts), (waiting.get(shapeOf(parts)) ?? 0) + 1);
+    for (const [key, { url, parts }] of found) {
+      if (!tried.has(key) && !skip(url)) waiting.set(shapeOf(parts), (waiting.get(shapeOf(parts)) ?? 0) + 1);
     }
     let count = 0;
     for (const [shape, n] of waiting) count += Math.min(n, Math.max(0, PER_SHAPE - (shapeTries.get(shape) ?? 0)));

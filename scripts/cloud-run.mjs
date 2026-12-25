@@ -184,8 +184,12 @@ function readRuns(stateDir) {
 }
 
 async function capture(work, startedAt, state) {
-  const stateDir = path.join(work, 'state');
   const out = path.join(work, 'captures', new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10));
+  // Adding pages to sites already held writes to the live library in a new way, so merging this code does not start it: it needs
+  // the owner's recorded yes, which the crew follows by setting CAPTURE_DEEPEN=on. Until then the scheduled run does what it did
+  // before: no day marker, new sites for up to 40 minutes, then a backfill of 3 rounds a site for up to 12.
+  // A trial branch always deepens.
+  if (env.CAPTURE_DEEPEN !== 'on') return captureAsBefore(work, startedAt, out);
   const concurrency = Math.min(3, Math.max(1, Number(env.CAPTURE_CONCURRENCY || 1) || 1));
   // The day's capture time is one budget: runs earlier today took their share, and the new-site and backfill phases split the rest.
   const budget = Number(env.CAPTURE_MINUTES || CAPTURE_MINUTES);
@@ -210,40 +214,53 @@ async function capture(work, startedAt, state) {
   }
 }
 
-async function captureWithin(work, startedAt, { out, left, concurrency }) {
-  const stateDir = path.join(work, 'state');
-  const deepen = env.CAPTURE_DEEPEN === 'on';
-  const collect = (mode, limit, budgetMin) => runScript([repoFile('collector/collect.mjs')], {
-    cwd: REPO,
-    env: { ...env, ...collectorEnv({ repo: REPO, work, out, mode, limit, budgetMin, watchdogMin: budgetMin + WATCHDOG_GRACE_MINUTES, concurrency, deepen }), COLLECTOR_VERSION: env.GITHUB_SHA ?? '' },
-  });
-  const freshRuns = (mode, since) => readRuns(stateDir).filter((run) => run.mode === mode && Date.parse(run.startedAt) >= since);
-  const limit = Number(env.CAPTURE_LIMIT || 12);
-  const newStartedAt = Date.now();
-  await collect('new', limit, left);
-  const fresh = freshRuns('new', startedAt);
+const readRunsSince = (work, mode, since) => readRuns(path.join(work, 'state')).filter((run) => run.mode === mode && Date.parse(run.startedAt) >= since);
+
+// Nothing from many sites means the runner is at fault, not the sites: saving this state would list them all as refusing.
+function newSitesTaken(fresh) {
   const taken = fresh.reduce((sum, run) => sum + run.counts.captured, 0);
   const selected = fresh.reduce((sum, run) => sum + run.counts.selected, 0);
-  // Nothing from many sites means the runner is at fault, not the sites: saving this state would list them all as refusing.
   if (!fresh.length || (taken === 0 && (selected >= 5 || fresh.some((run) => run.stopReason)))) {
     throw new Error(`the capture took none of ${selected} sites; nothing was saved`);
   }
   summary(`new sites captured: ${taken} of ${selected}`);
-  for (const run of fresh) summary(describeCollectorRun(run));
-  // Adding pages to sites already held (the free 10 pages, reopening, no share of the run's time) writes to the live library in a
-  // new way, so merging this code does not start it: it needs the owner's recorded yes, then CAPTURE_DEEPEN=on. Until then the
-  // scheduled run does what it did before: new sites, then a backfill of 3 rounds a site. A trial branch always deepens.
+  return taken;
+}
+
+async function captureAsBefore(work, startedAt, out) {
+  const collect = (mode, limit, watchdogMin) => runScript([repoFile('collector/collect.mjs')], {
+    cwd: REPO,
+    env: { ...env, ...collectorEnv({ repo: REPO, work, out, mode, limit, watchdogMin }), COLLECTOR_VERSION: env.GITHUB_SHA ?? '' },
+  });
+  const limit = Number(env.CAPTURE_LIMIT || 12);
+  await collect('new', limit, 40);
+  newSitesTaken(readRunsSince(work, 'new', startedAt));
+  await collect('backfill', limit, LEGACY_BACKFILL_MINUTES);
+  return out;
+}
+
+async function captureWithin(work, startedAt, { out, left, concurrency }) {
+  const collect = (mode, limit, deadlineAt) => runScript([repoFile('collector/collect.mjs')], {
+    cwd: REPO,
+    env: { ...env, ...collectorEnv({ repo: REPO, work, out, mode, limit, deadlineAt, watchdogMin: left + WATCHDOG_GRACE_MINUTES, concurrency, deepen: true }), COLLECTOR_VERSION: env.GITHUB_SHA ?? '' },
+  });
+  const limit = Number(env.CAPTURE_LIMIT || 12);
+  const newStartedAt = Date.now();
+  // one end for the whole capture: the new sites' phase and the backfill count their time from here, setup included
+  const captureEndsAt = newStartedAt + left * 60_000;
+  await collect('new', limit, captureEndsAt);
+  newSitesTaken(readRunsSince(work, 'new', startedAt));
+  for (const run of readRunsSince(work, 'new', startedAt)) summary(describeCollectorRun(run));
   // The day's capture time is the same as before. Whatever the new sites did not use adds pages to the sites already held.
   const minutes = backfillMinutes((Date.now() - newStartedAt) / 60_000, left);
-  const backfillLimit = deepen ? 50 : limit;
   if (!minutes) {
     summary('no time left after the new sites to add pages to older ones');
     return out;
   }
   // The collector's cap of 50 sites is the most a run can take; the clock ends the run long before it for any one site's round of 10 pages.
   const backfillStartedAt = Date.now();
-  await collect('backfill', backfillLimit, deepen ? minutes : Math.min(minutes, LEGACY_BACKFILL_MINUTES));
-  for (const run of freshRuns('backfill', backfillStartedAt)) summary(describeCollectorRun(run));
+  await collect('backfill', 50, captureEndsAt);
+  for (const run of readRunsSince(work, 'backfill', backfillStartedAt)) summary(describeCollectorRun(run));
   return out;
 }
 

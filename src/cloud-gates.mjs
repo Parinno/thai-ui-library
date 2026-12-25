@@ -21,7 +21,7 @@ export const STORAGE_WARN_MARKER = '<!-- storage-warning -->';
 // pages for sites already in the library.
 export const CAPTURE_MINUTES = 36;
 // Less than this left after the new sites is not worth opening a browser for.
-export const MIN_BACKFILL_MINUTES = 3;
+export const MIN_BACKFILL_MINUTES = 4;
 // The backfill without deepening took this long, as before.
 export const LEGACY_BACKFILL_MINUTES = 12;
 // The collector's hard stop comes this long after its time budget ends, for the page being taken at that moment.
@@ -111,24 +111,48 @@ export function alertDue({ publishedAt, comments, now, afterHours = ALERT_AFTER_
 
 // The collector marks a host as captured before its shots are recorded, and the runner then throws the shots away.
 // A host with a shot that could not be recorded gets its earlier entry back, so a later run takes it again.
+// A shot the library could not record leaves its page untaken, so the page goes back to being a page to try.
+// The pages of the same visit that were recorded stay, with the free allowance they used; a site left with
+// nothing at all is dropped, so it is taken as a new site again.
 export function forgetFailedHosts(ledger, before, files) {
   const next = { ...ledger };
-  for (const host of new Set(files.map((file) => file.split('__')[0]))) {
-    if (before[host]) next[host] = before[host];
-    else delete next[host];
+  const failed = new Map();
+  for (const file of files) {
+    const [host, kind] = file.split('__');
+    if (!failed.has(host)) failed.set(host, new Set());
+    failed.get(host).add(kind);
+  }
+  for (const [host, kinds] of failed) {
+    const entry = next[host];
+    if (!entry) continue;
+    const lost = [...kinds].filter((kind) => entry.kinds?.[kind] && before[host]?.kinds?.[kind] !== entry.kinds[kind]);
+    const urls = new Set(lost.map((kind) => entry.kinds[kind]));
+    const keptKinds = Object.fromEntries(Object.entries(entry.kinds ?? {}).filter(([kind]) => !lost.includes(kind)));
+    if (!Object.keys(keptKinds).length) {
+      if (before[host]) next[host] = before[host]; else delete next[host];
+      continue;
+    }
+    const { closedBy, ...rest } = entry;
+    next[host] = {
+      ...rest,
+      kinds: keptKinds,
+      ...(entry.layouts && { layouts: Object.fromEntries(Object.entries(entry.layouts).filter(([kind]) => !lost.includes(kind))) }),
+      ...(entry.addresses && { addresses: Object.fromEntries(Object.entries(entry.addresses).map(([size, list]) => [size, list.filter((url) => !urls.has(url))])) }),
+      complete: false,
+    };
   }
   return next;
 }
 
 // A site that refuses the runner may still answer from Thailand, so it goes on its own list instead of the
 // permanent quarantine: the collector appends to the Thai-connection list and only reads the others.
-export function collectorEnv({ repo, work, out, mode, limit, watchdogMin, budgetMin, concurrency = 1, deepen = false }) {
+export function collectorEnv({ repo, work, out, mode, limit, watchdogMin, deadlineAt, concurrency = 1, deepen = false }) {
   const stateDir = path.join(work, 'state');
   return {
     MODE: mode,
     LIMIT: String(limit),
     WATCHDOG_MIN: String(watchdogMin),
-    ...(budgetMin !== undefined && { RUN_BUDGET_MIN: String(budgetMin) }),
+    ...(deadlineAt !== undefined && { RUN_DEADLINE_AT: String(deadlineAt), WATCHDOG_AT: String(deadlineAt + WATCHDOG_GRACE_MINUTES * 60_000) }),
     SITE_CONCURRENCY: String(concurrency),
     DEEPEN: deepen ? 'on' : 'off',
     LOCK_WAIT_MIN: '0',

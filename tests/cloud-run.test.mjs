@@ -227,11 +227,17 @@ test('the bucket size counts every stored version on every page', async (t) => {
   assert.equal(await storage.bucketBytes(), 375);
 });
 
-test('a site with a shot that could not be recorded is left to be captured again', () => {
-  const before = { 'old.test': { kinds: { home: 'h' } } };
-  const after = { 'old.test': { kinds: { home: 'h', fund: 'f' } }, 'new.test': { kinds: { home: 'h' } }, 'fine.test': { kinds: { home: 'h' } } };
-  assert.deepEqual(forgetFailedHosts(after, before, ['old.test__fund__mobile.jpg', 'new.test__home__desktop.jpg']),
-    { 'old.test': before['old.test'], 'fine.test': after['fine.test'] });
+test('a shot that could not be recorded leaves only its own page to be taken again', () => {
+  const before = { 'old.test': { kinds: { home: 'h' }, addresses: { desktop: ['h'], mobile: ['h'] }, complete: true, closedBy: 'free-allowance' } };
+  const after = {
+    'old.test': { kinds: { home: 'h', fund: 'f', shop: 's' }, layouts: { home: 'a', fund: 'b', shop: 'c' }, addresses: { desktop: ['h', 'f', 's'], mobile: ['h', 'f', 's'] }, complete: true, closedBy: 'free-allowance' },
+    'new.test': { kinds: { home: 'h' } },
+    'fine.test': { kinds: { home: 'h' } },
+  };
+  const next = forgetFailedHosts(after, before, ['old.test__fund__mobile.jpg', 'new.test__home__desktop.jpg']);
+  assert.deepEqual(next['old.test'], { kinds: { home: 'h', shop: 's' }, layouts: { home: 'a', shop: 'c' }, addresses: { desktop: ['h', 's'], mobile: ['h', 's'] }, complete: false });
+  assert.equal('new.test' in next, false);
+  assert.deepEqual(next['fine.test'], after['fine.test']);
 });
 
 test('only a trial with no library is emptied of what an unfinished run left', async () => {
@@ -672,12 +678,12 @@ describe('the storage warning', () => {
 });
 
 // Intent: THUL-12 part deepen-sites: the day's 36 minutes of capture are the same, and what the new sites leave adds pages.
-test('the minutes the new sites leave out of the day\'s 36 go to adding pages, and under 3 are not worth a browser', () => {
+test('the minutes the new sites leave out of the day\'s 36 go to adding pages, and under 4 are not worth a browser', () => {
   assert.equal(CAPTURE_MINUTES, 36);
   assert.equal(backfillMinutes(10), 26);
   assert.equal(backfillMinutes(10.9), 25);
-  assert.equal(backfillMinutes(33), 3);
-  assert.equal(backfillMinutes(33.5), 0);
+  assert.equal(backfillMinutes(32), 4);
+  assert.equal(backfillMinutes(32.5), 0);
   assert.equal(backfillMinutes(40), 0);
   assert.equal(backfillMinutes(5, 20), 15);
 });
@@ -695,10 +701,10 @@ test('the minutes marked for today come off the day, and another Bangkok day sta
 });
 
 test('the collector gets the run budget and a hard stop that comes after it', () => {
-  const settings = collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'new', limit: 12, budgetMin: 20, watchdogMin: 20 + WATCHDOG_GRACE_MINUTES });
-  assert.deepEqual([settings.RUN_BUDGET_MIN, settings.WATCHDOG_MIN], ['20', '24']);
+  const settings = collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'new', limit: 12, deadlineAt: 1_000_000, watchdogMin: 20 + WATCHDOG_GRACE_MINUTES });
+  assert.deepEqual([settings.RUN_DEADLINE_AT, settings.WATCHDOG_AT, settings.WATCHDOG_MIN], ['1000000', String(1_000_000 + WATCHDOG_GRACE_MINUTES * 60_000), '24']);
   assert.deepEqual([settings.DEEPEN, collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'backfill', limit: 5, watchdogMin: 10, deepen: true }).DEEPEN], ['off', 'on']);
-  assert.equal('RUN_BUDGET_MIN' in collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'new', limit: 12, watchdogMin: 40 }), false);
+  assert.equal('RUN_DEADLINE_AT' in collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'new', limit: 12, watchdogMin: 40 }), false);
 });
 
 test('the collector gets the number of sites to capture at once', () => {

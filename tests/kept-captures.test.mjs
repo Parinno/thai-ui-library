@@ -40,7 +40,7 @@ async function listen(t, answer) {
 async function world(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kept-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const it = { dir, objects: new Map(), artifacts: [], zips: new Map(), downloads: 0, visits: 0, capAfterVisit: false, reads: new Map() };
+  const it = { dir, objects: new Map(), artifacts: [], zips: new Map(), downloads: 0, visits: 0, capAfterVisit: false, reads: new Map(), sent: new Map() };
 
   const sitePort = await listen(t, (req, res) => {
     if (req.url === '/robots.txt') { res.writeHead(404); return res.end(); }
@@ -71,7 +71,10 @@ async function world(t) {
     if (req.method === 'PUT') { it.objects.set(key, body); res.writeHead(200, { ETag: `"${md5(body)}"` }); return res.end(); }
     if (it.capAfterVisit && it.visits) return xml(res, 403, '<Error><Code>AccessDenied</Code><Message>Transaction (Class B) cap exceeded</Message></Error>');
     const bytes = it.objects.get(key);
-    if (req.method === 'GET') it.reads.set(key, (it.reads.get(key) ?? 0) + 1);
+    if (req.method === 'GET') {
+      it.reads.set(key, (it.reads.get(key) ?? 0) + 1);
+      if (bytes) it.sent.set(key, (it.sent.get(key) ?? 0) + bytes.length);
+    }
     if (!bytes) return xml(res, 404, '<Error><Code>NoSuchKey</Code></Error>');
     res.writeHead(200, { ETag: `"${md5(bytes)}"`, 'Content-Length': bytes.length });
     res.end(req.method === 'GET' ? bytes : undefined);
@@ -186,16 +189,37 @@ test('a run downloads the live library from the bucket once', { skip: !canBlur &
   assert.equal(it.reads.get('published/library.json'), 1, result.stderr);
 });
 
-// Intent: the review of THUL-16, "merging is not permission": the live path ends in a saved state both ways; the collector's own tests show what DEEPEN changes.
-test('a live run finishes and saves its state with CAPTURE_DEEPEN off and on', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
+// Intent: issue #84 and the review of THUL-16, "download totals": the run's own line says what the bucket really sent, in total and per key.
+test('the downloaded line matches the bytes the bucket sent, in total and for each key', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
   const it = await world(t);
+  const result = await it.run();
+  assert.equal(result.failed, false, result.stderr);
+  const line = `${result.stdout}\n${result.stderr}`.split('\n').find((text) => /downloaded [\d.]+ MiB from the bucket/.test(text));
+  assert.ok(line, 'the run did not say what it downloaded');
+  const MIB = 1024 ** 2;
+  const total = [...it.sent.values()].reduce((sum, bytes) => sum + bytes, 0);
+  assert.equal(Number(line.match(/downloaded ([\d.]+) MiB/)[1]), +(total / MIB).toFixed(2));
+  // keys the run tallies are the ones it read through the store; every one of them is a key the bucket sent
+  for (const [, key, mib] of line.matchAll(/([\w./-]+) ([\d.]+)(?:,| \(MiB\))/g)) {
+    assert.equal(Number(mib), +((it.sent.get(key) ?? NaN) / MIB).toFixed(2), `${key} in the line is not what the bucket sent`);
+  }
+});
+
+// Intent: the review of THUL-16, "merging is not permission": the live path ends in a saved state both ways; the collector's own tests show what DEEPEN changes.
+test('a live run with CAPTURE_DEEPEN off writes no day marker and with it on writes one', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
+  const it = await world(t);
+  const libraryBefore = md5(it.objects.get('published/library.json'));
   const off = await it.run();
   assert.equal(off.failed, false, off.stderr);
-  const onlyTheOld = it.json('state/pointer.json').set;
+  // the old path: no day marker is written and the library is still published
+  assert.equal(it.objects.has('state/capture-day.json'), false, 'the day marker was written without consent');
+  const libraryOff = md5(it.objects.get('published/library.json'));
+  assert.notEqual(libraryOff, libraryBefore, 'the run did not change the library');
   const on = await it.run({ CAPTURE_DEEPEN: 'on', FORCE: '1' });
   assert.equal(on.failed, false, on.stderr);
-  // each run saved a state set of its own, and the second began from the first's library
-  assert.notEqual(it.json('state/pointer.json').set, onlyTheOld);
+  const marker = it.json('state/capture-day.json');
+  assert.match(marker.day, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(marker.minutes > 0 && marker.minutes <= 36);
 });
 
 test('captures are not kept once artifacts would pass the free storage', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {

@@ -201,3 +201,15 @@ test('layouts left counts the tries each shape has left, not the addresses', () 
   chooser.next();
   assert.ok(chooser.left() >= 1);
 });
+
+// Intent: an address the site already has (a redirect's second address) must not use up one of the two tries of its
+// shape before it is passed over (THUL-16 review).
+test('an address the caller skips uses no try of its shape', () => {
+  const chooser = createPageChooser('https://x.co.th/', []);
+  for (const n of [1, 2, 3]) chooser.add(`https://x.co.th/news/article-${n}`, 3);
+  const known = (url) => url.endsWith('article-1');
+  assert.equal(chooser.left(known), 2);
+  const offered = [chooser.next(known), chooser.next(known), chooser.next(known)];
+  assert.deepEqual(offered.filter(Boolean).sort(), ['https://x.co.th/news/article-2', 'https://x.co.th/news/article-3']);
+  assert.equal(chooser.left(known), 0);
+});

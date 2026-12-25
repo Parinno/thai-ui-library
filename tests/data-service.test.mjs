@@ -126,7 +126,6 @@ test('ingest records whole shots only, and a second ingest adds nothing', async 
   assert.deepEqual(facts.capture.device, { cssWidth: 390, deviceScaleFactor: 2, imageWidth: 780, imageHeight: 2700 });
 });
 
-<<<<<<< HEAD
 // Intent: "pages and sites each day carry enough for the naming rules": the menu words that led to a page and the names a
 // home page gives its site go from the capture folder, through the database, into library.json.
 test('menu words and a site\'s own names are kept in the database and listed in library.json, empty where a capture has none', async () => {
@@ -144,7 +143,8 @@ test('menu words and a site\'s own names are kept in the database and listed in 
   const noWords = buildLibrary(null, rows.map((row) => ({ ...row, capture: { ...row.capture, menu: undefined, siteNames: undefined } })));
   assert.equal(noWords.products[0].siteNames, null);
   assert.ok(noWords.screens.every((screen) => screen.pageMenu === null));
-=======
+});
+
 // Intent: THUL-12 part deepen-sites, "ไหนจะภาพหน้า empty อีก": what a backfill of a site already in the library hands on is
 // its new pages and its designed 404, labelled as such, and never a blank or error page.
 test('a backfill folder of a site the library already has yields its new pages and its designed 404, not a blank or error page', () => {
@@ -165,7 +165,6 @@ test('a backfill folder of a site the library already has yields its new pages a
   assert.deepEqual([...new Set(skipped.map((shot) => shot.reason))].sort(), ['no shot', 'page blocked']);
   assert.equal(pageTitleOf(shots.find((shot) => shot.record.pageKind === 'not-found').record), '404 Not Found');
   assert.equal(pageTitleOf(shots.find((shot) => shot.record.pageKind === 'page-news').record), 'page-news');
->>>>>>> d68aa4b (fix(capture): keep the free 10 pages cumulative, one daily deadline, and deepening off until the owner turns it on)
 });
 
 test('pending Versions are not published, and the existing entries stay as they were', async () => {
