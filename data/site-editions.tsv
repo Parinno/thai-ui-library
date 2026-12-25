@@ -15,3 +15,5 @@ hungryhub.com	keep	https://web.hungryhub.com/th/bangkok
 busonlineticket.co.th	keep	https://www.busonlineticket.co.th/th/
 ascendtravel.com	keep	https://hotel.ascendtravel.com/?lang=th&currency=THB
 pizzahut.co.th	keep	https://www.pizzahut.co.th/?lang=th
+# Published without any CSS: Imperva answered its stylesheet request with a security check page.
+rmutt.ac.th	hide
