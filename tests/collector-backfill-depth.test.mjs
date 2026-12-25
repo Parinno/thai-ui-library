@@ -1,6 +1,6 @@
-// Intent: the approved plan THUL-12 part deepen-sites. A site already in the library gets a round of up to 10 new pages
-// per backfill and no page it has is taken again; it stays open until it has none left (also after the old limit of
-// 3 backfills had closed it). Runs the real collector in Chromium against a stand-in Thai site.
+// Intent: the approved plan THUL-12 part deepen-sites, with the captain's free choice: a site already in the library gets
+// at most 10 more pages in all, no page it has is taken again, and it is then closed (also after the old limit of 3
+// backfills had closed it). Runs the real collector in Chromium against a stand-in Thai site.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -27,8 +27,8 @@ async function backfill(t, origin, ledger) {
   await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
     env: { ...process.env, MODE: 'backfill', LIMIT: '1', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'),
       CAPTURE_STATE_DIR: path.join(dir, 'state'), SITE_EDITIONS: '/dev/null', PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
-  }).catch((error) => { if (error.code !== 1) throw error; });
-  const read = (file) => JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+  }).catch((error) => { if (![1, 3].includes(error.code)) throw error; });
+  const read = (file) => (fs.existsSync(path.join(dir, file)) ? JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) : null);
   return { ledger: read('state/captured-hosts.json'), run: read('state/last-run.json'), results: read('out/results.json') };
 }
 
@@ -41,7 +41,7 @@ function closedByTheOldLimit(origin, pages, held) {
   return { [HOST]: { capturedOn: '2026-12-01', out: '/gone', runId: 'old', kinds: urls, addresses: { desktop: all, mobile: all }, complete: true, backfillRuns: 3, lastBackfillOn: '2026-12-10' } };
 }
 
-test('a site closed by the old limit gets a round of 10 new pages, then the rest, and no page it had is taken again', { timeout: 600_000 }, async (t) => {
+test('a site closed by the old limit gets 10 new pages and no more, and no page it had is taken again', { timeout: 600_000 }, async (t) => {
   const { pages, asked, origin: at } = await startThaiSites(t, { count: 24 });
   const origin = at('alfa');
   const heldPaths = new Set(['/this-page-does-not-exist', ...pages.slice(0, 10).map((page) => page.path)]);
@@ -54,20 +54,28 @@ test('a site closed by the old limit gets a round of 10 new pages, then the rest
   const entry = first.ledger[HOST];
   assert.equal(Object.keys(entry.kinds).length, 12 + 10);
   for (const [kind, url] of Object.entries(before[HOST].kinds)) assert.equal(entry.kinds[kind], url, `${kind} kept`);
-  assert.equal(entry.complete, false);
-  assert.equal(entry.closedBy, undefined);
+  assert.deepEqual([entry.complete, entry.closedBy, entry.deepenFrom], [true, 'free-allowance', 12], 'the free 10 are used up, so it is closed');
   assert.equal(entry.backfillRuns, 1, 'the rounds count again from the day it was opened');
   assert.equal(first.run.counts.captured, 1);
   // the home page was opened to read its links and not taken again
   assert.equal(first.results.results.filter((r) => r.pageKind === 'home').length, 0);
 
-  const heldNow = new Set(Object.values(entry.kinds).map((url) => new URL(url).pathname));
   asked.length = 0;
   const second = await backfill(t, origin, first.ledger);
-  const again = [...new Set(asked.filter((request) => request.path !== '/').map((request) => request.path))];
-  assert.equal(again.filter((p) => heldNow.has(p)).length, 0, `pages the site had were asked for again: ${again.filter((p) => heldNow.has(p))}`);
-  assert.equal(again.length, 24 - 10 - 10, again.join());
-  assert.equal(Object.keys(second.ledger[HOST].kinds).length, 12 + 14);
-  assert.equal(second.ledger[HOST].complete, true);
-  assert.equal(second.ledger[HOST].closedBy, 'no-links');
+  assert.deepEqual(asked, [], 'a site that used its 10 pages is not visited again');
+  assert.deepEqual(second.ledger[HOST].kinds, entry.kinds);
+});
+
+// Intent: a page the site already has is never taken again (THUL-16 brief, "ไม่เก็บหน้าซ้ำ"). The ledger knows a page by where its
+// shot ended up after redirects, which the link that led there may not say; the priority picks must honour that too.
+test('a link named like a page kind that leads to an address the site already holds is not opened', { timeout: 300_000 }, async (t) => {
+  const { pages, asked, origin: at } = await startThaiSites(t, { count: 6, extraLinks: [{ href: '/qorin/paa', text: 'contact us' }] });
+  const origin = at('alfa');
+  const ledger = closedByTheOldLimit(origin, pages, 0);
+  const held = `${origin}/qorin/paa`;
+  const all = [...ledger[HOST].addresses.desktop, held];
+  ledger[HOST].addresses = { desktop: all, mobile: all }; // reached from another link or a redirect, so no kind names it
+  await backfill(t, origin, ledger);
+  assert.equal(asked.filter((request) => request.path === '/qorin/paa').length, 0, 'the held address was opened again');
+  assert.ok(asked.some((request) => !['/', '/qorin/paa', '/this-page-does-not-exist'].includes(request.path)), 'the other pages were taken');
 });

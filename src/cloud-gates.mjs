@@ -13,14 +13,17 @@ export const TRIAL_ALLOWANCE_KEY = 'allowance.json'; // under trial/state/
 // `bucketBytes` already counts one share for the trial; a second is kept, since the live store keeps growing.
 export const hasTrialHeadroom = (bucketBytes) => bucketBytes + TRIAL_LIMIT_BYTES <= FREE_TIER_LIMIT_BYTES;
 
-// A warning on the health issue a GiB before the stop, so there is time to choose between more room and fewer pages.
-export const STORAGE_WARN_BYTES = 8 * 1024 ** 3;
+// A warning on the health issue at 8 GB (decimal, as Backblaze counts), before the stop at 9 GiB, so there is time to choose
+// between more room and fewer pages.
+export const STORAGE_WARN_BYTES = 8_000_000_000;
 export const STORAGE_WARN_MARKER = '<!-- storage-warning -->';
 // A run's capture time in a day, new sites and added pages together. The time a run has not spent on new sites goes to
 // pages for sites already in the library.
 export const CAPTURE_MINUTES = 36;
 // Less than this left after the new sites is not worth opening a browser for.
 export const MIN_BACKFILL_MINUTES = 3;
+// The collector's hard stop comes this long after its time budget ends, for the page being taken at that moment.
+export const WATCHDOG_GRACE_MINUTES = 4;
 
 export const SKIP_IF_PUBLISHED_WITHIN_HOURS = 18;
 // A private repository on a Free plan includes 2,000 Linux minutes a month, shared with CI.
@@ -66,6 +69,15 @@ export const backfillMinutes = (spentMinutes, total = CAPTURE_MINUTES) => {
   return left >= MIN_BACKFILL_MINUTES ? left : 0;
 };
 
+// Minutes the capture runs already in the state spent on this Bangkok day (a run that never ended counts to its last heartbeat).
+// A day can hold several runs, so the day's capture time is shared by all of them.
+export function minutesSpentToday(runs, now) {
+  const day = (ms) => Math.floor((ms + BANGKOK) / (24 * HOUR));
+  return runs
+    .filter((run) => day(Date.parse(run.startedAt)) === day(now.getTime()))
+    .reduce((sum, run) => sum + Math.max(0, Date.parse(run.endedAt ?? run.heartbeatAt ?? run.startedAt) - Date.parse(run.startedAt)) / 60_000, 0);
+}
+
 // The bucket is near its stop and the warning was not posted in the last day (comments are those of the last day).
 export function storageWarningDue({ bucketBytes, comments, now, marker = STORAGE_WARN_MARKER }) {
   if (bucketBytes < STORAGE_WARN_BYTES) return false;
@@ -77,7 +89,7 @@ export function describeCollectorRun(run) {
   const pages = (run.sites ?? []).reduce((sum, site) => sum + Object.keys(site.captured ?? {}).length, 0);
   const sites = (run.sites ?? []).filter((site) => Object.keys(site.captured ?? {}).length).length;
   const r = run.resources;
-  const machine = r ? `; ${run.concurrency ?? 1} at once on ${r.cpus} CPUs and ${r.totalMiB} MiB: peak memory in use ${r.peakUsedMiB} MiB (least available ${r.minAvailableMiB}), peak CPU ${r.peakCpuPercent}%, peak load ${r.peakLoad1}` : '';
+  const machine = r ? `; ${run.maxInFlight ?? 0} sites at once at most (asked for ${run.concurrency ?? 1}) on ${r.cpus} CPUs and ${r.totalMiB} MiB: peak memory in use ${r.peakUsedMiB} MiB (least available ${r.minAvailableMiB}), peak CPU ${r.peakCpuPercent}%, peak load ${r.peakLoad1}` : '';
   return `${run.mode}: ${pages} pages from ${sites} of ${run.counts.selected} sites${machine}`;
 }
 
@@ -108,12 +120,13 @@ export function forgetFailedHosts(ledger, before, files) {
 
 // A site that refuses the runner may still answer from Thailand, so it goes on its own list instead of the
 // permanent quarantine: the collector appends to the Thai-connection list and only reads the others.
-export function collectorEnv({ repo, work, out, mode, limit, watchdogMin, concurrency = 1 }) {
+export function collectorEnv({ repo, work, out, mode, limit, watchdogMin, budgetMin, concurrency = 1 }) {
   const stateDir = path.join(work, 'state');
   return {
     MODE: mode,
     LIMIT: String(limit),
     WATCHDOG_MIN: String(watchdogMin),
+    ...(budgetMin !== undefined && { RUN_BUDGET_MIN: String(budgetMin) }),
     SITE_CONCURRENCY: String(concurrency),
     LOCK_WAIT_MIN: '0',
     MIN_FREE_GB: '5',

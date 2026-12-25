@@ -11,7 +11,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { clearTrialLeftovers, commitRun, loadState, lossProblem, movePointer, pruneSets, readPointer, saveSet, manifestOf, setIdOf, KEPT_SETS } from '../src/cloud-state.mjs';
-import { ALERT_MARKER, STORAGE_WARN_BYTES, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, alertDue, backfillMinutes, collectorEnv, describeCollectorRun, forgetFailedHosts, minutesOfJobs, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, CAPTURE_MINUTES, hasTrialHeadroom, seedRefreshDue, skipReason, storageWarningDue, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, STORAGE_WARN_BYTES, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, alertDue, backfillMinutes, collectorEnv, describeCollectorRun, forgetFailedHosts, minutesOfJobs, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, CAPTURE_MINUTES, hasTrialHeadroom, seedRefreshDue, skipReason, storageWarningDue, MONTHLY_MINUTE_LIMIT, WATCHDOG_GRACE_MINUTES, minutesSpentToday } from '../src/cloud-gates.mjs';
 import { countDownloads, describeDownloads } from '../src/download-tally.mjs';
 import { createB2Storage, md5Of } from '../src/storage.mjs';
 import { setWriter, writerOf, MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW } from '../src/writer.mjs';
@@ -618,44 +618,48 @@ test('a site that refuses the runner goes on the Thai-connection list, not into 
 // Intent: THUL-12 part deepen-sites, "warn on issue #73 at 8 GB; keep the 9 GiB stop".
 describe('the storage warning', () => {
   const GIB = 1024 ** 3;
-  // Runs the gate with the bucket at `bytes`. Returns the comments it posted on issue 73.
-  async function gateAt(t, bytes, { comments = [], env = {} } = {}) {
+  const GB = 1_000_000_000;
+  // Runs the gate with the bucket at `bytes`. Returns the requests it made to GitHub's issue 73 comments.
+  async function gateAt(t, bytes, { comments = [], env = {}, objects = {} } = {}) {
     const result = await command(t, 'gate', {
       env,
       answer: (req, res) => {
-        if (!req.url.startsWith('/repos/')) return s3(req, res, { sizes: [bytes], objects: { 'state/pointer.json': '{"publishedAt":"2026-01-01T00:00:00Z"}', 'published/writer.json': '{"writer":"workflow"}' } });
+        if (!req.url.startsWith('/repos/')) return s3(req, res, { sizes: [bytes], objects: { 'state/pointer.json': '{"publishedAt":"2026-01-01T00:00:00Z"}', 'published/writer.json': '{"writer":"workflow"}', ...objects } });
         res.writeHead(200, { 'Content-Type': 'application/json' });
         if (req.url.includes('/issues/73/comments')) return res.end(req.method === 'GET' ? JSON.stringify(comments) : '{}');
         res.end(JSON.stringify({ total_count: 0, workflow_runs: [] }));
       },
     });
-    return { ...result, posted: result.requests.filter((request) => request.method === 'POST' && request.url === '/repos/owner/repo/issues/73/comments') };
+    const onIssue = result.requests.filter((request) => request.url.includes('/issues/73/comments'));
+    return { ...result, read: onIssue.filter((request) => request.method === 'GET'), posted: onIssue.filter((request) => request.method === 'POST') };
   }
 
-  test('nothing is posted below 8 GiB, and one comment is posted from 8 GiB while the run still goes ahead', async (t) => {
-    const below = await gateAt(t, 8 * GIB - 4096);
-    assert.deepEqual(below.posted, [], below.stderr);
+  test('nothing is posted, and no comment is read, below 8 GB; one comment is posted from 8 GB while the run still goes ahead', async (t) => {
+    const below = await gateAt(t, 8 * GB - 4096);
+    assert.deepEqual([below.posted, below.read], [[], []], below.stderr);
     assert.match(below.stdout, /running;/);
-    const above = await gateAt(t, 8.1 * GIB);
+    const above = await gateAt(t, 8.1 * GB);
     assert.equal(above.posted.length, 1, above.stderr);
     assert.match(above.posted[0].body, /storage-warning/);
-    assert.match(above.posted[0].body, /8\.1 GiB/);
+    assert.match(above.posted[0].body, /8\.1 GB/);
     assert.match(above.stdout, /running;/);
   });
 
   test('the warning is posted once a day, and also when the stop at 9 GiB has already held the run back', async (t) => {
-    const said = { body: `${STORAGE_WARN_MARKER}\nthe bucket holds 8.1 GiB`, created_at: new Date(Date.now() - 3_600_000).toISOString() };
-    assert.deepEqual((await gateAt(t, 8.5 * GIB, { comments: [said] })).posted, []);
+    const said = { body: `${STORAGE_WARN_MARKER}\nthe bucket holds 8.1 GB`, created_at: new Date(Date.now() - 3_600_000).toISOString() };
+    assert.deepEqual((await gateAt(t, 8.5 * GB, { comments: [said] })).posted, []);
     const stopped = await gateAt(t, 9.1 * GIB);
     assert.equal(stopped.posted.length, 1);
     assert.match(stopped.stdout, /skipped: the bucket holds/);
     assert.equal(FREE_TIER_LIMIT_BYTES, 9 * GIB);
-    assert.equal(STORAGE_WARN_BYTES, 8 * GIB);
+    assert.equal(STORAGE_WARN_BYTES, 8 * GB);
   });
 
-  test('a trial, which has its own small share, never warns about the live bucket', async (t) => {
-    const trial = await gateAt(t, 8.5 * GIB, { env: { GITHUB_REF: '', B2_ROOT: 'trial/' } });
-    assert.deepEqual(trial.posted, []);
+  test('a trial that is allowed to run, and has its own small share, never warns about the live bucket', async (t) => {
+    const allowance = JSON.stringify({ until: new Date(Date.now() + 3_600_000).toISOString() });
+    const trial = await gateAt(t, 8.5 * GB, { env: { GITHUB_REF: '', B2_ROOT: 'trial/' }, objects: { 'trial/state/pointer.json': '{"publishedAt":"2026-01-01T00:00:00Z"}', 'trial/published/writer.json': '{"writer":"workflow"}', 'trial/state/allowance.json': allowance } });
+    assert.doesNotMatch(trial.stdout, /no verified storage headroom/, trial.stderr);
+    assert.deepEqual([trial.posted, trial.read], [[], []]);
   });
 
   test('a comment from an earlier day does not hold the next one back, and an alert comment is not the warning', () => {
@@ -678,6 +682,26 @@ test('the minutes the new sites leave out of the day\'s 36 go to adding pages, a
   assert.equal(backfillMinutes(5, 20), 15);
 });
 
+// Intent: the review of THUL-16, "one deadline for the day's 36 minutes": runs earlier on the same Bangkok day took their share.
+test('the minutes earlier runs of the same Bangkok day spent come off the day', () => {
+  const run = (startedAt, endedAt, extra = {}) => ({ startedAt, endedAt, ...extra });
+  const now = new Date('2026-12-26T08:00:00Z'); // 15:00 on the 26th in Bangkok
+  const runs = [
+    run('2026-12-26T01:00:00Z', '2026-12-26T01:20:00Z'), // 08:00 Bangkok, 20 minutes
+    run('2026-12-25T16:30:00Z', '2026-12-25T16:40:00Z'), // 23:30 on the 25th in Bangkok: yesterday
+    run('2026-12-26T02:00:00Z', null, { heartbeatAt: '2026-12-26T02:05:30Z' }), // never ended: to its last heartbeat
+  ];
+  assert.equal(minutesSpentToday(runs, now), 25.5);
+  assert.equal(minutesSpentToday([], now), 0);
+  assert.equal(minutesSpentToday(runs, new Date('2026-12-26T18:00:00Z')), 0, 'it is the 27th in Bangkok');
+});
+
+test('the collector gets the run budget and a hard stop that comes after it', () => {
+  const settings = collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'new', limit: 12, budgetMin: 20, watchdogMin: 20 + WATCHDOG_GRACE_MINUTES });
+  assert.deepEqual([settings.RUN_BUDGET_MIN, settings.WATCHDOG_MIN], ['20', '24']);
+  assert.equal('RUN_BUDGET_MIN' in collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'new', limit: 12, watchdogMin: 40 }), false);
+});
+
 test('the collector gets the number of sites to capture at once', () => {
   const settings = (concurrency) => collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'backfill', limit: 50, watchdogMin: 20, concurrency });
   assert.equal(settings(3).SITE_CONCURRENCY, '3');
@@ -686,11 +710,11 @@ test('the collector gets the number of sites to capture at once', () => {
 
 test('a collector run is told in one line: pages added, sites, and what the machine was asked for', () => {
   const run = {
-    mode: 'backfill', concurrency: 3, counts: { selected: 4 },
+    mode: 'backfill', concurrency: 3, maxInFlight: 2, counts: { selected: 4 },
     resources: { cpus: 2, totalMiB: 7600, peakUsedMiB: 3100, minAvailableMiB: 4300, peakCpuPercent: 100, peakLoad1: 3.2 },
     sites: [{ captured: { a: 'u', b: 'v' } }, { captured: {} }, { captured: { c: 'w' } }],
   };
-  assert.equal(describeCollectorRun(run), 'backfill: 3 pages from 2 of 4 sites; 3 at once on 2 CPUs and 7600 MiB: peak memory in use 3100 MiB (least available 4300), peak CPU 100%, peak load 3.2');
+  assert.equal(describeCollectorRun(run), 'backfill: 3 pages from 2 of 4 sites; 2 sites at once at most (asked for 3) on 2 CPUs and 7600 MiB: peak memory in use 3100 MiB (least available 4300), peak CPU 100%, peak load 3.2');
   assert.match(describeCollectorRun({ ...run, resources: undefined }), /^backfill: 3 pages from 2 of 4 sites$/);
 });
 

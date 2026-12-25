@@ -104,12 +104,15 @@ export function createPageChooser(home, rules, taken = new Set()) {
     return best?.url ?? null;
   }
 
-  // How many addresses next() could still offer.
+  // How many pages next() could still offer: per shape, the tries it has left or the addresses it has, whichever is fewer.
+  // A thousand addresses of one shape are two pages, not a thousand.
   function left() {
-    let count = 0;
+    const waiting = new Map();
     for (const [key, { parts }] of found) {
-      if (!tried.has(key) && (shapeTries.get(shapeOf(parts)) ?? 0) < PER_SHAPE) count++;
+      if (!tried.has(key)) waiting.set(shapeOf(parts), (waiting.get(shapeOf(parts)) ?? 0) + 1);
     }
+    let count = 0;
+    for (const [shape, n] of waiting) count += Math.min(n, Math.max(0, PER_SHAPE - (shapeTries.get(shape) ?? 0)));
     return count;
   }
 

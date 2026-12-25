@@ -14,7 +14,7 @@
 //   PG_CONTAINER (the Postgres container pg_dump and pg_restore run in), DATABASE_URL, CLOUD_WORK (scratch folder),
 //   DATA_ROOT (handover only) [~/thai-ui-library-data], PUBLISHED_STORE (resume-machine),
 //   CLOUD_KEEP (run: folder for captures that could not be published, for the workflow to keep),
-//   FORCE=1, CAPTURE_LIMIT [12], CAPTURE_CONCURRENCY [1] (sites captured at once, up to 3), CAPTURE_MINUTES [36] (new sites and
+//   FORCE=1, CAPTURE_LIMIT [12], CAPTURE_DEEPEN [off] (on: add pages to sites already held), CAPTURE_CONCURRENCY [1] (sites captured at once, up to 3), CAPTURE_MINUTES [36] (new sites and
 //   added pages together), FAIL_FOR_DRILL=1, UNLISTED_NAMES_FILE (where run writes the names with no line),
 //   GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL, ALERT_ISSUE [73], ALERT_AFTER_HOURS [48].
 import { execFile, spawn } from 'node:child_process';
@@ -24,7 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { ALERT_MARKER, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, STORAGE_WARN_BYTES, backfillMinutes, hasTrialHeadroom, alertDue, collectorEnv, describeCollectorRun, forgetFailedHosts, hoursSince, minutesOfJobs, seedRefreshDue, skipReason, storageWarningDue, CAPTURE_MINUTES } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, STORAGE_WARN_BYTES, backfillMinutes, hasTrialHeadroom, alertDue, collectorEnv, describeCollectorRun, forgetFailedHosts, hoursSince, minutesOfJobs, seedRefreshDue, skipReason, storageWarningDue, minutesSpentToday, CAPTURE_MINUTES, MIN_BACKFILL_MINUTES, WATCHDOG_GRACE_MINUTES } from '../src/cloud-gates.mjs';
 import { countDownloads, describeDownloads } from '../src/download-tally.mjs';
 import { downloadKept, keptFits, keptName, newestKept, packKept, rejectedName, unpackKept } from '../src/kept-captures.mjs';
 import { writeUnlistedReport } from '../src/unlisted-names.mjs';
@@ -136,16 +136,17 @@ async function gate() {
 // At STORAGE_WARN_BYTES, once a day, on the health issue. The run goes on until the stop; a failed comment changes nothing.
 async function warnAboutStorage(bucketBytes, now) {
   try {
+    if (bucketBytes < STORAGE_WARN_BYTES) return;
     const issue = env.ALERT_ISSUE || '73';
     const since = new Date(now.getTime() - 24 * 3_600_000).toISOString();
     const comments = await github(`/issues/${issue}/comments?since=${since}&per_page=100`);
     if (!storageWarningDue({ bucketBytes, comments, now })) return;
-    const gib = (bytes) => (bytes / 1024 ** 3).toFixed(1);
+    const gb = (bytes) => (bytes / 1e9).toFixed(1);
     await github(`/issues/${issue}/comments`, {
       method: 'POST',
-      body: JSON.stringify({ body: `${STORAGE_WARN_MARKER}\nThe bucket holds ${gib(bucketBytes)} GiB. Warning at ${gib(STORAGE_WARN_BYTES)} GiB; the capture stops at ${gib(FREE_TIER_LIMIT_BYTES)} GiB, the free tier's limit, so nothing is charged. More room is a paid plan; fewer pages per site is a setting.` }),
+      body: JSON.stringify({ body: `${STORAGE_WARN_MARKER}\nThe bucket holds ${gb(bucketBytes)} GB. Warning at ${gb(STORAGE_WARN_BYTES)} GB; the capture stops at ${gb(FREE_TIER_LIMIT_BYTES)} GB (9 GiB), a GB short of the free tier's limit, so nothing is charged. More room is a paid plan; fewer pages per site is a setting.` }),
     });
-    summary(`commented on issue ${issue}: the bucket holds ${gib(bucketBytes)} GiB`);
+    summary(`commented on issue ${issue}: the bucket holds ${gb(bucketBytes)} GB`);
   } catch (error) {
     summary(`could not warn about storage: ${error.message}`);
   }
@@ -186,14 +187,22 @@ async function capture(work, startedAt) {
   const stateDir = path.join(work, 'state');
   const out = path.join(work, 'captures', new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10));
   const concurrency = Math.min(3, Math.max(1, Number(env.CAPTURE_CONCURRENCY || 1) || 1));
-  const collect = (mode, limit, watchdogMin) => runScript([repoFile('collector/collect.mjs')], {
+  // The day's capture time is one budget: runs earlier today took their share, and the new-site and backfill phases split the rest.
+  const budget = Number(env.CAPTURE_MINUTES || CAPTURE_MINUTES);
+  const earlier = readRuns(stateDir).filter((run) => Date.parse(run.startedAt) < startedAt);
+  const left = Math.floor(budget - minutesSpentToday(earlier, new Date()));
+  if (left < MIN_BACKFILL_MINUTES) {
+    summary(`${left} of today's ${budget} capture minutes are left, too few to open a browser; nothing was captured`);
+    return out;
+  }
+  const collect = (mode, limit, budgetMin) => runScript([repoFile('collector/collect.mjs')], {
     cwd: REPO,
-    env: { ...env, ...collectorEnv({ repo: REPO, work, out, mode, limit, watchdogMin, concurrency }), COLLECTOR_VERSION: env.GITHUB_SHA ?? '' },
+    env: { ...env, ...collectorEnv({ repo: REPO, work, out, mode, limit, budgetMin, watchdogMin: budgetMin + WATCHDOG_GRACE_MINUTES, concurrency }), COLLECTOR_VERSION: env.GITHUB_SHA ?? '' },
   });
   const freshRuns = (mode, since) => readRuns(stateDir).filter((run) => run.mode === mode && Date.parse(run.startedAt) >= since);
   const limit = Number(env.CAPTURE_LIMIT || 12);
   const newStartedAt = Date.now();
-  await collect('new', limit, 40);
+  await collect('new', limit, left);
   const fresh = freshRuns('new', startedAt);
   const taken = fresh.reduce((sum, run) => sum + run.counts.captured, 0);
   const selected = fresh.reduce((sum, run) => sum + run.counts.selected, 0);
@@ -202,9 +211,15 @@ async function capture(work, startedAt) {
     throw new Error(`the capture took none of ${selected} sites; nothing was saved`);
   }
   summary(`new sites captured: ${taken} of ${selected}`);
-  for (const run of fresh) log(describeCollectorRun(run));
+  for (const run of fresh) summary(describeCollectorRun(run));
+  // Adding pages to sites already held changes what the live library receives, so merging this code does not start it: the
+  // owner turns it on with the repository variable CAPTURE_DEEPEN=on. A trial branch always deepens (see capture.yml).
+  if (env.CAPTURE_DEEPEN !== 'on') {
+    summary('adding pages to sites already held is off (CAPTURE_DEEPEN is not on)');
+    return out;
+  }
   // The day's capture time is the same as before. Whatever the new sites did not use adds pages to the sites already held.
-  const minutes = backfillMinutes((Date.now() - newStartedAt) / 60_000, Number(env.CAPTURE_MINUTES || CAPTURE_MINUTES));
+  const minutes = backfillMinutes((Date.now() - newStartedAt) / 60_000, left);
   if (!minutes) {
     summary('no time left after the new sites to add pages to older ones');
     return out;
@@ -344,7 +359,15 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
   summary(`loaded state ${pointer.set}${loaded.recovered ? ' (recovered from a run that stopped before moving the pointer)' : ''}`);
   const leftovers = await cloud.clearTrialLeftovers(published, { root: ROOT, libraryMd5 });
   if (leftovers) summary(`removed ${leftovers} files an unfinished trial left`);
-  const live = libraryMd5 ? JSON.parse((await published.get('library.json')).toString('utf8')) : null;
+  const liveBytes = libraryMd5 ? await published.get('library.json') : null;
+  const live = liveBytes ? JSON.parse(liveBytes.toString('utf8')) : null;
+  // The data service reads the staged library.json before it asks the bucket for the live one. Handing it the bytes just
+  // downloaded (when they are the ones the pointer names) keeps the daily download to one copy of the library.
+  const liveStaged = liveBytes && cloud.libraryMd5Of(liveBytes) === libraryMd5;
+  if (liveStaged) {
+    fs.mkdirSync(path.join(work, 'staging'), { recursive: true });
+    fs.writeFileSync(path.join(work, 'staging/library.json'), liveBytes);
+  }
 
   const filesArchive = path.join(work, 'previous-files.tar.gz');
   fs.writeFileSync(filesArchive, await state.get(`sets/${pointer.set}/${cloud.SET_FILES.files}`));
@@ -404,7 +427,9 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
     const files = await packFiles(work, path.join(work, 'files.tar.gz'));
     const databaseFile = path.join(work, 'database.dump');
     await dumpDatabase(databaseFile);
-    const next = fs.existsSync(staged) ? JSON.parse(fs.readFileSync(staged, 'utf8')) : null;
+    // the staged file is the live library until the data service writes another over it
+    const publishedHere = fs.existsSync(staged) && cloud.libraryMd5Of(fs.readFileSync(staged)) !== libraryMd5;
+    const next = publishedHere ? JSON.parse(fs.readFileSync(staged, 'utf8')) : null;
     const problem = next && cloud.lossProblem(live, next, loadDomainList([repoFile('data/blocklist.txt')]));
     if (problem) throw refusal(`refusing to publish: ${problem}. Nothing was written.`);
 

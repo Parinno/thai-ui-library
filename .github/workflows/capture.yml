@@ -57,6 +57,8 @@ jobs:
       CAPTURE_LIMIT: ${{ github.ref != 'refs/heads/main' && '20' || '12' }}
       # Set the repository variable to 3 only after a trial's summary shows the runner held 3 at once (SPEC.md); a trial branch tries 3.
       CAPTURE_CONCURRENCY: ${{ inputs.concurrency || (startsWith(github.ref_name, 'tmp/capture-trial') && '3') || vars.CAPTURE_CONCURRENCY || '1' }}
+      # Adding pages to sites already held writes to the live library; it starts only when the owner sets the repository variable to on.
+      CAPTURE_DEEPEN: ${{ (startsWith(github.ref_name, 'tmp/capture-trial') && 'on') || vars.CAPTURE_DEEPEN || 'off' }}
       TZ: Asia/Bangkok
     services:
       postgres:

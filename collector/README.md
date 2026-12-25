@@ -8,7 +8,7 @@ It only captures. Blur, tagging, embeddings, publishing and gallery refresh happ
 
 ## Two jobs
 
-`MODE` is required. Each job takes up to `LIMIT` sites (default 15, at most 50) and adds at most 10 pages to each, on desktop and mobile, until a site has 30. `SITE_CONCURRENCY` (1 to 3, default 1) captures that many sites at once; one site's pages are still taken one at a time. With others running, a site waits to start while `MIN_AVAILABLE_MIB` (default 1200) is not available (macOS counts inactive memory as used, so lower it there). The run record's `resources` holds the peak memory, CPU and load of the run. A site's round is not cut by its share of the run's time in a backfill; no page or site starts in the last 90 seconds of `WATCHDOG_MIN`.
+`MODE` is required. Each job takes up to `LIMIT` sites (default 15, at most 50) and adds at most 10 pages to each a visit, on desktop and mobile, until a site has 30; a backfill adds at most 10 pages in all to a site already held (`deepenFrom`, `FREE_EXTRA_PAGES`). `SITE_CONCURRENCY` (1 to 3, default 1) captures that many sites at once; one site's pages are still taken one at a time. With others running, a site waits to start while `MIN_AVAILABLE_MIB` (default 1200) is not available (macOS counts inactive memory as used, so lower it there). The run record's `resources` holds the peak memory, CPU and load of the run. A site's round is not cut by its share of the run's time in a backfill; no page or site starts in the last minute of `RUN_BUDGET_MIN` (without it, the last 90 seconds of `WATCHDOG_MIN`).
 
 | Mode | Label | Runs | Takes |
 |------|-------|------|-------|
@@ -43,7 +43,7 @@ The two jobs share one lock and one state folder. The 07:00 job waits for the lo
 
 ## Timing
 
-Measured on this Mac: 16 to 28 s per page and viewport (load, popups, scroll, shot, 3 s delay). A full visit is about 20 captures plus the links load and the pages opened and not kept: 6 to 10 minutes. Beyond the page kinds and empty pages a visit stops at its share of the run's time (`WATCHDOG_MIN` over the sites left), and a new site's first visit at 3 minutes. `SITE_BUDGET_MS` is 25 minutes per site (twice the slow case) and `WATCHDOG_MIN` is 270, so the 07:00 backfill, which waits at most 240 minutes from 07:00, always gets the lock before the 06:00 run's watchdog could end it (10:30).
+Measured on this Mac: 16 to 28 s per page and viewport (load, popups, scroll, shot, 3 s delay). A full visit is about 20 captures plus the links load and the pages opened and not kept: 6 to 10 minutes. A new site's visit stops opening the pages beyond the page kinds and empty pages at its share of the run's time and at 3 minutes. A backfill visit has no share: it ends at its 10 pages (or the 10 free pages the site has left), 25 minutes (`SITE_BUDGET_MS`, twice the slow case) or the run's end. With `RUN_BUDGET_MIN` set (the cloud run sets it to what is left of the day's 36 minutes) no page starts in the last minute and no site later, one clock for new and backfill; `WATCHDOG_MIN` (default 270, the Mac's jobs) only catches a hang, and the cloud run sets it 4 minutes past the budget. The 07:00 backfill on the Mac waits at most 240 minutes from 07:00, so it always gets the lock before the 06:00 run's watchdog could end it (10:30).
 
 ## Files
 

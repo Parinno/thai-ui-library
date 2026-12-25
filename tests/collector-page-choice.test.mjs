@@ -163,7 +163,8 @@ test('a visit to a known site takes the page kinds, the empty pages, then new la
   // the three product addresses share a layout: one is kept
   assert.equal(Object.keys(paths).filter((p) => p.startsWith('/catalog/')).length, 1);
   assert.deepEqual(Object.keys(entry.layouts).sort(), Object.keys(entry.kinds).sort());
-  assert.equal(entry.complete, false); // more was left than one visit takes
+  // the free choice is 10 more pages in all: the site had 1, took 10, and is closed though more was left
+  assert.deepEqual([entry.complete, entry.closedBy, entry.deepenFrom], [true, 'free-allowance', 1]);
 
   const names = Object.values(paths);
   assert.equal(new Set(names).size, 11);
@@ -187,4 +188,16 @@ test('a visit to a known site takes the page kinds, the empty pages, then new la
   // the forms are passed over for good
   assert.deepEqual(entry.tried.map((key) => key.slice(key.indexOf('/'))).filter((p) => /^\/[hij]\//.test(p)),
     ['/h/signup', '/i/claim', '/j/quote']);
+});
+
+// Intent: the order of rounds counts the layouts left to try, not the addresses (THUL-16 review): a thousand addresses of one
+// shape are the 2 pages the chooser may open of it.
+test('layouts left counts the tries each shape has left, not the addresses', () => {
+  const chooser = createPageChooser('https://x.co.th/', []);
+  for (let i = 0; i < 1000; i++) chooser.add(`https://x.co.th/news/article-${i}`, 3);
+  chooser.add('https://x.co.th/about/team', 3);
+  assert.equal(chooser.left(), 3, '2 of the news shape and 1 of the about shape');
+  chooser.next();
+  chooser.next();
+  assert.ok(chooser.left() >= 1);
 });

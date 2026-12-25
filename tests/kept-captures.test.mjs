@@ -40,7 +40,7 @@ async function listen(t, answer) {
 async function world(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kept-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const it = { dir, objects: new Map(), artifacts: [], zips: new Map(), downloads: 0, visits: 0, capAfterVisit: false };
+  const it = { dir, objects: new Map(), artifacts: [], zips: new Map(), downloads: 0, visits: 0, capAfterVisit: false, reads: new Map() };
 
   const sitePort = await listen(t, (req, res) => {
     if (req.url === '/robots.txt') { res.writeHead(404); return res.end(); }
@@ -71,6 +71,7 @@ async function world(t) {
     if (req.method === 'PUT') { it.objects.set(key, body); res.writeHead(200, { ETag: `"${md5(body)}"` }); return res.end(); }
     if (it.capAfterVisit && it.visits) return xml(res, 403, '<Error><Code>AccessDenied</Code><Message>Transaction (Class B) cap exceeded</Message></Error>');
     const bytes = it.objects.get(key);
+    if (req.method === 'GET') it.reads.set(key, (it.reads.get(key) ?? 0) + 1);
     if (!bytes) return xml(res, 404, '<Error><Code>NoSuchKey</Code></Error>');
     res.writeHead(200, { ETag: `"${md5(bytes)}"`, 'Content-Length': bytes.length });
     res.end(req.method === 'GET' ? bytes : undefined);
@@ -172,6 +173,22 @@ test('captures a refused publish keeps are published by the next run, once, with
   assert.equal(later.failed, false, later.stderr);
   assert.equal(it.downloads, downloads);
   assert.equal(it.json('published/library.json').screens.length, library.screens.length);
+});
+
+// Intent: issue #84, Backblaze's daily download cap: the live library.json, the largest object, is read once a run.
+test('a run downloads the live library from the bucket once', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
+  const it = await world(t);
+  const result = await it.run();
+  assert.equal(it.reads.get('published/library.json'), 1, result.stderr);
+});
+
+// Intent: the review of THUL-16, "merging is not permission": adding pages to sites already held starts only when the owner sets CAPTURE_DEEPEN.
+test('a live run adds no pages to old sites unless CAPTURE_DEEPEN is on', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
+  const it = await world(t);
+  const off = await it.run();
+  assert.match(`${off.stdout}${off.stderr}`, /adding pages to sites already held is off/);
+  const on = await it.run({ CAPTURE_DEEPEN: 'on' });
+  assert.doesNotMatch(`${on.stdout}${on.stderr}`, /adding pages to sites already held is off/);
 });
 
 test('captures are not kept once artifacts would pass the free storage', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {

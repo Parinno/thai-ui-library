@@ -1,7 +1,7 @@
 // Which sites a run takes.
 //   new:      queue hosts that are not in the ledger yet, in queue order
 //   backfill: ledger hosts that are not complete: the fewest rounds first, so every site has a round before any has a second;
-//             within a round, the site with the most addresses left to try (`moreToTry`, unknown counts as many), then the one holding
+//             within a round, the site with the most page slots left to try (`moreToTry`, unknown counts as many), then the one holding
 //             the fewest pages, then the least recently backfilled
 // A host in data/site-editions.tsv that was not yet captured from its address there goes before the queue in `new`, and is
 // never backfilled before that: its ledger entry points at the other pages.

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pickPages, SECONDARY_KINDS } from '../collector/page-capture.mjs';
 import { selectSites } from '../collector/select-sites.mjs';
-import { migrateLedger, entryAfterCapture, reopenCappedSites, MAX_IDLE_ROUNDS } from '../collector/ledger.mjs';
+import { migrateLedger, entryAfterCapture, reopenCappedSites, pagesToAdd, FREE_EXTRA_PAGES, MAX_IDLE_ROUNDS } from '../collector/ledger.mjs';
 
 const HOME = 'https://www.example.co.th/';
 const link = (path, text, inNav = true) => ({ href: `https://www.example.co.th${path}`, text, inNav });
@@ -225,18 +225,46 @@ test('a site that gives nothing for 3 backfills in a row is closed, and one page
   assert.deepEqual([entry.complete, entry.closedBy], [true, 'idle']);
 });
 
+// A visit cut short by the clock says nothing about the site, so it is not one of the idle rounds that close it.
+test('a visit stopped by time that took nothing is not an idle round', () => {
+  const start = { capturedOn: '2026-11-01', out: '/c', runId: 'r', kinds: { home: 'h' }, complete: false, idleRounds: MAX_IDLE_ROUNDS - 1 };
+  const visit = (interrupted) => entryAfterCapture(start, { today: '2026-11-02', out: '/c', runId: 'r', captured: {}, complete: false, interrupted, backfill: true });
+  assert.deepEqual([visit(true).idleRounds, visit(true).complete], [MAX_IDLE_ROUNDS - 1, false]);
+  assert.deepEqual([visit(false).idleRounds, visit(false).complete], [MAX_IDLE_ROUNDS, true]);
+});
+
+// Intent: the captain's free-10 choice, "เพิ่มเว็บละไม่เกิน 10 หน้า": more pages in all for a site, not 10 for every visit.
+test('a site is offered 10 more pages in all, counted from the depth it had when deepening began, and never past 30', () => {
+  const kinds = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, `u${i}`]));
+  assert.equal(FREE_EXTRA_PAGES, 10);
+  assert.equal(pagesToAdd({ kinds: kinds(12) }, 10), 10, 'not yet deepened: starts from what it holds');
+  assert.equal(pagesToAdd({ kinds: kinds(12) }, 4), 4, 'a visit may be smaller');
+  assert.equal(pagesToAdd({ kinds: kinds(17), deepenFrom: 12 }, 10), 5, '5 of the 10 are used');
+  assert.equal(pagesToAdd({ kinds: kinds(22), deepenFrom: 12 }, 10), 0);
+  assert.equal(pagesToAdd({ kinds: kinds(25), deepenFrom: 25 }, 10), 5, 'the ceiling of 30 is the other limit');
+  assert.equal(pagesToAdd({ kinds: kinds(30), deepenFrom: 30 }, 10), 0);
+  // the depth is fixed by the first backfill and not moved by later ones
+  const first = entryAfterCapture({ capturedOn: '2026-11-01', out: '/c', runId: 'r', kinds: kinds(12), complete: false }, { today: '2026-11-02', out: '/c', runId: 'r', captured: { a: 'u', b: 'v' }, complete: false, backfill: true });
+  const second = entryAfterCapture(first, { today: '2026-11-03', out: '/c', runId: 'r', captured: { c: 'w' }, complete: false, backfill: true });
+  assert.deepEqual([first.deepenFrom, second.deepenFrom], [12, 12]);
+  assert.equal(pagesToAdd(second, 10), 7);
+});
+
 test('the sites the limit of 3 backfills closed are opened once; a site closed for a reason is left shut', () => {
   const kinds = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, `u${i}`]));
   const ledger = {
     'capped.co.th': { capturedOn: '2026-11-01', kinds: kinds(12), complete: true, backfillRuns: 3 },
+    // closed by a visit that found no new layout, before the reason was kept: not the limit's doing
+    'closed-on-first-capture.co.th': { capturedOn: '2026-11-01', kinds: kinds(7), complete: true },
+    'closed-by-first-backfill.co.th': { capturedOn: '2026-11-01', kinds: kinds(9), complete: true, backfillRuns: 1 },
     'no-reason-full.co.th': { capturedOn: '2026-11-01', kinds: kinds(30), complete: true, backfillRuns: 1 },
     'shut-for-a-reason.co.th': { capturedOn: '2026-11-01', kinds: kinds(12), complete: true, closedBy: 'no-new-layout', backfillRuns: 5 },
     'open.co.th': { capturedOn: '2026-11-01', kinds: kinds(4), complete: false, backfillRuns: 2 },
   };
   const { ledger: next, reopened } = reopenCappedSites(ledger, '2026-12-27');
   assert.equal(reopened, 1);
-  assert.deepEqual(next['capped.co.th'], { ...ledger['capped.co.th'], complete: false, backfillRuns: 0, idleRounds: 0, earlierBackfillRuns: 3, reopenedOn: '2026-12-27' });
-  for (const host of ['no-reason-full.co.th', 'shut-for-a-reason.co.th', 'open.co.th']) assert.deepEqual(next[host], ledger[host]);
+  assert.deepEqual(next['capped.co.th'], { ...ledger['capped.co.th'], complete: false, backfillRuns: 0, idleRounds: 0, deepenFrom: 12, earlierBackfillRuns: 3, reopenedOn: '2026-12-27' });
+  for (const host of ['closed-on-first-capture.co.th', 'closed-by-first-backfill.co.th', 'no-reason-full.co.th', 'shut-for-a-reason.co.th', 'open.co.th']) assert.deepEqual(next[host], ledger[host]);
   assert.equal(reopenCappedSites(next, '2026-12-28').reopened, 0, 'a second opening changes nothing');
 });
 

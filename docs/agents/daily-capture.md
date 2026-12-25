@@ -28,7 +28,7 @@ The Grok Bot routines are retired (Parin decided 2026-11-07). launchd owns both 
 
 - **Daily 06:00 Asia/Bangkok**, `MODE=new`, **15** sites from the queue that are not in the ledger — launchd `com.parin.thai-ui-library.collector`
 - **Daily 07:00 Asia/Bangkok**, `MODE=backfill`, **15** ledger hosts that are not complete — launchd `com.parin.thai-ui-library.collector-backfill`; waits for the 06:00 run to finish (up to 4 h)
-- A visit adds at most 10 pages to a site, and a site keeps at most 30, desktop and mobile, and a site stays open for later backfills until it is full or has no new layout. Which pages, and the ledger format: `collector/README.md`. On GitHub the same capture runs in the Capture workflow, with sites captured side by side and the day's 36 minutes split between new sites and added pages (`SPEC.md`, The run).
+- A visit adds at most 10 pages to a site, and a site keeps at most 30, desktop and mobile. On GitHub a site already in the library gets at most 10 more pages in all (the free choice), and only when the repository variable `CAPTURE_DEEPEN` is `on`; on the Mac a site stays open for later backfills until it is full, has no new layout or has taken 10 more pages than it had when deepening began. Which pages, and the ledger format: `collector/README.md`. On GitHub the same capture runs in the Capture workflow, with sites captured side by side and the day's 36 minutes split between new sites and added pages (`SPEC.md`, The run).
 - **Weekly Mon 10:00 Asia/Bangkok** seed refresh — launchd `com.parin.thai-ui-library.seed-refresh`; logs in `~/thai-ui-library-collector/logs/seed-refresh.{out,err}.log`
 
 ## Weekly seed refresh
@@ -59,7 +59,7 @@ To take chosen sites, list their URLs one per line in a file and pass it as `QUE
 1. Clamps `LIMIT` to 50 (default 15). `MODE` must be `new` or `backfill`.
 2. Exits 1 if free disk on `~/thai-ui-library-data` is under `MIN_FREE_GB` (default 20). Checked again before each site; a run stops early when it drops below.
 3. Exits 4 if another live process holds the lock; `backfill` first waits up to 4 h for it. A lock whose pid is dead is removed and taken over.
-4. `new`: walks the queue in order and takes the first `LIMIT` hosts that are not in the blocklist, quarantine, ledger, or today's `results.json`. `backfill`: takes the first `LIMIT` incomplete ledger hosts, fewest backfills first, then the most addresses left to try (every site has a round before any has a second). The ledger is keyed by host, so the weekly seed refresh can rewrite or re-order the queue. When every host is done the run exits 3 (`empty`).
+4. `new`: walks the queue in order and takes the first `LIMIT` hosts that are not in the blocklist, quarantine, ledger, or today's `results.json`. `backfill`: takes the first `LIMIT` incomplete ledger hosts, fewest backfills first, then the most page slots left to try (every site has a round before any has a second). The ledger is keyed by host, so the weekly seed refresh can rewrite or re-order the queue. When every host is done the run exits 3 (`empty`).
 5. Reads the site's `robots.txt` before any page. One that cannot be read, or that disallows the home page, closes the site: no page is opened.
 6. After each site, writes `results.json`, then adds the host to the ledger or records why it failed. Which failures are a strike and which quarantine the host at once: `collector/README.md`, Status. A failed host is skipped for the rest of the day and, unless quarantined, retried on a later day.
 

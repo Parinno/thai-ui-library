@@ -11,19 +11,20 @@ const THAI = 'ธนาคารยินดีให้บริการท่
 export const pathsOf = (count) => Array.from({ length: count }, (_, id) => ({ id, path: `/${SECTIONS[id % 3]}/${'pq'[id % 2]}${lettersOf(id)}` }));
 
 // `id` -1 is the home page, which links to every page; -2 is the not-found page, which links to the home page. Class names carry the id in letters, so no two pages share a layout.
-function pageBody(id, pages) {
+function pageBody(id, pages, extraLinks = []) {
   const tag = id === -1 ? 'zz' : id === -2 ? 'nf' : lettersOf(id);
   const blocks = ['a', 'b', 'c', 'd'].map((part) => `<div class="blk${tag}${part}" style="height:320px;border:1px solid #888;margin:8px"><p>${THAI.repeat(4)}</p></div>`);
-  const links = id === -2 ? '<li><a href="/">กลับหน้าแรก</a></li>' : id < 0 ? pages.map(({ path, id: n }) => `<li><a href="${path}">หน้าที่ ${lettersOf(n)}</a></li>`).join('') : '';
+  const links = id === -2 ? '<li><a href="/">กลับหน้าแรก</a></li>' : id < 0 ? [...extraLinks, ...pages.map(({ path, id: n }) => ({ href: path, text: `หน้าที่ ${lettersOf(n)}` }))].map(({ href, text }) => `<li><a href="${href}">${text}</a></li>`).join('') : '';
   return `<!doctype html><html lang="th"><meta charset="utf-8"><title>${id === -1 ? 'หน้าแรก' : `หน้า ${tag}`}</title><h1>หน้า ${tag}</h1>${blocks.join('')}<ul>${links}</ul>`;
 }
 
 // hosts: names under .localhost. delayMs: how long each page takes to answer, so overlapping loads are seen as overlapping.
 // Returns { origin(host), asked, opened, maxAtOnce, maxPerHost }:
-//   asked      [{ host, path, at }] every page request, in order
+//   asked      [{ host, path, at, done }] every page request, in order: when it came and when its answer was sent
 //   maxAtOnce  most page requests being answered at the same moment, over all hosts
 //   maxPerHost the same for the busiest single host
-export async function startThaiSites(t, { count = 0, delayMs = 0 } = {}) {
+// extraLinks: [{ href, text }] the home page links to first, such as a link named like a page kind.
+export async function startThaiSites(t, { count = 0, delayMs = 0, extraLinks = [] } = {}) {
   const pages = pathsOf(count);
   const known = new Map(pages.map((p) => [p.path, p.id]));
   const asked = [];
@@ -35,7 +36,9 @@ export async function startThaiSites(t, { count = 0, delayMs = 0 } = {}) {
     if (path === '/robots.txt') { res.writeHead(200); return res.end('User-agent: *\nAllow: /\n'); }
     const isPage = path === '/' || known.has(path) || path === '/this-page-does-not-exist';
     if (!isPage) { res.writeHead(404); return res.end(); }
-    asked.push({ host, path, at: Date.now() });
+    const request = { host, path, at: Date.now(), done: null };
+    asked.push(request);
+    res.on('finish', () => { request.done = Date.now(); });
     live.all++;
     live.perHost.set(host, (live.perHost.get(host) ?? 0) + 1);
     seen.maxAtOnce = Math.max(seen.maxAtOnce, live.all);
@@ -45,7 +48,7 @@ export async function startThaiSites(t, { count = 0, delayMs = 0 } = {}) {
       // the not-found page is a designed one: it has links, as a real site's does
       const id = path === '/' ? -1 : known.get(path) ?? -2;
       res.writeHead(known.has(path) || path === '/' ? 200 : 404, { 'content-type': 'text/html' });
-      res.end(pageBody(id, pages));
+      res.end(pageBody(id, pages, extraLinks));
     }, delayMs);
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
