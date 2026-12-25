@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { addressKey, capture, classifyBlock } from '../collector/page-capture.mjs';
 import { jpegSize } from '../src/capture-ingest.mjs';
+import './support/fast-collector.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PAGES = path.join(REPO, 'tests/fixtures/pages');

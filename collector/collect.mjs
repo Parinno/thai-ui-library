@@ -27,13 +27,14 @@
 //   PUBLIC_DNS         servers asked whose fault a site's silence is, comma-separated (default 1.1.1.1,8.8.8.8)
 //   PLAYWRIGHT_DIR     folder with node_modules/playwright (default: ~/thai-ui-library-data/tooling)
 //   COLLECTOR_VERSION  deployed commit, copied into each run record
+//   COLLECTOR_PAUSE_SCALE  share of each pause the collector takes, 0 to 1 (default 1); tests only, see tests/support/fast-collector.mjs
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DELAY_MS, sleep, robotsAllows, capture, isBlocked, classifyBlock, blockReason, pickPages, addressKey } from './page-capture.mjs';
+import { DELAY_MS, pause, sleep, robotsAllows, capture, isBlocked, classifyBlock, blockReason, pickPages, addressKey } from './page-capture.mjs';
 import { cartLink, createPageChooser, pageName, sitemapUrls } from './page-chooser.mjs';
 import { entryAfterCapture, migrateLedger, readResultsFile } from './ledger.mjs';
 import { selectSites } from './select-sites.mjs';
@@ -47,7 +48,8 @@ const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
 const MAX_SITES_PER_RUN = 50;
 const HARD_FAILS_BEFORE_QUARANTINE = 3;
 const TRANSIENT_RETRIES = 2; // so at most 3 attempts at a desktop home
-const RETRY_BACKOFF_MS = [10_000, 30_000];
+// Pauses before the 1st and 2nd retry of a transient error.
+const RETRY_BACKOFF_MS = [pause(10_000), pause(30_000)];
 const DEFAULT_LIMIT = 15;
 const SITE_BUDGET_MS = 25 * 60_000; // a visit is about 20 page captures; see collector/README.md for the timings behind this
 const PAGES_PER_VISIT = 10;
