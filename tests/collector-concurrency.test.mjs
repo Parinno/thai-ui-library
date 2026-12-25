@@ -103,6 +103,17 @@ describe('sites captured side by side', { concurrency: 1 }, () => {
     assert.equal(run.counts.captured, HOSTS.length);
   });
 
+  // Intent: the review of THUL-16, "one end for the whole run": work still going at the absolute stop time is ended there, and the
+  // sites finished by then are kept, whole.
+  test('a run still working at its absolute stop time ends there and keeps the sites it finished', async (t) => {
+    const { origin } = await startThaiSites(t, { count: 0, delayMs: 2500 });
+    const startedAt = Date.now();
+    const { run, ledger } = await collectNew(t, origin, { MIN_AVAILABLE_MIB: '0', WATCHDOG_AT: String(startedAt + 30_000) });
+    assert.ok(Date.now() - startedAt < 55_000, 'the run went on past its stop time');
+    assert.match(String(run.reason ?? run.stopReason ?? run.status), /watchdog/);
+    assert.ok(Object.keys(ledger).length < HOSTS.length, 'the run was not cut');
+  });
+
   // Intent: the review of THUL-16, failure isolation: one site that refuses must not cost the others their capture.
   test('a site that refuses does not stop the sites captured beside it', async (t) => {
     const { origin } = await startThaiSites(t, { count: 0, refuseHosts: ['bravo'] });

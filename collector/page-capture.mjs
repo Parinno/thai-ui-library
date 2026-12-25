@@ -397,21 +397,26 @@ const BLANK_RETRY_WAIT_MS = 5000;
 // first, for a site that remembers the language asked for there in a cookie. enterCover is the site's robots.txt rules: a home
 // page that is only a cover with an enter control is then read from the page behind it.
 export async function capture(browser, url, vpName, pageKind, opts = {}) {
-  const ctx = await browser.newContext({ ...VIEWPORTS[vpName], ...THAI });
-  opts.onContext?.(ctx);
   const rec = { site: opts.site ?? slug(url), url, viewport: vpName, pageKind, ...(opts.emptyPage && { emptyPage: opts.emptyPage }) };
   const vendors = new Set();
   const t0 = Date.now();
   const limit = opts.timeLimitMs ?? PAGE_TIME_LIMIT_MS;
   let timer;
   const overTime = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`page time limit: ${limit / 1000}s`)), limit); });
+  let ctx;
   try {
+    // the limit also covers opening the context: a slow browser start must not run past the caller's end
+    const opening = browser.newContext({ ...VIEWPORTS[vpName], ...THAI });
+    opening.then((opened) => { ctx = opened; opts.onContext?.(opened); }, () => {});
+    await Promise.race([opening, overTime]);
     await Promise.race([capturePage(ctx, url, vpName, pageKind, opts, rec, vendors), overTime]);
   } catch (e) { rec.error = e.message.split('\n')[0]; }
   clearTimeout(timer);
   // a copy: work abandoned at the time limit may still write to rec until the context is gone
   const done = { ...rec, vendors: [...vendors], msTotal: Date.now() - t0 };
-  await waitAtMost(ctx.close().catch(() => {}), 10000);
+  // closing is paid out of what the limit leaves, up to 10 seconds; a context still closing goes down with the browser
+  const closeMs = Math.min(10000, Math.max(0, limit - (Date.now() - t0)));
+  if (ctx) await waitAtMost(ctx.close().catch(() => {}), closeMs);
   return done;
 }
 

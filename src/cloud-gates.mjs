@@ -25,7 +25,7 @@ export const MIN_BACKFILL_MINUTES = 4;
 // The backfill without deepening took this long, as before.
 export const LEGACY_BACKFILL_MINUTES = 12;
 // The collector's hard stop comes this long after its time budget ends, for the page being taken at that moment.
-export const WATCHDOG_GRACE_MINUTES = 4;
+export const WATCHDOG_GRACE_MINUTES = 1;
 
 export const SKIP_IF_PUBLISHED_WITHIN_HOURS = 18;
 // A private repository on a Free plan includes 2,000 Linux minutes a month, shared with CI.
@@ -116,6 +116,16 @@ export function alertDue({ publishedAt, comments, now, afterHours = ALERT_AFTER_
 // used, and a site that lost no page keeps its state, a closed site included. A page one of whose sizes was recorded stays:
 // the library lists it. A site left with nothing at all is dropped, so it is taken as a new site again.
 // `taken` maps each shot file the run made to the address its shot ended on, which a redirect makes differ from the one asked for.
+// What the run did before deepening: every host with a shot that was not recorded gets its earlier entry back.
+export function forgetFailedHostsAsBefore(ledger, before, files) {
+  const next = { ...ledger };
+  for (const host of new Set(files.map((file) => file.split('__')[0]))) {
+    if (before[host]) next[host] = before[host];
+    else delete next[host];
+  }
+  return next;
+}
+
 export function forgetFailedHosts(ledger, before, files, taken = new Map(files.map((file) => [file, null]))) {
   const next = { ...ledger };
   const lostPages = new Map();
@@ -131,7 +141,9 @@ export function forgetFailedHosts(ledger, before, files, taken = new Map(files.m
     const lost = pages.filter(({ kind }) => entry.kinds?.[kind] && before[host]?.kinds?.[kind] !== entry.kinds[kind]);
     if (!lost.length) continue;
     const kinds = new Set(lost.map((page) => page.kind));
-    const gone = new Set(lost.flatMap((page) => [entry.kinds[page.kind], ...page.sizes.map((shot) => taken.get(shot))]).filter(Boolean));
+    // Only an address this run added, in the size that lost its page, goes: one the library held before stays known.
+    const addedHere = (size) => new Set(lost.flatMap((page) => page.sizes.filter((shot) => shot.endsWith(`__${size}.jpg`)).flatMap((shot) => [taken.get(shot), entry.kinds[page.kind]]))
+      .filter((url) => url && !before[host]?.addresses?.[size]?.includes(url)));
     const keptKinds = Object.fromEntries(Object.entries(entry.kinds).filter(([kind]) => !kinds.has(kind)));
     if (!Object.keys(keptKinds).length) {
       if (before[host]) next[host] = before[host]; else delete next[host];
@@ -142,7 +154,7 @@ export function forgetFailedHosts(ledger, before, files, taken = new Map(files.m
       ...rest,
       kinds: keptKinds,
       ...(entry.layouts && { layouts: Object.fromEntries(Object.entries(entry.layouts).filter(([kind]) => !kinds.has(kind))) }),
-      ...(entry.addresses && { addresses: Object.fromEntries(Object.entries(entry.addresses).map(([size, list]) => [size, list.filter((url) => !gone.has(url))])) }),
+      ...(entry.addresses && { addresses: Object.fromEntries(Object.entries(entry.addresses).map(([size, list]) => [size, list.filter((url) => !addedHere(size).has(url))])) }),
       complete: false,
     };
   }

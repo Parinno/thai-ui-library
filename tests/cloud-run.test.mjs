@@ -11,7 +11,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { clearTrialLeftovers, commitRun, loadState, lossProblem, movePointer, pruneSets, readPointer, saveSet, manifestOf, setIdOf, KEPT_SETS } from '../src/cloud-state.mjs';
-import { ALERT_MARKER, STORAGE_WARN_BYTES, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, alertDue, backfillMinutes, collectorEnv, describeCollectorRun, forgetFailedHosts, minutesOfJobs, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, CAPTURE_MINUTES, hasTrialHeadroom, seedRefreshDue, skipReason, storageWarningDue, MONTHLY_MINUTE_LIMIT, WATCHDOG_GRACE_MINUTES, minutesSpentToday, bangkokDay } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, STORAGE_WARN_BYTES, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, alertDue, backfillMinutes, collectorEnv, describeCollectorRun, forgetFailedHosts, forgetFailedHostsAsBefore, minutesOfJobs, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, CAPTURE_MINUTES, hasTrialHeadroom, seedRefreshDue, skipReason, storageWarningDue, MONTHLY_MINUTE_LIMIT, WATCHDOG_GRACE_MINUTES, minutesSpentToday, bangkokDay } from '../src/cloud-gates.mjs';
 import { countDownloads, describeDownloads } from '../src/download-tally.mjs';
 import { createB2Storage, md5Of } from '../src/storage.mjs';
 import { setWriter, writerOf, MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW } from '../src/writer.mjs';
@@ -234,7 +234,8 @@ test('a shot that could not be recorded leaves only its own page to be taken aga
     'new.test': { kinds: { home: 'h' } },
     'fine.test': { kinds: { home: 'h' } },
   };
-  const next = forgetFailedHosts(after, before, ['old.test__fund__mobile.jpg', 'new.test__home__desktop.jpg']);
+  const taken = new Map([['old.test__fund__desktop.jpg', 'f'], ['old.test__fund__mobile.jpg', 'f'], ['new.test__home__desktop.jpg', 'h']]);
+  const next = forgetFailedHosts(after, before, ['old.test__fund__desktop.jpg', 'old.test__fund__mobile.jpg', 'new.test__home__desktop.jpg'], taken);
   assert.deepEqual(next['old.test'], { kinds: { home: 'h', shop: 's' }, layouts: { home: 'a', shop: 'c' }, addresses: { desktop: ['h', 's'], mobile: ['h', 's'] }, complete: false });
   assert.equal('new.test' in next, false);
   assert.deepEqual(next['fine.test'], after['fine.test']);
@@ -251,6 +252,27 @@ test('a page that lost one of its two shots stays, and one that lost every shot 
   assert.deepEqual(Object.keys(next['a.test'].kinds), ['home', 'fund']);
   assert.deepEqual(next['a.test'].addresses, { desktop: ['h', 'f'], mobile: ['h', 'f'] }, 'the redirect destination went too');
   assert.equal(next['a.test'].complete, false);
+});
+
+// Intent: no page already held is taken again, and a lost page frees only what this run added (THUL-16 review).
+test('a lost page keeps the address the library already held for the other size', () => {
+  const before = { 'a.test': { kinds: { home: 'h' }, addresses: { desktop: ['h', 'held'], mobile: ['h'] }, complete: false } };
+  const entry = { kinds: { home: 'h', promo: 'held-or-new' }, addresses: { desktop: ['h', 'held'], mobile: ['h', 'held'] }, complete: true, closedBy: 'free-allowance' };
+  // the new page's mobile shot ended on an address held at desktop size only; neither of its shots was recorded
+  const taken = new Map([['a.test__promo__desktop.jpg', 'new-desktop'], ['a.test__promo__mobile.jpg', 'held']]);
+  const next = forgetFailedHosts({ 'a.test': { ...entry, addresses: { desktop: ['h', 'held', 'new-desktop'], mobile: ['h', 'held'] } } }, before, ['a.test__promo__desktop.jpg', 'a.test__promo__mobile.jpg'], taken);
+  assert.deepEqual(next['a.test'], before['a.test'], 'the visit leaves the ledger as it was, held addresses included');
+  const partial = forgetFailedHosts({ 'a.test': { kinds: { home: 'h', fund: 'f', promo: 'p' }, addresses: { desktop: ['h', 'held', 'f', 'p'], mobile: ['h', 'f', 'held'] }, complete: true } },
+    { 'a.test': { kinds: { home: 'h', fund: 'f' }, addresses: { desktop: ['h', 'held', 'f'], mobile: ['h', 'f'] } } }, ['a.test__promo__desktop.jpg', 'a.test__promo__mobile.jpg'],
+    new Map([['a.test__promo__desktop.jpg', 'p'], ['a.test__promo__mobile.jpg', 'held']]));
+  assert.deepEqual(partial['a.test'].addresses, { desktop: ['h', 'held', 'f'], mobile: ['h', 'f'] }, 'held stays at desktop size, the mobile copy this run added goes');
+});
+
+test('with deepening off a lost shot puts the host back as before', () => {
+  const before = { 'old.test': { kinds: { home: 'h' }, complete: true } };
+  const after = { 'old.test': { kinds: { home: 'h', fund: 'f' } }, 'new.test': { kinds: { home: 'h' } }, 'fine.test': { kinds: { home: 'h' } } };
+  const next = forgetFailedHostsAsBefore(after, before, ['old.test__fund__mobile.jpg', 'new.test__home__desktop.jpg']);
+  assert.deepEqual(next, { 'old.test': before['old.test'], 'fine.test': { kinds: { home: 'h' } } });
 });
 
 test('a site that lost no page keeps its closed state', () => {
@@ -721,7 +743,7 @@ test('the minutes marked for today come off the day, and another Bangkok day sta
 
 test('the collector gets the run budget and a hard stop that comes after it', () => {
   const settings = collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'new', limit: 12, deadlineAt: 1_000_000, watchdogMin: 20 + WATCHDOG_GRACE_MINUTES });
-  assert.deepEqual([settings.RUN_DEADLINE_AT, settings.WATCHDOG_AT, settings.WATCHDOG_MIN], ['1000000', String(1_000_000 + WATCHDOG_GRACE_MINUTES * 60_000), '24']);
+  assert.deepEqual([settings.RUN_DEADLINE_AT, settings.WATCHDOG_AT, settings.WATCHDOG_MIN], ['1000000', String(1_000_000 + WATCHDOG_GRACE_MINUTES * 60_000), String(20 + WATCHDOG_GRACE_MINUTES)]);
   assert.deepEqual([settings.DEEPEN, collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'backfill', limit: 5, watchdogMin: 10, deepen: true }).DEEPEN], ['off', 'on']);
   assert.equal('RUN_DEADLINE_AT' in collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'new', limit: 12, watchdogMin: 40 }), false);
 });

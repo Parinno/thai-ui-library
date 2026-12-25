@@ -189,8 +189,8 @@ test('a collector run takes a redirected twin once, and takes no probe or second
   assert.deepEqual(results.map((r) => `${r.pageKind} ${r.viewport} ${r.shot}`), [
     'home desktop ok', 'home mobile ok',
     'contact desktop ok', 'contact mobile ok',
-    // the other size of a page already taken is not loaded; the server's bare 404 is not a designed page
-    'about desktop duplicate', 'not-found desktop blocked',
+    // /contact ended on /about, so /about is known and is not loaded at all; the server's bare 404 is not a designed page
+    'not-found desktop blocked',
   ]);
   assert.deepEqual(fs.readdirSync(path.join(run, 'out/shots')).sort(), [
     '127.0.0.1__contact__desktop.jpg', '127.0.0.1__contact__mobile.jpg',
@@ -289,4 +289,27 @@ test('a collector run captures a cover site from the page behind it at both size
     ]);
     assert.equal(fs.existsSync(path.join(run, 'state/hard-fails.json')), false);
   } finally { site.closeAllConnections(); site.close(); }
+});
+
+// Intent: a capture ends inside the time its caller gives it, opening and closing its browser context included (THUL-16 review,
+// the 36-minute daily budget). A context that is slow to open or to close must not carry the capture past that time.
+test('a capture whose context opens and closes slowly still ends inside its time limit', async () => {
+  const slow = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const opens = { ctx: null };
+  const browser = {
+    newContext: async () => { await slow(600); opens.ctx = { close: () => slow(5000), addInitScript: () => slow(60_000), on() {} }; return opens.ctx; },
+  };
+  const started = Date.now();
+  const record = await capture(browser, 'http://127.0.0.1:9/', 'desktop', 'home', { timeLimitMs: 1000 });
+  const took = Date.now() - started;
+  assert.match(record.error, /page time limit/);
+  assert.ok(took < 1500, `the capture took ${took} ms for a limit of 1000 ms`);
+});
+
+test('a capture whose context never opens ends at its time limit with an error', async () => {
+  const browser = { newContext: () => new Promise(() => {}) };
+  const started = Date.now();
+  const record = await capture(browser, 'http://127.0.0.1:9/', 'mobile', 'home', { timeLimitMs: 500 });
+  assert.match(record.error, /page time limit/);
+  assert.ok(Date.now() - started < 1200);
 });

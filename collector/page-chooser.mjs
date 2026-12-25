@@ -145,10 +145,10 @@ async function readSitemap(url) {
 }
 
 // Page addresses from the sitemaps robots.txt names (or the two usual places), following an index into a few of its files.
-export async function sitemapUrls(origin, rules, delayMs = DELAY_MS) {
+export async function sitemapUrls(origin, rules, delayMs = DELAY_MS, until = Infinity) {
   const queue = rules.sitemaps?.length ? [...rules.sitemaps] : [`${origin}/sitemap.xml`, `${origin}/sitemap_index.xml`];
   const pages = [];
-  for (let read = 0; read < MAX_SITEMAP_FILES && queue.length; read++) {
+  for (let read = 0; read < MAX_SITEMAP_FILES && queue.length && Date.now() < until; read++) {
     if (read) await sleep(delayMs);
     const file = queue.shift();
     let xml = '';
