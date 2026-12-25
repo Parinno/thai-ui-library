@@ -37,6 +37,7 @@ The two jobs share one lock and one state folder. The 07:00 job waits for the lo
 - A page that scrolls inside a container, not the document, is grown to the container's height. This happens only when the document does not scroll (at most 1.3 viewports) and the container is on screen, so a slide-out menu parked off screen stays closed.
 - A page whose final address the site already has at that size is not shot (`shot: duplicate`).
 - A shot with a blank Section (at least 97% one colour, at most 0.2% ink) is taken once more after 5 s. If every Section is still blank the file is deleted (`shot: blank`). Partly blank shots are kept; publish leaves their blank Sections out.
+- After the last shot the page is read again. If it now shows the browser's own error page or Next.js's built-in error screen, the file is deleted (`shot: load-error`, and `loadError` names the screen). It is a transient failure, below.
 - One page load has 90 s in all, then it is recorded with an error.
 
 ## Timing
@@ -71,7 +72,7 @@ Each run writes `<state>/runs/<runId>.json` (plus `<runId>.log`), updates `<stat
 
 If a run is killed with no chance to clean up, its record stays `running`. The next run that gets the lock marks it `failure` with reason `abandoned`.
 
-Denied (401, 403, 407, 429, 451, a block or challenge page, or robots.txt disallowing the home page): the collector stops that site, takes no retry, and quarantines the host. A `robots.txt` that answers 5xx closes the site too, and so does one that does not answer at the domain or at `www.`, but that counts as a transient strike, not a denial. A new site that fails for any other reason than a denial or a near-empty page, or that opens in another language outside `.th`, is first looked for at its Thai address; without one it gets a strike (`SPEC.md`, Capture). Transient (network error, timeout, 5xx): it retries at most twice, after 10 s and then 30 s, then records a strike. A host is quarantined on its third strike. A failure of this computer's own DNS or connection is not a strike; `SPEC.md` (Capture) says how the collector tells.
+Denied (401, 403, 407, 429, 451, a block or challenge page, or robots.txt disallowing the home page): the collector stops that site, takes no retry, and quarantines the host. A `robots.txt` that answers 5xx closes the site too, and so does one that does not answer at the domain or at `www.`, but that counts as a transient strike, not a denial. A new site that fails for any other reason than a denial or a near-empty page, or that opens in another language outside `.th`, is first looked for at its Thai address; without one it gets a strike (`SPEC.md`, Capture). Transient (network error, timeout, 5xx, or a load error screen with any status): it retries at most twice, after 10 s and then 30 s, then records a strike. A host is quarantined on its third strike. A failure of this computer's own DNS or connection is not a strike; `SPEC.md` (Capture) says how the collector tells.
 
 ## Run by hand
 

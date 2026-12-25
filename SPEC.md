@@ -33,7 +33,7 @@ flowchart TD
   address -->|yes| pick
   address -->|no| strike["strike<br/>nothing is captured"]
   pick["pages of one visit, at most 10:<br/>home, page kinds, not-found, empty cart,<br/>then links with a new address shape"]
-  pick --> shot{"each page shot:<br/>address new for the site,<br/>layout under 75% like a kept one,<br/>not wholly blank?"}
+  pick --> shot{"each page shot:<br/>address new for the site,<br/>layout under 75% like a kept one,<br/>not wholly blank,<br/>not an error screen?"}
   shot -->|no| dropped["no shot kept<br/>results.json says why"]
   new -->|"none of 5 or more taken"| alert
   new --> backfill["collector, MODE=backfill<br/>12 sites, 12 min"]
@@ -165,6 +165,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 - A page whose final address the site already has at that size is not shot again (`shot: duplicate`). The ledger keeps those addresses.
 - A page that scrolls inside a container instead of the document is grown to the container's height, only when the document itself does not scroll and the container is on screen, so parked menus stay closed.
 - After a shot, each Section it would be cut into is checked. A blank one is at least 97% one colour with at most 0.2% ink (`src/blank-section.mjs`). If any is blank the page is shot once more after 5 s. A shot that is still wholly blank is deleted (`shot: blank`).
+- After the last shot the page is read again. A shot of the browser's own error page or of Next.js's built-in error screen (`<html id="__next_error__">`, or its pages router's "Application error: a client-side exception has occurred") is deleted (`shot: load-error`; `loadError` says which), whatever the status: the screen can replace a page that read well when a script fails during the scroll or the shot. It is a transient failure. A new site's desktop home is loaded again up to twice, 10 s and then 30 s later, and then the site gets a strike; any other page counts as failed, so the site is not complete and a later backfill tries it again.
 - Only one collector holds `state/capture-batch.lock` at a time. The workflow runs new, then backfill.
 - A `robots.txt` that answers 5xx, or that gives no answer at the domain or at `www.`, closes that address: no page is loaded from it. It counts as a transient hard fail (a strike), not a denial; a backfill host gets no strike. A missing `robots.txt` (4xx) allows everything.
 - The weekly refresh queues a site by its domain alone. When the domain gives no answer (no address, no connection, a bad certificate or a timeout), the collector asks `www.` of the same domain, and if that answers, the site is captured from there under the `robots.txt` it finds there (`collector/site-address.mjs`). Any HTTP status is an answer, so a refusal or a server error on the domain never sends the collector to `www.`.
@@ -230,6 +231,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 | Single writer | Only the side named in `published/writer.json` writes, and none when the state does not go with the live library |
 | Shrinking library | No publish when more than 2% of entries would disappear beyond the blocklist |
 | Empty Screens | A wholly blank shot is not kept, and blank Sections are not listed |
+| Error screens | A shot of the browser's error page or Next.js's built-in error screen is not kept |
 | Hung page | 90 s per page load |
 | Bad host | A refusal or 3 hard fails puts a host on the runner's Thai-connection list |
 | Unwanted content | Adult, gambling and piracy sites are skipped before cutting (the exclusion check) |
