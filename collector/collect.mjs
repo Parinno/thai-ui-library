@@ -110,7 +110,8 @@ const WATCHDOG_AT = Number(process.env.WATCHDOG_AT) || null;
 // a page and its pause take about this long, so none is opened with less than this left
 const PAGE_RESERVE_MS = 200_000; // two captures of 90 s and their pauses
 // A capture's own limit never runs past the end: opening its context and closing it are paid out of the same limit.
-const limitBefore = (end) => !DEEPEN ? PAGE_TIME_LIMIT_MS : Math.min(PAGE_TIME_LIMIT_MS, Math.max(1000, end - Date.now()));
+// Without deepening no limit is given, so a capture keeps the timing it had before.
+const limitBefore = (end) => !DEEPEN ? undefined : Math.min(PAGE_TIME_LIMIT_MS, Math.max(1000, end - Date.now()));
 const CAPTURE_NEED_MS = 120_000; // one capture of 90 s, the context it opens, and up to 10 s to close it
 // Adding pages to sites already held (reopening, the free 10 pages, no share of the run's time) runs only when asked for;
 // without it a backfill is what it was before: 3 rounds a site, each with its share of the run's time.
@@ -473,6 +474,8 @@ async function captureSite(browser, queued, results, entry, { extraUntil, runSto
 // Opens pages until the visit ends: the home page, one per page kind, the empty pages, then pages the chooser offers.
 // Fills in results and outcome. Returns { stop: why it ended, failed: [page names] }.
 async function takePages(browser, { home, rules, links, results, entry, outcome, deadline, extraUntil, runStopsAt, homeRecord, edition, mark, warmUp }) {
+  // The visit's own end counts too when deepening: its sitemap read and pages stop there, not only at the run's end.
+  const stopsAt = DEEPEN ? deadline : runStopsAt;
   const have = entry?.kinds ?? {};
   const held = Object.keys(have).length;
   const room = entry && DEEPEN ? pagesToAdd(entry, PAGES_PER_VISIT) : entry ? Math.min(PAGES_PER_VISIT, PAGES_PER_SITE - held) : Math.min(PAGES_PER_VISIT, PAGES_PER_SITE);
@@ -538,8 +541,8 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
     if (Date.now() >= extraUntil) return { stop: 'time' };
     if (!sitemapRead) {
       sitemapRead = true;
-      for (const url of await sitemapUrls(new URL(home).origin, rules, undefined, runStopsAt - PAGE_RESERVE_MS)) offer(url, 3);
-      if (Date.now() + PAGE_RESERVE_MS > runStopsAt) return { stop: 'run time' };
+      for (const url of await sitemapUrls(new URL(home).origin, rules, undefined, stopsAt - PAGE_RESERVE_MS)) offer(url, 3);
+      if (Date.now() + PAGE_RESERVE_MS > stopsAt) return { stop: 'run time' };
     }
     const url = chooser.next((candidate) => !unpassed(candidate));
     return url ? { name: pageName(url), url } : { stop: 'no links left' };
@@ -550,20 +553,20 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
     if (withoutNewLayout >= PAGES_WITHOUT_NEW_LAYOUT) return end('no new layout');
     if (refusals >= REFUSALS_IN_A_ROW) return end('refused');
     if (Date.now() > deadline) return end(deadline === runStopsAt ? 'run time' : 'site time budget');
-    if (Date.now() >= runStopsAt - PAGE_RESERVE_MS) return end('run time');
+    if (Date.now() >= stopsAt - PAGE_RESERVE_MS) return end('run time');
     const p = await nextPage();
     if (p.stop) return end(p.stop);
-    if (Date.now() + PAGE_RESERVE_MS > runStopsAt) return end('run time');
+    if (Date.now() + PAGE_RESERVE_MS > stopsAt) return end('run time');
     chooser.opened(p.url);
 
     const shots = p.desktop ? [p.desktop] : [];
     let cut = false;
     for (const vp of p.desktop ? ['mobile'] : ['desktop', 'mobile']) {
       await sleep(DELAY_MS);
-      if (Date.now() + CAPTURE_NEED_MS > runStopsAt) { cut = true; break; }
+      if (Date.now() + CAPTURE_NEED_MS > stopsAt) { cut = true; break; }
       // layouts are compared at desktop size, and links are read there
       const choosing = vp === 'desktop' && { layouts: p.name === 'home' ? undefined : layouts, collectLinks: true };
-      const r = { ...await capture(browser, p.url, vp, p.name, { site: outcome.host, shotsDir: SHOTS, seen: seen[vp], emptyPage: p.emptyPage, warmUp, ...(p.name === 'home' && { enterCover: rules }), ...choosing, timeLimitMs: limitBefore(runStopsAt) }), ...mark };
+      const r = { ...await capture(browser, p.url, vp, p.name, { site: outcome.host, shotsDir: SHOTS, seen: seen[vp], emptyPage: p.emptyPage, warmUp, ...(p.name === 'home' && { enterCover: rules }), ...choosing, timeLimitMs: limitBefore(stopsAt) }), ...mark };
       log(`  ${p.name} ${vp} status=${r.status} h=${r.height} shot=${r.shot} ${r.error || ''}`);
       const found = r.links ?? [];
       delete r.links;
@@ -729,6 +732,12 @@ async function main() {
   run.playwright = require('playwright/package.json').version;
   const { chromium } = require('playwright');
   fs.mkdirSync(SHOTS, { recursive: true });
+  // The wait for the lock or the queue may have used the time up; no browser is started for work that cannot begin.
+  if (DEADLINE_AT && Date.now() + PAGE_RESERVE_MS > DEADLINE_AT) {
+    clearTimeout(watchdog);
+    log('[collector] the end came before the browser could start');
+    return finish(null);
+  }
   browser = await chromium.launch({ headless: true });
 
   const results = todaysResults.results;

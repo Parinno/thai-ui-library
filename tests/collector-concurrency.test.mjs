@@ -84,7 +84,7 @@ describe('sites captured side by side', { concurrency: 1 }, () => {
   test('with under a minute of the budget left no site is started', async (t) => {
     const { asked, origin } = await startThaiSites(t, { count: 0 });
     const { run } = await collectNew(t, origin, { SITE_CONCURRENCY: '3', RUN_BUDGET_MIN: '0.5', MIN_AVAILABLE_MIB: '0' });
-    assert.deepEqual([run.counts.captured, run.counts.selected, asked.length], [0, 0, 0]);
+    assert.deepEqual([run.counts.captured, asked.length], [0, 0]);
   });
 
   // Intent: the review of THUL-16, "the clock starts before setup": an end the caller sets in epoch milliseconds is the end of the
@@ -92,7 +92,7 @@ describe('sites captured side by side', { concurrency: 1 }, () => {
   test('with the end of the run under 200 seconds away no site is started', async (t) => {
     const { asked, origin } = await startThaiSites(t, { count: 0 });
     const { run } = await collectNew(t, origin, { SITE_CONCURRENCY: '3', RUN_DEADLINE_AT: String(Date.now() + 150_000), MIN_AVAILABLE_MIB: '0' });
-    assert.deepEqual([run.counts.captured, run.counts.selected, asked.length], [0, 0, 0]);
+    assert.deepEqual([run.counts.captured, asked.length], [0, 0]);
   });
 
   // Intent: the review of THUL-16, "no change to the live library before consent": with deepening off and no end given, a run takes
@@ -236,6 +236,66 @@ describe('sites captured side by side', { concurrency: 1 }, () => {
     assert.ok(fs.existsSync(path.join(dir, 'state/capture-batch.lock')), 'the run let go of a lock it never held');
     const last = JSON.parse(fs.readFileSync(path.join(dir, 'state/last-run.json'), 'utf8'));
     assert.match(String(last.stopReason), /watchdog/);
+  });
+
+  // Intent: the review of THUL-16, "keep the old timing until deepening is agreed", seen through the collector's own calls: a stand-in
+  // for Playwright (loaded through PLAYWRIGHT_DIR) opens each context 1.5 s late and notes when each 80 to 90 second timer, the page time
+  // limit, is set. Without deepening it is set once the context is open; with it, as the context starts to open.
+  const pageLimitsSeen = async (t, settings) => {
+    const { origin } = await startThaiSites(t, { count: 0 });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'collector-limit-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const standIn = path.join(dir, 'playwright-stand-in');
+    const log = path.join(dir, 'timers.log');
+    const launches = path.join(dir, 'launches.log');
+    fs.mkdirSync(path.join(standIn, 'node_modules/playwright'), { recursive: true });
+    fs.writeFileSync(path.join(standIn, 'package.json'), '{}');
+    fs.writeFileSync(path.join(standIn, 'node_modules/playwright/package.json'), JSON.stringify({ name: 'playwright', version: '0.0.0-stand-in', main: 'index.js' }));
+    fs.writeFileSync(path.join(standIn, 'node_modules/playwright/index.js'), `
+      const fs = require('node:fs');
+      const real = require(${JSON.stringify(path.join(REPO, 'node_modules/playwright'))});
+      const setTimer = global.setTimeout;
+      global.setTimeout = (fn, ms, ...rest) => { if (ms >= 80000 && ms <= 90000) fs.appendFileSync(${JSON.stringify(log)}, 'T\\n'); return setTimer(fn, ms, ...rest); };
+      exports.chromium = { launch: async (options) => {
+        fs.appendFileSync(${JSON.stringify(launches)}, '1\\n');
+        const browser = await real.chromium.launch(options);
+        const open = browser.newContext.bind(browser);
+        browser.newContext = async (...args) => {
+          fs.appendFileSync(${JSON.stringify(log)}, 'S\\n');
+          await new Promise((done) => setTimer(done, 1500));
+          const context = await open(...args);
+          fs.appendFileSync(${JSON.stringify(log)}, 'O\\n');
+          return context;
+        };
+        return browser;
+      } };`);
+    fs.writeFileSync(path.join(dir, 'queue.jsonl'), `${origin('alfa')}/\n`);
+    const past = new Date(Date.now() - 60_000);
+    fs.utimesSync(path.join(dir, 'queue.jsonl'), past, past);
+    fs.mkdirSync(path.join(dir, 'state'));
+    await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
+      env: { ...process.env, MODE: 'new', LIMIT: '1', MIN_AVAILABLE_MIB: '0', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'), CAPTURE_STATE_DIR: path.join(dir, 'state'),
+        SITE_EDITIONS: '/dev/null', PLAYWRIGHT_DIR: standIn, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0', ...settings },
+    }).catch((error) => { if (![1, 2, 3].includes(error.code)) throw error; });
+    const lines = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean) : []);
+    const events = lines(log);
+    // the event just before each 80 to 90 second timer: the context opening (S) or the context opened (O)
+    return { before: events.flatMap((event, i) => (event === 'T' ? [events[i - 1]] : [])), launches: lines(launches).length };
+  };
+
+  test('without deepening a capture is given no time limit, so its 90 seconds count from the open context', async (t) => {
+    const { before } = await pageLimitsSeen(t, {});
+    assert.ok(before.length > 0 && before.every((event) => event === 'O'), `the limit's timer was set after: ${before.join(', ')}`);
+  });
+
+  test('with deepening each capture is given the time left, and the whole capture counts from before its context opens', async (t) => {
+    const { before } = await pageLimitsSeen(t, { DEEPEN: 'on', RUN_DEADLINE_AT: String(Date.now() + 15 * 60_000), WATCHDOG_AT: String(Date.now() + 16 * 60_000) });
+    assert.ok(before.length > 0 && before.every((event) => event === 'S'), `the limit's timer was set after: ${before.join(', ')}`);
+  });
+
+  test('a run whose end came while it waited starts no browser', async (t) => {
+    const { launches } = await pageLimitsSeen(t, { DEEPEN: 'on', RUN_DEADLINE_AT: String(Date.now() + 100_000), WATCHDOG_AT: String(Date.now() + 160_000) });
+    assert.equal(launches, 0);
   });
 
   test('with no setting, sites are captured one at a time', async (t) => {

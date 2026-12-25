@@ -190,7 +190,8 @@ async function capture(work, startedAt, state) {
   // before: no day marker, new sites for up to 40 minutes, then a backfill of 3 rounds a site for up to 12.
   // A trial branch always deepens.
   if (env.CAPTURE_DEEPEN !== 'on') return captureAsBefore(work, startedAt, out);
-  const concurrency = Math.min(3, Math.max(1, Number(env.CAPTURE_CONCURRENCY || 1) || 1));
+  // Capturing several sites at once is paused until a trial on the runner shows it fits: one site at a time.
+  const concurrency = 1;
   // The day's capture time is one budget: runs earlier today took their share, and the new-site and backfill phases split the rest.
   const budget = Number(env.CAPTURE_MINUTES || CAPTURE_MINUTES);
   // Kept in the bucket and written before the capture starts, so a slot whose state was never saved still counts against the day.
@@ -198,7 +199,8 @@ async function capture(work, startedAt, state) {
   const marker = await state.getObject(CAPTURE_DAY_KEY);
   const spent = minutesSpentToday(marker && JSON.parse(marker.bytes.toString('utf8')), now);
   const left = Math.floor(budget - spent);
-  if (left < MIN_BACKFILL_MINUTES) {
+  // One deepening run a day: a later slot of the same Bangkok day, even one whose first run saved nothing, captures nothing.
+  if (spent > 0 || left < MIN_BACKFILL_MINUTES) {
     summary(`${left} of today's ${budget} capture minutes are left, too few to open a browser; nothing was captured`);
     return out;
   }
@@ -265,9 +267,9 @@ async function captureWithin(work, startedAt, { out, left, concurrency }) {
     summary('no time left after the new sites to add pages to older ones');
     return out;
   }
-  // The collector's cap of 50 sites is the most a run can take; the clock ends the run long before it for any one site's round of 10 pages.
+  // One existing site is deepened a run, with its round of up to 10 pages.
   const backfillStartedAt = Date.now();
-  await collect('backfill', 50, captureEndsAt);
+  await collect('backfill', 1, captureEndsAt);
   for (const run of readRunsSince(work, 'backfill', backfillStartedAt)) summary(describeCollectorRun(run));
   return out;
 }
