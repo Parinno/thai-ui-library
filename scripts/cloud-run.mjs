@@ -214,6 +214,9 @@ async function capture(work, startedAt, state) {
   }
 }
 
+// The shot files a capture folder holds, as the collector named them.
+const shotFilesOf = (out) => (fs.existsSync(path.join(out, 'shots')) ? fs.readdirSync(path.join(out, 'shots')) : []);
+
 const readRunsSince = (work, mode, since) => readRuns(path.join(work, 'state')).filter((run) => run.mode === mode && Date.parse(run.startedAt) >= since);
 
 // Nothing from many sites means the runner is at fault, not the sites: saving this state would list them all as refusing.
@@ -453,7 +456,7 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
 
     const unrecorded = (report?.ingest ?? []).flatMap((part) => part.errors.map((error) => error.file));
     if (unrecorded.length) {
-      fs.writeFileSync(ledgerFile, `${JSON.stringify(forgetFailedHosts(readLedger(), ledgerBefore, unrecorded), null, 1)}\n`);
+      fs.writeFileSync(ledgerFile, `${JSON.stringify(forgetFailedHosts(readLedger(), ledgerBefore, unrecorded, shotFilesOf(out)), null, 1)}\n`);
       summary(`${unrecorded.length} shots could not be recorded; their sites are taken again later`);
     }
 

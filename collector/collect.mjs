@@ -334,6 +334,12 @@ async function loadHome(browser, host, home, rules, results, backfill, outcome, 
   const options = { site: host, shotsDir: SHOTS, enterCover: rules, onContext, ...(backfill ? { linksOnly: true } : { collectLinks: true }) };
   let h;
   for (let attempt = 0; ; attempt++) {
+    if (attempt === 0 && Date.now() + CAPTURE_NEED_MS > deadline) {
+      // no capture is begun that the deadline cannot hold
+      h = { error: 'the run ended before the home page was opened', ...mark };
+      outcome.attempts = 0;
+      break;
+    }
     h = { ...await capture(browser, home, 'desktop', 'home', options), ...mark };
     outcome.attempts = attempt + 1;
     const kind = classifyBlock(h);
@@ -371,11 +377,13 @@ async function openSiteInThai(browser, { host, url, sourceAddress }, loadHomePag
   const stays = opened.failure ? ['denied', 'thin'].includes(opened.failure.kind) : isThaiSite(host, opened.h);
   if (stays) return opened;
   const { kind, reason, unanswered } = opened.failure ?? { kind: 'not-thai', reason: 'the home page is not in Thai', unanswered: [] };
-  // Looking for the Thai address and opening it need a whole capture's time; without it the site is taken again, with no strike.
-  if (Date.now() + DELAY_MS + CAPTURE_NEED_MS > deadline) {
-    return { ...opened, failure: { kind: 'transient', reason: 'the run ended before the Thai address was tried', unanswered: [] } };
-  }
-  const thai = await findThaiAddress(browser, opened.home, sourceAddress);
+  // Each address looked at, and then the home page opened there, take a whole capture's time; without it the site is taken
+  // again later, and that is no strike.
+  const hasTime = () => Date.now() + 2 * CAPTURE_NEED_MS + DELAY_MS <= deadline;
+  const interrupted = { kind: 'transient', reason: 'the run ended before the Thai address was tried', unanswered: [], interrupted: true };
+  if (!hasTime()) return { ...opened, failure: interrupted };
+  const thai = await findThaiAddress(browser, opened.home, sourceAddress, hasTime);
+  if (thai.outOfTime) return { ...opened, failure: interrupted };
   if (thai.home) {
     log(`  ${kind}: ${reason} at ${opened.home}; using ${thai.home}`);
     await sleep(DELAY_MS);
@@ -410,7 +418,7 @@ async function captureSite(browser, queued, results, entry, { extraUntil, runSto
     delete h.links;
     // kept on the site so the exclusion rule can read the home page, which a backfill does not add to results
     site.homeReading = { title: h.title, description: h.description, keywords: h.keywords, textSample: h.textSample, siteNames: h.siteNames };
-    if (!backfill) results.push(h);
+    if (!backfill && outcome.attempts) results.push(h);
     site.mainBlocked = !backfill && !!failure;
     if (failure) site.blockKind = failure.kind;
   }
@@ -418,7 +426,7 @@ async function captureSite(browser, queued, results, entry, { extraUntil, runSto
     // A new site that fails is dropped from today's ingest (hardFail). A backfill host already has good pages, so its failure must not hide them.
     if (backfill) site.backfillBlocked = true; else site.hardFail = true;
     if (failure.kind === 'denied' && !h) site.deniedBy = 'robots.txt';
-    outcome.interrupted = failure.kind === 'transient' && Date.now() + CAPTURE_NEED_MS > deadline;
+    outcome.interrupted = failure.interrupted ?? (failure.kind === 'transient' && Date.now() + CAPTURE_NEED_MS > deadline);
     outcome.outcome = failure.kind === 'denied' ? 'denied' : 'failed';
     outcome.reason = h ? `${failure.kind}: ${failure.reason}` : failure.reason;
     // A backfill host gets a strike only when the site says no; a hiccup just costs it one of its backfill tries.
@@ -583,10 +591,10 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
     const refused = !p.emptyPage && !form && (classifyBlock(desktop) === 'denied' || (!!desktop.error && !desktop.status));
     refusals = refused ? refusals + 1 : 0;
     withoutNewLayout = desktop.viewport === 'desktop' && pageWasCaptured(desktop) ? 0 : withoutNewLayout + 1;
-    // On a site already held a page counts when either size was shot, which is what the library takes in; the free pages
-    // are counted by that one rule. A new site's page needs both sizes, and one without is tried again by a backfill.
+    // With deepening, on a site already held a page counts when either size was shot, which is what the library takes in; the
+    // free pages are counted by that one rule. Without it a page counts as it did before: both sizes. A new site's page needs both sizes, and one without is tried again by a backfill.
     const whole = shots.length === 2 && shots.every(pageWasCaptured);
-    if (whole || (entry && shots.some(pageWasCaptured))) {
+    if (whole || (entry && DEEPEN && shots.some(pageWasCaptured))) {
       outcome.captured[p.name] = p.url;
       newPages++;
     } else if (cut) {
@@ -699,7 +707,7 @@ async function main() {
     ledger: migration.ledger,
     doneToday: new Set(todaysResults.sites.map((s) => s.site)),
     editions: loadSiteEditions(EDITIONS_FILE),
-  }, { mode: MODE, limit: LIMIT });
+  }, { mode: MODE, limit: LIMIT, deepen: DEEPEN });
   run.counts.selected = SITES.length;
   run.counts.skipped = skipped;
   saveRun();

@@ -59,11 +59,13 @@ function whyNotThaiHome(page) {
 
 // Looks for the site's public Thai home page, loading each candidate without a shot. Returns { home, rules, unanswered } for the
 // first one that is, as findSiteAddress does. Without one, `home` is missing and `problems` says why for each address.
-export async function findThaiAddress(browser, home, sourceAddress) {
+// `hasTime()` says whether another address may still be opened; without it, a caller keeps its deadline out of this.
+export async function findThaiAddress(browser, home, sourceAddress, hasTime = () => true) {
   if (sourceAddress && isAdvertCampaign(sourceAddress)) return { problems: [`found at an advert, ${new URL(sourceAddress).hostname}`], unanswered: [] };
   const problems = [];
   const unanswered = [];
   for (const address of thaiAddresses(home, sourceAddress)) {
+    if (!hasTime()) return { problems, unanswered, outOfTime: true };
     const { origin, hostname } = new URL(address);
     const rules = await loadRobots(origin);
     if (rules.unansweredBy) unanswered.push({ host: rules.unansweredBy, error: rules.unavailable });

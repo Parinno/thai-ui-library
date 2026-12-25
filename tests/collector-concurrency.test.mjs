@@ -103,35 +103,37 @@ describe('sites captured side by side', { concurrency: 1 }, () => {
     assert.deepEqual(Object.keys(ledger).sort(), ['alfa.localhost', 'delta.localhost', 'echo.localhost']);
   });
 
-  // Intent: the review of THUL-16, "freeze checkpoint writes during forced teardown": a run stopped mid-visit leaves no half visit.
-  test('a run stopped in the middle of a visit writes nothing of it and lets go of the lock last', async (t) => {
+  // Intent: the review of THUL-16, "freeze checkpoint writes during forced teardown": a run stopped mid-visit leaves no half visit,
+  // admits no site that was waiting for memory, and writes no strike or quarantine for the failure the stop itself causes.
+  test('a run stopped in the middle of a visit writes nothing of it, starts no waiting site and lets go of the lock last', async (t) => {
     const { asked, origin } = await startThaiSites(t, { count: 0, delayMs: 1500 });
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'collector-stop-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    fs.writeFileSync(path.join(dir, 'queue.jsonl'), `${origin('alfa')}/\n`);
+    fs.writeFileSync(path.join(dir, 'queue.jsonl'), `${origin('alfa')}/\n${origin('bravo')}/\n`);
     const past = new Date(Date.now() - 60_000);
     fs.utimesSync(path.join(dir, 'queue.jsonl'), past, past);
     fs.mkdirSync(path.join(dir, 'state'));
+    // two workers; with the memory floor out of reach the second site waits for the first to end
     const child = spawn(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
-      env: { ...process.env, MODE: 'new', LIMIT: '1', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'), CAPTURE_STATE_DIR: path.join(dir, 'state'),
+      env: { ...process.env, MODE: 'new', LIMIT: '2', SITE_CONCURRENCY: '2', MIN_AVAILABLE_MIB: '99999999', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'), CAPTURE_STATE_DIR: path.join(dir, 'state'),
         SITE_EDITIONS: '/dev/null', PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
       stdio: 'ignore',
     });
     const exited = new Promise((done) => child.on('exit', done));
     const deadline = Date.now() + 60_000;
-    while (!asked.length && Date.now() < deadline) await new Promise((done) => setTimeout(done, 50));
-    assert.ok(asked.length, 'the visit never started');
+    while (!asked.some((request) => request.host === 'alfa.localhost') && Date.now() < deadline) await new Promise((done) => setTimeout(done, 50));
+    assert.ok(asked.some((request) => request.host === 'alfa.localhost'), 'the visit never started');
     child.kill('SIGTERM');
     await exited;
+    assert.equal(asked.some((request) => request.host === 'bravo.localhost'), false, 'a site that was waiting started after the stop');
     const results = path.join(dir, 'out/results.json');
     const saved = fs.existsSync(results) ? JSON.parse(fs.readFileSync(results, 'utf8')) : { sites: [], results: [] };
     assert.deepEqual([saved.sites.length, saved.results.length], [0, 0], 'half a visit reached results.json');
     assert.equal(fs.existsSync(path.join(dir, 'state/captured-hosts.json')), false, 'a site not finished is in the ledger');
     assert.equal(fs.existsSync(path.join(dir, 'state/capture-batch.lock')), false, 'the lock was not let go');
-    // closing the browser under the visit makes it fail; that failure is the stop's, not the site's
     assert.equal(fs.existsSync(path.join(dir, 'state/hard-fails.json')), false, 'the stop was counted as a strike against the site');
     const quarantine = path.join(dir, 'state/quarantine.txt');
-    assert.ok(!fs.existsSync(quarantine) || !fs.readFileSync(quarantine, 'utf8').includes('alfa.localhost'), 'the site was quarantined by the stop');
+    assert.ok(!fs.existsSync(quarantine) || !/localhost/.test(fs.readFileSync(quarantine, 'utf8').replace(/^#.*$/gm, '')), 'a site was quarantined by the stop');
   });
 
   test('with no setting, sites are captured one at a time', async (t) => {

@@ -31,7 +31,7 @@ function readQueue(lines) {
 
 // skip: { blocklist, quarantine, ledger, doneToday, editions }. Returns { sites: [{ host, url, sourceAddress, edition }], skipped };
 // `edition` is the address from data/site-editions.tsv the site is captured from.
-export function selectSites(lines, skip, { mode, limit }) {
+export function selectSites(lines, skip, { mode, limit, deepen = true }) {
   const editions = skip.editions ?? new Map();
   const isDue = (host) => editions.has(host) && (!editions.get(host).address || skip.ledger[host]?.edition !== editions.get(host).address);
   const queue = readQueue(lines);
@@ -59,7 +59,8 @@ export function selectSites(lines, skip, { mode, limit }) {
     const rounds = (entry) => entry.backfillRuns ?? 0;
     const toTry = (entry) => entry.moreToTry ?? UNKNOWN_LEFT;
     const held = (entry) => Object.keys(entry.kinds).length;
-    const order = Object.entries(skip.ledger).sort(([, a], [, b]) => rounds(a) - rounds(b) || toTry(b) - toTry(a) || held(a) - held(b)
+    // without deepening, the order stays the one a run had before: the least recently backfilled first
+    const order = Object.entries(skip.ledger).sort(([, a], [, b]) => (deepen ? rounds(a) - rounds(b) || toTry(b) - toTry(a) || held(a) - held(b) : 0)
       || (a.lastBackfillOn ?? '').localeCompare(b.lastBackfillOn ?? '') || a.capturedOn.localeCompare(b.capturedOn));
     for (const [host, entry] of order) {
       if (sites.length >= limit) break;

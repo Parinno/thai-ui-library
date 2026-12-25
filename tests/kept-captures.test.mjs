@@ -199,10 +199,10 @@ test('the downloaded line matches the bytes the bucket sent, in total and for ea
   const MIB = 1024 ** 2;
   const total = [...it.sent.values()].reduce((sum, bytes) => sum + bytes, 0);
   assert.equal(Number(line.match(/downloaded ([\d.]+) MiB/)[1]), +(total / MIB).toFixed(2));
-  // keys the run tallies are the ones it read through the store; every one of them is a key the bucket sent
-  for (const [, key, mib] of line.matchAll(/([\w./-]+) ([\d.]+)(?:,| \(MiB\))/g)) {
-    assert.equal(Number(mib), +((it.sent.get(key) ?? NaN) / MIB).toFixed(2), `${key} in the line is not what the bucket sent`);
-  }
+  // every key the bucket sent is in the line with its own size, and the line holds no other
+  const listed = new Map([...line.matchAll(/([\w./-]+) ([\d.]+)(?:,| \(MiB\))/g)].map(([, key, mib]) => [key, Number(mib)]));
+  assert.deepEqual([...listed.keys()].sort(), [...it.sent.keys()].sort());
+  for (const [key, mib] of listed) assert.equal(mib, +(it.sent.get(key) / MIB).toFixed(2), `${key} in the line is not what the bucket sent`);
 });
 
 // Intent: the review of THUL-16, "merging is not permission": the live path ends in a saved state both ways; the collector's own tests show what DEEPEN changes.

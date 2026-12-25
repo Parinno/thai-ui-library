@@ -240,6 +240,15 @@ test('a shot that could not be recorded leaves only its own page to be taken aga
   assert.deepEqual(next['fine.test'], after['fine.test']);
 });
 
+// Intent: the free +10 counts pages the library lists, and a page one of whose sizes was recorded is listed (THUL-16 review).
+test('a page that lost one of its two shots stays, and one that lost its only shot goes', () => {
+  const entry = { kinds: { home: 'h', fund: 'f', shop: 's' }, addresses: { desktop: ['h', 'f', 's'], mobile: ['h', 'f'] }, complete: false };
+  const next = forgetFailedHosts({ 'a.test': entry }, {}, ['a.test__fund__mobile.jpg', 'a.test__shop__desktop.jpg'],
+    ['a.test__home__desktop.jpg', 'a.test__home__mobile.jpg', 'a.test__fund__desktop.jpg', 'a.test__fund__mobile.jpg', 'a.test__shop__desktop.jpg']);
+  assert.deepEqual(Object.keys(next['a.test'].kinds), ['home', 'fund']);
+  assert.deepEqual(next['a.test'].addresses.desktop, ['h', 'f']);
+});
+
 test('only a trial with no library is emptied of what an unfinished run left', async () => {
   const published = bucket();
   await published.put('images/full/a.jpg', Buffer.from('image'));

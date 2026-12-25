@@ -135,6 +135,19 @@ test('backfill gives every site a round before a second, and in a round the site
   assert.deepEqual(sites.map((s) => s.host), ['unknown-tiny.co.th', 'unknown-small.co.th', 'many-left.co.th', 'tie-a.co.th', 'few-left.co.th', 'second-round-many.co.th']);
 });
 
+// Intent: THUL-16 review, "no change to the live library before consent": without deepening the order is the old one, least recently
+// backfilled first, whatever rounds or layouts a site has left.
+test('without deepening, backfill keeps the old order', () => {
+  const site = (extra) => ({ capturedOn: '2026-11-01', kinds: { home: 'https://x.co.th/' }, complete: false, ...extra });
+  const ledger = {
+    'recent.co.th': site({ lastBackfillOn: '2026-11-09', backfillRuns: 0, moreToTry: 50 }),
+    'old.co.th': site({ lastBackfillOn: '2026-11-02', backfillRuns: 2, moreToTry: 1 }),
+  };
+  const order = (deepen) => selectSites([], { ...noSkips, ledger }, { mode: 'backfill', limit: 5, deepen }).sites.map((s) => s.host);
+  assert.deepEqual(order(false), ['old.co.th', 'recent.co.th']);
+  assert.deepEqual(order(true), ['recent.co.th', 'old.co.th']);
+});
+
 test('backfill skips blocked, quarantined and done-today hosts, and falls back to the queue URL for the home page', () => {
   const ledger = Object.fromEntries(['a.co.th', 'b.co.th', 'c.co.th', 'd.co.th'].map((h) => [h, { capturedOn: '2026-11-01', kinds: {}, complete: false }]));
   const skip = { blocklist: new Set(['a.co.th']), quarantine: new Set(['b.co.th']), ledger, doneToday: new Set(['c.co.th']) };

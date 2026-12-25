@@ -16,7 +16,7 @@ import './support/fast-collector.mjs';
 const HOST = 'alfa.localhost';
 
 // One backfill run of the site, from the given ledger. Returns the ledger and the run's own record afterwards.
-async function backfill(t, origin, ledger) {
+async function backfill(t, origin, ledger, settings = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'collector-depth-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dir, 'queue.jsonl'), `${origin}/\n`);
@@ -26,7 +26,7 @@ async function backfill(t, origin, ledger) {
   fs.writeFileSync(path.join(dir, 'state/captured-hosts.json'), JSON.stringify(ledger));
   await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
     env: { ...process.env, DEEPEN: 'on', MODE: 'backfill', LIMIT: '1', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'),
-      CAPTURE_STATE_DIR: path.join(dir, 'state'), SITE_EDITIONS: '/dev/null', PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
+      CAPTURE_STATE_DIR: path.join(dir, 'state'), SITE_EDITIONS: '/dev/null', PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0', ...settings },
   }).catch((error) => { if (![1, 3].includes(error.code)) throw error; });
   const read = (file) => (fs.existsSync(path.join(dir, file)) ? JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) : null);
   return { ledger: read('state/captured-hosts.json'), run: read('state/last-run.json'), results: read('out/results.json') };
@@ -94,4 +94,15 @@ test('pages shot at one size only count against the free 10', { timeout: 300_000
   assert.deepEqual([entry.complete, entry.closedBy], [true, 'free-allowance']);
   const shot = new Set(results.results.filter((r) => r.viewport === 'desktop' && r.shot === 'ok').map((r) => r.pageKind));
   assert.equal(shot.size, 10, 'ten pages reached the library');
+});
+
+// Intent: THUL-16 review, "no change to the live library before consent": without deepening a page shot at one size does not count, as before.
+test('with deepening off a page shot at one size only is not kept', { timeout: 300_000 }, async (t) => {
+  const { pages, origin: at } = await startThaiSites(t, { count: 24, thinOnMobile: true });
+  const origin = at('alfa');
+  const ledger = closedByTheOldLimit(origin, pages, 10);
+  ledger[HOST].complete = false;
+  ledger[HOST].backfillRuns = 0;
+  const { ledger: after } = await backfill(t, origin, ledger, { DEEPEN: 'off' });
+  assert.equal(Object.keys(after[HOST].kinds).length, 12, 'a one-size page was counted');
 });

@@ -113,14 +113,16 @@ export function alertDue({ publishedAt, comments, now, afterHours = ALERT_AFTER_
 // A host with a shot that could not be recorded gets its earlier entry back, so a later run takes it again.
 // A shot the library could not record leaves its page untaken, so the page goes back to being a page to try.
 // The pages of the same visit that were recorded stay, with the free allowance they used; a site left with
-// nothing at all is dropped, so it is taken as a new site again.
-export function forgetFailedHosts(ledger, before, files) {
+// nothing at all is dropped, so it is taken as a new site again. A page whose other size was recorded stays: the library
+// lists it, and it counts against the free pages. `taken` is the shot files the run made, to tell a page that lost
+// its only shot from one that lost one of two.
+export function forgetFailedHosts(ledger, before, files, taken = files) {
   const next = { ...ledger };
   const failed = new Map();
   for (const file of files) {
     const [host, kind] = file.split('__');
     if (!failed.has(host)) failed.set(host, new Set());
-    failed.get(host).add(kind);
+    if (!taken.some((shot) => shot.startsWith(`${host}__${kind}__`) && !files.includes(shot))) failed.get(host).add(kind);
   }
   for (const [host, kinds] of failed) {
     const entry = next[host];
