@@ -86,6 +86,7 @@ A Flow lists only its servable Screens, in its own order, each as it looked in t
 - A Product's `name` in every result is its short English product name (Thai only when it has none), from `data/names/sites.tsv`, else by rule, else its domain.
 - `pageName` says what a page is for: an English job (`Careers`, `News article`), then `: ` and the site's own words where the job alone does not say which page, or only those words when no job is sure. From `data/names/pages.tsv`, else by rule. No two pages of a Product share one.
 - `pageName` and `pageTitle` are both on `listScreens`, `getScreen` and `getSectionSource`.
+- Untagged Website Sections use their page job as their Flavor when that job has at least 10 servable Sections from three Products across both viewports. Other untagged Sections keep their Flavor. Home, About us, and Article use `home-page`, `about-page`, and `article-page`; job names and Thai names come from `job` and `jobTh`. The query leaves `library.json` unchanged.
 - `searchSections` text matches the page name, the job's Thai name, the Product's name, the name in `library.json`, the domain and the title, besides the Flavor names and tile text.
 
 ## Query service results

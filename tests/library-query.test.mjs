@@ -340,3 +340,40 @@ test('a library read from text (no folder) answers the same, and an image key re
   assert.throws(() => remote.resolveImage({ access: 'public', key: 'images/full/nope.jpg' }), (error) => error.code === 'unknown_image');
   assert.throws(() => parsePublishedLibrary('{not json', { label: 'b2:published/library.json' }), /b2:published\/library\.json/);
 });
+
+test('approved page-job types classify untagged Sections at the Section and product threshold', () => {
+  const products = library.products.slice(0, 3);
+  const base = library.screens.find((screen) => screen.versions.some((version) => version.blurState === 'done' && version.imageKeyFull && version.imageKeyPublic));
+  const pages = new Map();
+  const screens = [];
+  function add(job, counts, viewport = 'desktop') {
+    for (const [index, count] of counts.entries()) {
+      const product = products[index];
+      const url = `https://${product.domain}/${job.toLowerCase().replaceAll(' ', '-')}`;
+      pages.set(url, { job, words: '' });
+      for (let tileIndex = 0; tileIndex < count; tileIndex += 1) {
+        screens.push({ ...base, id: `${job}-${index}-${viewport}-${tileIndex}`, productId: product.id, pageUrl: url, pageTitle: job, flavor: 'untagged', viewport, tileIndex });
+      }
+    }
+  }
+  add('Home', [4, 3, 2]);
+  add('Home', [1, 0, 0], 'mobile');
+  add('Contact us', [4, 3, 3]);
+  add('About us', [4, 3, 2]);
+  add('Article', [5, 5, 0]);
+  const untagged = { id: 'untagged', name: 'untagged', nameTh: null };
+  const source = { ...library, products, flavors: [...library.flavors, untagged], screens, flows: [] };
+  const before = JSON.stringify(source);
+  const names = { sites: new Map(), pages };
+  const result = createLibraryQuery(source, { names });
+  const access = 'public';
+  assert.deepEqual(result.getFlavor({ access, id: 'home-page' }), { id: 'home-page', name: 'Home', nameTh: 'หน้าแรก', sectionCount: 10 });
+  assert.deepEqual(result.getFlavor({ access, id: 'contact-us' }), { id: 'contact-us', name: 'Contact us', nameTh: 'ติดต่อเรา', sectionCount: 10 });
+  assert.equal(result.searchSections({ access, flavor: 'untagged' }).total, 19);
+  const home = result.searchSections({ access, flavor: 'home-page', limit: 100 });
+  assert.equal(home.total, 10);
+  assert.ok(home.results.every((screen) => screen.flavor === 'home-page'));
+  assert.equal(result.getSection({ access, id: home.results[0].id }).versions[0].flavor, 'home-page');
+  assert.equal(result.searchSections({ access, text: 'ติดต่อเรา', flavor: 'contact-us' }).total, 10);
+  assert.equal(JSON.stringify(source), before);
+});
