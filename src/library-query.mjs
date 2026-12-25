@@ -36,6 +36,9 @@ export function loadPublishedLibrary(dir) {
   return parsePublishedLibrary(text, { dir, label: file });
 }
 
+// What a site's home page calls itself, in the order its own words are most to least a product name.
+const declaredNames = (names) => [names?.ogSiteName, names?.applicationName, names?.jsonLdName, ...(names?.jsonLdAlternateName ?? [])].filter(Boolean);
+
 // The library from the text of its library.json, read from anywhere (a folder, or Backblaze B2).
 // With no `dir` there is no local folder: resolveImage then returns the key only, and the caller fetches it.
 export function parsePublishedLibrary(text, { dir = null, label = 'library.json' } = {}) {
@@ -222,7 +225,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
         const pages = pagesByProductId.get(screen.productId);
         const known = pages.get(screen.pageUrl);
         if (!known || versions[0].capturedAt > known.capturedAt) {
-          pages.set(screen.pageUrl, { url: screen.pageUrl, title: screen.pageTitle, emptyPage: screen.emptyPage, capturedAt: versions[0].capturedAt });
+          pages.set(screen.pageUrl, { url: screen.pageUrl, title: screen.pageTitle, menu: screen.pageMenu, emptyPage: screen.emptyPage, capturedAt: versions[0].capturedAt });
         }
       }
     }
@@ -234,7 +237,7 @@ export function createLibraryQuery(library, { imageUrlFor = (key) => key, isBloc
     let name = siteNames.get(product.id);
     if (name === undefined) {
       const home = () => pagesOf(product.id).filter((page) => new URL(page.url).pathname === '/').map((page) => page.title);
-      name = names.sites.get(product.domain) ?? siteNameByRule(product.domain, [product.name, ...home()]);
+      name = names.sites.get(product.domain) ?? siteNameByRule(product.domain, [product.name, ...home(), ...declaredNames(product.siteNames)]);
       siteNames.set(product.id, name);
     }
     return name;

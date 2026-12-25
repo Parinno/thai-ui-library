@@ -110,3 +110,37 @@ test('the library answers with the listed site name, the page name beside the ti
   }
   assert.equal(query.searchSections({ access: 'public', text: 'โปรโมชัน' }).total, 0);
 });
+
+// Intent (THUL-33 part 2): the menu words that led to a page, and the names a home page gives its site, reach the naming
+// rules through library.json. A library.json from before they were kept still reads, and a names file still wins.
+const withWords = (screen, product, extra = {}) => parsePublishedLibrary(JSON.stringify({
+  products: [{ id: 'spu.ac.th', name: 'spu.ac.th', domain: 'spu.ac.th', category: null, ...product }],
+  flavors: [{ id: 'fund-list', name: 'fund list', nameTh: null }],
+  screens: [{
+    id: 'spu.ac.th__bachelor__desktop__t0', productId: 'spu.ac.th', flavor: 'fund-list', viewport: 'desktop',
+    pageUrl: 'https://www.spu.ac.th/bachelor/?year=2570', pageTitle: 'คณะและสาขาที่เปิดรับ ปริญญาตรี ปีการศึกษา 2570', tileIndex: 0, ...screen,
+    versions: [{ id: 'v', capturedAt: '2026-12-01T00:00:00Z', blurState: 'done', imageKeyFull: 'images/full/a.webp', imageKeyPublic: 'images/public/b.webp', width: 1440, height: 900 }],
+  }],
+  ...extra,
+}));
+
+test('a page is named by the menu entry that led to it, and a library.json without the field still reads', () => {
+  const named = (screen, product) => {
+    const query = createLibraryQuery(withWords(screen, product));
+    return [query.listScreens({ access: 'public' })[0].pageName, query.listProducts({ access: 'public' })[0].name];
+  };
+  assert.deepEqual(named({ pageMenu: 'คณะ/สาขาที่เปิดรับ' }, {}), ['Courses', 'Sripatum University']);
+  assert.deepEqual(named({ pageMenu: null }, { siteNames: null }), ['คณะและสาขาที่เปิดรับ ปริญญาตรี ปีการศึกษา 2570', 'Sripatum University']);
+  assert.deepEqual(named({}, {}), ['คณะและสาขาที่เปิดรับ ปริญญาตรี ปีการศึกษา 2570', 'Sripatum University']);
+});
+
+test('a site is named by the English name its home page declares, and sites.tsv still wins', () => {
+  const declared = { ogSiteName: 'Bangkok Insurance', applicationName: null, jsonLdName: 'บริษัท กรุงเทพประกันภัย จำกัด (มหาชน)', jsonLdAlternateName: ['BKI'] };
+  const nameOf = (product) => createLibraryQuery({ ...library, products: [product], screens: library.screens.map((screen) => ({ ...screen, productId: product.id })) }).listProducts({ access: 'public' })[0].name;
+  const bki = { id: 'bangkokinsurance.co.th', name: 'บริษัท กรุงเทพประกันภัย จำกัด (มหาชน) :', domain: 'bangkokinsurance.co.th' };
+  assert.equal(nameOf({ ...bki, siteNames: declared }), 'Bangkok Insurance');
+  assert.equal(nameOf({ ...bki, siteNames: null }), 'bangkokinsurance.co.th');
+  assert.equal(nameOf({ ...bki }), 'bangkokinsurance.co.th');
+  const ktc = { id: 'ktc.co.th', name: 'ktc.co.th', domain: 'ktc.co.th', siteNames: { ...declared, ogSiteName: 'KTC Card Centre' } };
+  assert.equal(nameOf(ktc), 'KTC');
+});

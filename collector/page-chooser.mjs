@@ -107,6 +107,23 @@ export function createPageChooser(home, rules, taken = new Set()) {
   return { add, opened, next };
 }
 
+// The words of the link that led to each page, kept for naming the page. A link in the header, menu or footer says
+// more than one in the body, and the first link seen wins within each. Reading these opens no page and changes no choice.
+export function createMenuWords() {
+  const words = new Map(); // address key -> { text, inNav }
+  return {
+    note({ href, text, inNav }) {
+      const line = (text ?? '').split('\n').map((part) => part.trim()).find(Boolean);
+      if (!line) return;
+      let key;
+      try { key = addressKey(href); } catch { return; }
+      const known = words.get(key);
+      if (!known || (inNav && !known.inNav)) words.set(key, { text: line, inNav: Boolean(inNav) });
+    },
+    of(url) { return words.get(addressKey(url))?.text ?? null; },
+  };
+}
+
 async function readSitemap(url) {
   const res = await fetch(url, { headers: { 'User-Agent': DESKTOP_UA }, signal: AbortSignal.timeout(10_000) });
   if (!res.ok) return '';

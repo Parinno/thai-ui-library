@@ -126,6 +126,25 @@ test('ingest records whole shots only, and a second ingest adds nothing', async 
   assert.deepEqual(facts.capture.device, { cssWidth: 390, deviceScaleFactor: 2, imageWidth: 780, imageHeight: 2700 });
 });
 
+// Intent: "pages and sites each day carry enough for the naming rules": the menu words that led to a page and the names a
+// home page gives its site go from the capture folder, through the database, into library.json.
+test('menu words and a site\'s own names are kept in the database and listed in library.json, empty where a capture has none', async () => {
+  const { rows } = await store.db.query(
+    `SELECT p.domain, p.name AS product_name, p.category, pg.url, s.viewport, s.tile_index, v.id AS version_id, v.captured_at, v.thai_ratio, v.tile_text,
+            v.capture, v.faces_blurred, v.width, v.height, 'images/full/' || v.id || '.jpg' AS image_key_blurred, 'images/public/' || v.id || '.jpg' AS image_key_public
+       FROM screen_version v JOIN screen s ON s.id = v.screen_id JOIN page pg ON pg.id = s.page_id JOIN product p ON p.id = pg.product_id
+      ORDER BY v.id`,
+  );
+  const library = buildLibrary(null, rows);
+  const pageMenus = Object.fromEntries(library.screens.map((screen) => [screen.pageUrl, screen.pageMenu]));
+  assert.deepEqual(pageMenus, { 'https://good.fixture.test/funds': 'กองทุนรวม', 'https://good.fixture.test/': null });
+  assert.deepEqual(library.products[0].siteNames, { ogSiteName: 'Good Fund', applicationName: null, jsonLdName: 'Good Fund Management Co., Ltd.', jsonLdAlternateName: ['Good'] });
+
+  const noWords = buildLibrary(null, rows.map((row) => ({ ...row, capture: { ...row.capture, menu: undefined, siteNames: undefined } })));
+  assert.equal(noWords.products[0].siteNames, null);
+  assert.ok(noWords.screens.every((screen) => screen.pageMenu === null));
+});
+
 test('pending Versions are not published, and the existing entries stay as they were', async () => {
   const { code } = await run(['publish']);
   assert.equal(code, 0);

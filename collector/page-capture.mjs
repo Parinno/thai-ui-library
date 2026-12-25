@@ -201,6 +201,28 @@ const PAGE_HELPERS = (blockWords) => {
       }
       return [...out];
     },
+    // What the site calls itself, for naming it later: its own declared names, read from the page as it is.
+    siteNames() {
+      const meta = (selector) => document.querySelector(selector)?.content?.trim().slice(0, 120) || null;
+      const things = [];
+      const walk = (node) => {
+        if (Array.isArray(node)) return node.forEach(walk);
+        if (!node || typeof node !== 'object') return;
+        things.push(node);
+        walk(node['@graph']);
+      };
+      for (const script of document.querySelectorAll('script[type="application/ld+json" i]')) {
+        try { walk(JSON.parse(script.textContent)); } catch {}
+      }
+      const ofSite = things.find((node) => /^(Organization|Corporation|WebSite|LocalBusiness|EducationalOrganization|CollegeOrUniversity|GovernmentOrganization|NGO)$/.test([node['@type']].flat()[0] ?? '') && node.name);
+      const words = (value) => [value].flat().filter((word) => typeof word === 'string' && word.trim()).map((word) => word.trim().slice(0, 120)).slice(0, 3);
+      return {
+        ogSiteName: meta('meta[property="og:site_name" i]'),
+        applicationName: meta('meta[name="application-name" i]'),
+        jsonLdName: ofSite ? words(ofSite.name)[0] ?? null : null,
+        jsonLdAlternateName: ofSite ? words(ofSite.alternateName) : [],
+      };
+    },
     page() {
       const txt = document.body ? document.body.innerText : '';
       const thai = (txt.match(/[฀-๿]/g) || []).length, latin = (txt.match(/[A-Za-z]/g) || []).length;
@@ -212,6 +234,7 @@ const PAGE_HELPERS = (blockWords) => {
       }
       const meta = (selector) => document.querySelector(selector)?.content || '';
       return {
+        siteNames: this.siteNames(),
         title: document.title, lang: document.documentElement.lang, textLen: txt.length,
         // read for the exclusion rule (src/category-rules.mjs), which runs again before any Screen is cut
         description: meta('meta[name="description" i]') || meta('meta[property="og:description" i]'),
