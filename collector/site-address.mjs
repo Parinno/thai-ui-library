@@ -16,16 +16,14 @@ export const isThaiPage = (page) => (page.thaiRatio ?? 0) >= THAI_PAGE_RATIO;
 // a Thai organisation are Thai UI.
 export const isThaiSite = (host, homePage) => host.endsWith('.th') || isThaiPage(homePage);
 
-// Returns { home, rules, unanswered }. `home` is the queue's address, or the same page on www when the domain itself gave no
-// answer and www did; `rules` are the robots.txt rules of that address. `unanswered` lists { host, error } for every host that
-// gave no answer, and is empty when the site answered. An error status is an answer, so it never sends the collector to www.
-export async function findSiteAddress(home) {
+// Returns { home, rules, unanswered }. An error status is an answer, so it never sends the collector to www.
+export async function findSiteAddress(home, { tryWww = true } = {}) {
   const { origin, hostname } = new URL(home);
   const rules = await loadRobots(origin);
   if (!rules.unansweredBy) return { home, rules, unanswered: [] };
   const unanswered = [{ host: rules.unansweredBy, error: rules.unavailable }];
   const domainAnswered = rules.unansweredBy !== hostname; // with a redirect to a host that did not
-  if (domainAnswered || hostname.startsWith('www.') || isIP(hostname)) return { home, rules, unanswered };
+  if (!tryWww || domainAnswered || hostname.startsWith('www.') || isIP(hostname)) return { home, rules, unanswered };
 
   const www = Object.assign(new URL(home), { hostname: `www.${hostname}` });
   const wwwRules = await loadRobots(www.origin);

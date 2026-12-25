@@ -30,7 +30,7 @@ The two jobs share one lock and one state folder. The 07:00 job waits for the lo
 - Entries from before kinds existed are migrated on the first run: the kinds are read from the `results.json` of the folder in `out` (a kind counts when any viewport has a good shot). The pages are in `kinds` by URL, so a backfill never captures a page again, even under another kind. An old entry whose folder cannot be read stops the run instead of being guessed.
 - Entries from before layouts were kept are read as they are: their pages are not opened again, and the home page's layout is added by the next backfill.
 - A host is `complete` when it has 30 pages, or no link or no new layout was left and no page failed. A host that is still incomplete after 3 backfill runs is marked complete.
-- A backfill reloads the home page only to read its links. It takes no shot and adds no record for it. A backfill that is blocked adds no strike unless the site says no (denied), and never hides the pages the host already has.
+- A backfill opens the home URL in the ledger only to read its links. It takes no shot and adds no record for it. If that address does not answer, the collector stops rather than trying another address. Only an entry without a home URL starts from the queue. A backfill that is blocked adds no strike unless the site says no (denied), and never hides the pages the host already has.
 
 ## What a capture keeps
 
@@ -73,7 +73,7 @@ Each run writes `<state>/runs/<runId>.json` (plus `<runId>.log`), updates `<stat
 
 If a run is killed with no chance to clean up, its record stays `running`. The next run that gets the lock marks it `failure` with reason `abandoned`.
 
-Denied (401, 403, 407, 429, 451, a block or challenge page, or robots.txt disallowing the home page): the collector stops that site, takes no retry, and quarantines the host. A `robots.txt` that answers 5xx closes the site too, and so does one that does not answer at the domain or at `www.`, but that counts as a transient strike, not a denial. A new site that fails for any other reason than a denial or a near-empty page, or that opens in another language outside `.th`, is first looked for at its Thai address; without one it gets a strike (`SPEC.md`, Capture). Transient (network error, timeout, 5xx, or a load error screen with any status): it retries at most twice, after 10 s and then 30 s, then records a strike. A host is quarantined on its third strike. A failure of this computer's own DNS or connection is not a strike; `SPEC.md` (Capture) says how the collector tells.
+Denied (401, 403, 407, 429, 451, a block or challenge page, or robots.txt disallowing the home page): the collector stops that site, takes no retry, and quarantines the host. A `robots.txt` that answers 5xx or gives no answer closes that address too. That counts as a transient failure, not a denial. When starting from the queue, the collector tries `www.` if the domain gives no answer. A new site that fails for any other reason than a denial or a near-empty page, or that opens in another language outside `.th`, is first looked for at its Thai address; without one it gets a strike (`SPEC.md`, Capture). Transient (network error, timeout, 5xx, or a load error screen with any status): it retries at most twice, after 10 s and then 30 s, then records a strike. A host is quarantined on its third strike. A failure of this computer's own DNS or connection is not a strike; `SPEC.md` (Capture) says how the collector tells.
 
 ## Run by hand
 
