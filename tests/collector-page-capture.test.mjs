@@ -52,8 +52,11 @@ const ROUTES = {
   '/forbidden.css': () => 'p { color: red; }',
   '/css-forbidden': () => html(`<link rel="stylesheet" href="/forbidden.css">${`<p>${WORDS}</p>`.repeat(6)}`),
   '/font-css-elsewhere': () => html(`<link rel="stylesheet" href="http://localhost:${new URL(origin).port}/forbidden.css">${`<p>${WORDS}</p>`.repeat(6)}`),
+  // Issue #128: fsmartcapital.co.th lets stylesheets load from its own address only, and serves them from a subdomain
+  '/css-blocked-by-policy': () => html(`<link rel="stylesheet" href="http://static.localhost:${new URL(origin).port}/site.css">${`<p>${WORDS}</p>`.repeat(6)}`),
 };
 const STATUS = { '/forbidden.css': 403 };
+const HEADERS = { '/css-blocked-by-policy': { 'content-security-policy': "style-src 'self' 'unsafe-inline'" } };
 const CSS = new Set(['/site.css']);
 
 let server;
@@ -68,7 +71,7 @@ before(async () => {
     if (req.url === '/contact') { res.writeHead(302, { location: '/about' }); return res.end(); }
     const route = ROUTES[req.url];
     if (!route) { res.writeHead(404); return res.end(); }
-    res.writeHead(STATUS[req.url] ?? 200, { 'content-type': CSS.has(req.url) ? 'text/css' : 'text/html; charset=utf-8' });
+    res.writeHead(STATUS[req.url] ?? 200, { 'content-type': CSS.has(req.url) ? 'text/css' : 'text/html; charset=utf-8', ...HEADERS[req.url] });
     res.end(route());
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
@@ -138,6 +141,16 @@ test('a page whose stylesheet answers 403 is not shot, and counts as denied', as
   assert.match(record.cssFailed, /HTTP 403/);
   assert.equal(record.shot, 'css-failed');
   assert.equal(fs.existsSync(shotOf('home', 'mobile')), false);
+  assert.equal(classifyBlock(record), 'denied');
+});
+
+// Intent: issue #128. fsmartcapital.co.th was published with no CSS because its own policy blocks its stylesheets.
+test('a page whose own policy blocks the stylesheet it serves from a subdomain is not shot, and counts as denied', async () => {
+  const record = await capture(browser, `http://localhost:${new URL(origin).port}/css-blocked-by-policy`, 'desktop', 'home', { shotsDir: dir });
+  assert.equal(record.status, 200);
+  assert.match(record.cssFailed, /^http:\/\/static\.localhost:\d+\/site\.css: csp$/);
+  assert.equal(record.shot, 'css-failed');
+  assert.equal(fs.existsSync(path.join(dir, 'localhost__home__desktop.jpg')), false);
   assert.equal(classifyBlock(record), 'denied');
 });
 
