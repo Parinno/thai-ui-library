@@ -735,6 +735,8 @@ async function main() {
   // The wait for the lock or the queue may have used the time up; no browser is started for work that cannot begin.
   if (DEADLINE_AT && Date.now() + PAGE_RESERVE_MS > DEADLINE_AT) {
     clearTimeout(watchdog);
+    // no site was started, so none counts as selected: the wrapper must read this as out of time, not as sites that failed
+    run.counts.selected = 0;
     log('[collector] the end came before the browser could start');
     return finish(null);
   }

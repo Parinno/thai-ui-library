@@ -14,7 +14,7 @@
 //   PG_CONTAINER (the Postgres container pg_dump and pg_restore run in), DATABASE_URL, CLOUD_WORK (scratch folder),
 //   DATA_ROOT (handover only) [~/thai-ui-library-data], PUBLISHED_STORE (resume-machine),
 //   CLOUD_KEEP (run: folder for captures that could not be published, for the workflow to keep),
-//   FORCE=1, CAPTURE_LIMIT [12], CAPTURE_DEEPEN [off] (on: add pages to sites already held), CAPTURE_CONCURRENCY [1] (sites captured at once, up to 3), CAPTURE_MINUTES [36] (new sites and
+//   FORCE=1, CAPTURE_LIMIT [12], CAPTURE_DEEPEN [off] (on: add pages to sites already held), CAPTURE_MINUTES [36] (new sites and
 //   added pages together), FAIL_FOR_DRILL=1, UNLISTED_NAMES_FILE (where run writes the names with no line),
 //   GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL, ALERT_ISSUE [73], ALERT_AFTER_HOURS [48].
 import { execFile, spawn } from 'node:child_process';

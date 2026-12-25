@@ -19,10 +19,6 @@ on:
         description: Run even if something was published in the last 18 hours
         type: boolean
         default: false
-      concurrency:
-        description: Sites captured at once, 1 to 3 (empty uses the CAPTURE_CONCURRENCY repository variable, else 1)
-        type: string
-        default: ''
   push:
     branches: ['tmp/capture-trial*', 'tmp/capture-skip*', 'tmp/capture-drill*']
 
@@ -55,8 +51,6 @@ jobs:
       FAIL_FOR_DRILL: ${{ startsWith(github.ref_name, 'tmp/capture-drill') && '1' || '0' }}
       ALERT_AFTER_HOURS: ${{ startsWith(github.ref_name, 'tmp/capture-drill') && '0' || '48' }}
       CAPTURE_LIMIT: ${{ github.ref != 'refs/heads/main' && '20' || '12' }}
-      # Set the repository variable to 3 only after a trial's summary shows the runner held 3 at once (SPEC.md); a trial branch tries 3.
-      CAPTURE_CONCURRENCY: ${{ inputs.concurrency || (startsWith(github.ref_name, 'tmp/capture-trial') && '3') || vars.CAPTURE_CONCURRENCY || '1' }}
       # Adding pages to sites already held writes to the live library. The crew sets the repository variable to on only after the owner's recorded yes; until then a scheduled run does what it did before.
       CAPTURE_DEEPEN: ${{ (startsWith(github.ref_name, 'tmp/capture-trial') && 'on') || vars.CAPTURE_DEEPEN || 'off' }}
       TZ: Asia/Bangkok
