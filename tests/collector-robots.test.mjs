@@ -121,8 +121,8 @@ async function publicDns(t, names) {
   return `127.0.0.1:${server.address().port}`;
 }
 
-// One new-sites run over one home page, whose host already has `strikes` hard fails and which the seed step found at `sourceAddress`.
-async function collect(t, home, { strikes = 0, dns, sourceAddress, edition, ledger = {} } = {}) {
+// One collector run over one home page, whose host already has `strikes` hard fails and which the seed step found at `sourceAddress`.
+async function collect(t, home, { mode = 'new', strikes = 0, dns, sourceAddress, edition, ledger = {} } = {}) {
   const host = new URL(home).hostname;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'collector-robots-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -135,9 +135,11 @@ async function collect(t, home, { strikes = 0, dns, sourceAddress, edition, ledg
   fs.writeFileSync(path.join(dir, 'editions.tsv'), edition ? `${host}\thide\t${edition}\n` : '');
   fs.writeFileSync(path.join(dir, 'state/hard-fails.json'), JSON.stringify(strikes ? { [host]: { count: strikes, reasons: [] } } : {}));
   await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
-    env: { ...process.env, MODE: 'new', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'), PUBLIC_DNS: dns,
+    env: { ...process.env, MODE: mode, QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'), PUBLIC_DNS: dns,
       CAPTURE_STATE_DIR: path.join(dir, 'state'), SITE_EDITIONS: path.join(dir, 'editions.tsv'), PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
-  }).catch((error) => error); // a run that captured nothing exits 1
+  }).catch((error) => {
+    if (error.code !== 1) throw error;
+  });
   return {
     outcome: JSON.parse(read('state/last-run.json')).sites[0],
     strikes: JSON.parse(read('state/hard-fails.json'))[host]?.count ?? 0,
@@ -251,6 +253,36 @@ describe('the address of the Thai pages', { concurrency: 4 }, () => {
     assert.equal(outcome.outcome, 'captured', outcome.reason);
     assert.deepEqual(outcome.captured, { home: homeByName(origin, 'thai.') });
     assert.equal(strikes, 0);
+  });
+
+  // Intent: a backfill uses the Thai home address saved by the first capture, not another edition.
+  test('a backfill stays on the captured Thai address, even when it stops answering', async (t) => {
+    const foreign = homeOf('webike.net');
+    const at = { th: { page: homeOf('thai.webike.net') }, 'www.th': { page: foreign } };
+    const { origin, asked } = await site(t, OPEN, { page: foreign, at });
+    const queued = homeByName(origin);
+    const thai = homeByName(origin, 'th.');
+    const first = await collect(t, queued);
+    assert.equal(first.ledger.kinds.home, thai);
+
+    // The recorded home has no more reachable links in this fixture. Requeue it to check the next visit's address.
+    const options = { mode: 'backfill', ledger: { localhost: { ...first.ledger, complete: false } } };
+    asked.length = 0;
+    const backfill = await collect(t, queued, options);
+    t.diagnostic(`Backfill started at ${asked.slice(0, 2).join(', ')}`);
+    assert.deepEqual(asked.slice(0, 2), ['th/robots.txt', 'th/']);
+    assert.ok(asked.every((request) => request.startsWith('th/')), 'only the saved Thai address is asked');
+    assert.equal(backfill.results.sites[0].home, thai);
+    assert.ok(backfill.results.results.every((page) => page.pageKind !== 'home'), 'backfill does not take the home page again');
+
+    at.th.answer = HANGS_UP;
+    asked.length = 0;
+    const silent = await collect(t, queued, options);
+    t.diagnostic(`Backfill when the Thai address stopped answering: ${asked.join(', ')}`);
+    assert.deepEqual(asked, ['th/robots.txt']);
+    assert.equal(silent.outcome.outcome, 'failed');
+    assert.equal(silent.strikes, 0);
+    assert.deepEqual(silent.ledger.kinds, first.ledger.kinds);
   });
 
   test('a foreign site with no Thai address is not captured', async (t) => {

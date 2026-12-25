@@ -371,10 +371,9 @@ async function captureSite(browser, queued, results, entry, extraUntil) {
   log('==', host, backfill ? `(backfill, has ${Object.keys(have).join(',') || 'nothing'})` : '(new)');
 
   const loadHomePage = (url, rules) => loadHome(browser, host, url, rules, results, backfill, outcome, deadline, mark);
-  // A site whose home page was captured stays on that address, so its pages all come from one edition of the site.
-  // An edition is taken from its own address only; the pages loop below asks for Thai there, even under .th.
+  // A recorded home can be the Thai edition. A www retry can open another edition even when it adds only a prefix.
   const { home, rules, h, failure } = have.home || edition
-    ? await openSite(await findSiteAddress(knownHome), loadHomePage)
+    ? await openSite(await findSiteAddress(knownHome, { tryWww: !have.home }), loadHomePage)
     : await openSiteInThai(browser, queued, loadHomePage);
   if (home !== knownHome) log(`  queued as ${knownHome}, opened at ${home}`);
 
