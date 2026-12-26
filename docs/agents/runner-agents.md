@@ -24,12 +24,15 @@ The branch is always `claude/issue-<N>`, and the workflow, not the model, decide
 
 ## From a finished run to a pull request
 
-The completion event has a run id and no issue number. Map it back before opening anything:
+The completion event has a run id and an attempt number, and no issue number. GitHub reruns reuse the run id, so always read with `--attempt`. Map it back before opening anything:
 
-1. `gh run view <run-id> --json displayTitle,jobs`. The title reads `Agent on issue #<N>`. A run turned away at the trigger has a skipped job; open nothing.
-2. Read the result from the log of the step named "Publish the issue branch and record the result" in that run, not from the run summary: the agent can write to the summary, and only that step's log lines are the workflow's own. `gh run view <run-id> --log` prefixes each line with the job and step name. The line reads:
-   `RESULT issue=<N> branch=claude/issue-<N> before=<head or none> after=<head or none> pushed=<yes|no> reason=<why>`.
-3. Open a pull request only when `pushed=yes`, and only after checking that the branch still points at the `after` head: `gh api repos/Parinno/thai-ui-library/git/ref/heads/claude/issue-<N> --jq .object.sha`. A different head means a later run moved the branch; map that run instead and review its commit. `pushed=no` means this run published nothing, even if the branch exists from an earlier run; the reason says whether the agent failed or made no commit. A missing line means the run stopped early; read the log.
+1. `gh run view <run-id> --attempt <attempt> --json displayTitle,jobs`. The title reads `Agent on issue #<N>`. A run turned away at the trigger has a skipped job; open nothing.
+2. Read the result from the log of the step named "Publish the issue branch and record the result" in that attempt, not from the run summary: the agent can write to the summary, and only that step's log lines are the workflow's own.
+   `gh run view <run-id> --attempt <attempt> --log | awk -F'\t' '$2 == "Publish the issue branch and record the result" && $3 ~ /Z RESULT /'`
+   The line reads: `RESULT issue=<N> branch=claude/issue-<N> before=<head or none> after=<head or none> pushed=<yes|no> reason=<why>`.
+3. Open a pull request only when `pushed=yes`, and only after checking that the branch still points at the `after` head: `gh api repos/Parinno/thai-ui-library/git/ref/heads/claude/issue-<N> --jq .object.sha`. A different head means a later run moved the branch; map that run instead and review its commit. `pushed=no` means this attempt published nothing, even if the branch exists from an earlier run; the reason says whether the agent failed or made no commit. A missing line means the run stopped early; read the log.
+
+To get a new completion notification for an issue, start a new run (label again or dispatch). Rerunning a finished run keeps its run id, so the attempt number is the only thing that tells the results apart.
 
 The run's conclusion alone does not say whether new work was pushed, and a branch being ahead of `main` can be old work from an earlier run.
 
