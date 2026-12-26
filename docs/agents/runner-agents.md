@@ -8,7 +8,7 @@ One issue gets one GitHub-hosted `ubuntu-latest` VM (4 CPU, 16 GB) running Claud
    - adds the `agent` label to an issue Parinno wrote;
    - Parinno comments `@claude ...` on an issue Parinno wrote;
    - dispatches the workflow: `gh workflow run agent.yml -f issue=<number>`.
-2. GitHub starts a fresh VM. The first step stops the run unless the issue is Parinno's, and saves the issue and Parinno's comments to a file. The job then checks out the repository, installs what `ci.yml` installs, starts the same Postgres service and applies the schema, so the agent can run the whole suite.
+2. GitHub starts a fresh VM. The first step stops the run unless the issue is Parinno's, and saves the issue and Parinno's comments to a file. The job then checks out the repository, installs what `ci.yml` installs, starts the same Postgres service and applies the schema and passes the service container id the dump and restore test needs (`PG_CONTAINER`, as `ci.yml` does), so the agent can run the whole suite.
 3. The agent follows `AGENTS.md`, writes the failing test first, runs the tests, commits, and comments on the issue with the result and what it could not run. A workflow step then pushes the commits to `claude/issue-<N>` and records the result.
 4. When a run finishes, the orchestrator is woken with a run id. A review crewmate opens the pull request, runs the full gate on the Mac (including the macOS-only tests the runner cannot run) and shows the merge card. The agent opens no pull request.
 
@@ -19,17 +19,17 @@ The VM is thrown away at the end. Nothing on it survives except the pushed branc
 The branch is always `claude/issue-<N>`, and the workflow, not the model, decides where the work goes.
 
 - A step before the agent creates it from `main`, or from the pushed branch on a retry, and tells the action to start from there (`base_branch`). Label and mention runs let the action make its own working branch on top of that point; a dispatch run stays on the prepared branch.
-- The agent only commits. It is not allowed to switch branches or push.
-- After the agent, a workflow step pushes the run's commits to `claude/issue-<N>`, fast-forward only and only when the run made new commits. Work that is not built on where the run started is not pushed and the step fails.
+- The agent only commits. It cannot switch branches, and `git push` is denied, which also removes the action's own push helper in tag mode.
+- After the agent, a workflow step pushes the run's commits to `claude/issue-<N>`, fast-forward only, only when the agent finished successfully and the run made new commits. The run's start point is recorded before the agent runs, so a later change to `main` does not matter. Work that is not built on that start point is not pushed and the step fails. A failed agent publishes nothing, even if it committed.
 
 ## From a finished run to a pull request
 
 The completion event has a run id and no issue number. Map it back before opening anything:
 
 1. `gh run view <run-id> --json displayTitle,jobs`. The title reads `Agent on issue #<N>`. A run turned away at the trigger has a skipped job; open nothing.
-2. Read the run summary (or the step "Publish the issue branch and record the result"). It ends with one line:
-   `RESULT issue=<N> branch=claude/issue-<N> before=<head or none> after=<head or none> pushed=<yes|no> main=<head>`.
-3. Open a pull request only when `pushed=yes`, and from the `after` head it names. `pushed=no` means this run published nothing, even if the branch exists from an earlier run. A missing line means the run stopped early; read the log.
+2. Read the result from the log of the step named "Publish the issue branch and record the result" in that run, not from the run summary: the agent can write to the summary, and only that step's log lines are the workflow's own. `gh run view <run-id> --log` prefixes each line with the job and step name. The line reads:
+   `RESULT issue=<N> branch=claude/issue-<N> before=<head or none> after=<head or none> pushed=<yes|no> reason=<why>`.
+3. Open a pull request only when `pushed=yes`, and only after checking that the branch still points at the `after` head: `gh api repos/Parinno/thai-ui-library/git/ref/heads/claude/issue-<N> --jq .object.sha`. A different head means a later run moved the branch; map that run instead and review its commit. `pushed=no` means this run published nothing, even if the branch exists from an earlier run; the reason says whether the agent failed or made no commit. A missing line means the run stopped early; read the log.
 
 The run's conclusion alone does not say whether new work was pushed, and a branch being ahead of `main` can be old work from an earlier run.
 

@@ -109,10 +109,13 @@ jobs:
         run: |
           echo "PUBLISHER_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
           echo "PUBLISHER_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+          # ci.yml passes this to the test that dumps and restores the database inside the service container.
+          echo "PG_CONTAINER=${{ job.services.postgres.id }}" >> "$GITHUB_ENV"
       - name: Apply the schema
         run: node db/apply-schema.mjs
       # The workflow, not the action or the model, decides where the work goes. The branch is claude/issue-N: a retry
-      # continues from the pushed branch, a first run starts from main. BASE_BRANCH makes tag mode start its own
+      # continues from the pushed branch, a first run starts from main. START_HEAD fixes where this run began, so a later
+      # change to main cannot make its commits look unrelated; BEFORE_HEAD is the branch's head before the run, or none. BASE_BRANCH makes tag mode start its own
       # branch from that point; a dispatch run stays on the branch checked out here.
       - name: Prepare the issue branch
         run: |
@@ -122,12 +125,15 @@ jobs:
             git checkout -B "$branch" FETCH_HEAD
             echo "BASE_BRANCH=$branch" >> "$GITHUB_ENV"
             echo "BEFORE_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+            echo "START_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           else
             git checkout -B "$branch" origin/main
             echo "BASE_BRANCH=main" >> "$GITHUB_ENV"
             echo "BEFORE_HEAD=none" >> "$GITHUB_ENV"
+            echo "START_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           fi
       - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        id: claude
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -151,27 +157,36 @@ jobs:
           # acceptEdits approves file edits inside the checkout and a few filesystem commands there (mkdir, touch, rm, mv, cp, sed),
           # plus the read-only tools; with no one to ask, any other Bash command is refused. The action adds its own tag-mode
           # tools (issue comment updates). It is a guard against slips, not a sandbox.
+          # The action's own git push wrapper is allowed by default in tag mode; the deny rule below also removes it (the action
+          # denies the wrapper whenever `git push` is denied), so the publish step is the only thing that pushes.
           claude_args: >-
             --max-turns 80
             --permission-mode acceptEdits
+            --disallowedTools "Bash(git push:*)"
             --allowedTools "Read,Glob,Grep,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(gh issue comment ${{ env.ISSUE }}:*),Bash(node --test:*),Bash(node db/apply-schema.mjs),Bash(python -m pytest:*),Bash(npx tsc --noEmit),Bash(npm run build),Bash(npm ci)"
-      # Only fast-forward work on top of where this run started is published, and the result is written to the run summary:
-      # before and after are for this run, so an unchanged branch cannot pass for new work.
+      # Only fast-forward work on top of where this run started is published, and only after the agent succeeded. The result is
+      # written to the log and the summary: before and after are for this run, so an unchanged branch cannot pass for new work.
       - name: Publish the issue branch and record the result
         if: ${{ !cancelled() }}
+        env:
+          AGENT_OUTCOME: ${{ steps.claude.outcome }}
+          AGENT_CONCLUSION: ${{ steps.claude.outputs.conclusion }}
         run: |
           branch="claude/issue-$ISSUE"
-          if [ -z "${BEFORE_HEAD:-}" ]; then
-            echo "Issue #$ISSUE: the run stopped before the branch was prepared; nothing published." | tee -a "$GITHUB_STEP_SUMMARY"
+          result() { echo "RESULT issue=$ISSUE branch=$branch before=${BEFORE_HEAD:-unset} after=$1 pushed=$2 $3" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          if [ -z "${BEFORE_HEAD:-}" ] || [ -z "${START_HEAD:-}" ]; then
+            result none no reason=not-prepared
             exit 0
           fi
-          start="$BEFORE_HEAD"
-          [ "$start" = none ] && start=$(git rev-parse origin/main)
-          after=$(git rev-parse HEAD)
-          pushed=no
-          if [ "$after" != "$start" ]; then
-            git merge-base --is-ancestor "$start" "$after"
-            git push origin "HEAD:refs/heads/$branch"
-            pushed=yes
+          if [ "$AGENT_OUTCOME" != success ] || [ "$AGENT_CONCLUSION" != success ]; then
+            result none no "reason=agent-$AGENT_OUTCOME/$AGENT_CONCLUSION"
+            exit 0
           fi
-          echo "RESULT issue=$ISSUE branch=$branch before=$BEFORE_HEAD after=$([ "$pushed" = yes ] && echo "$after" || echo none) pushed=$pushed main=$(git rev-parse origin/main)" | tee -a "$GITHUB_STEP_SUMMARY"
+          after=$(git rev-parse HEAD)
+          if [ "$after" = "$START_HEAD" ]; then
+            result none no reason=no-new-commit
+            exit 0
+          fi
+          git merge-base --is-ancestor "$START_HEAD" "$after"
+          git push origin "HEAD:refs/heads/$branch"
+          result "$after" yes reason=pushed
