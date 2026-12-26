@@ -1,5 +1,6 @@
 // Captures a run could not publish. Intent: issue #106 — a refused publish must not throw them away; the next run that
 // can publish publishes them first, never twice, never over newer entries, and inside the free artifact storage.
+// Also what one run hands the next through the saved state: the library a deepening run publishes after one without it.
 // The run is the real one, with a real collector and data service. Stand-ins: the bucket, GitHub, the site and `docker`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,16 +14,33 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { KEPT_ARTIFACT_LIMIT_BYTES, keptFits, keptName, newestKept, rejectedName } from '../src/kept-captures.mjs';
 import { freshTestStore } from './support/test-store.mjs';
+import { BLANK_PATH, ERROR_PATH, startThaiSites } from './support/thai-sites.mjs';
 import { PUBLISHED_BY } from '../src/library-publish.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const canBlur = Boolean(process.env.PUBLISHER_PYTHON);
+const canDump = Boolean(process.env.PG_CONTAINER);
 const md5 = (bytes) => createHash('md5').update(bytes).digest('hex');
 const HOME = `<!doctype html><html lang="th"><meta charset="utf-8"><title>ธนาคารเพื่อการเกษตรและสหกรณ์การเกษตร</title>
 <h1>ธนาคารเพื่อการเกษตรและสหกรณ์การเกษตร</h1>
 <p>ธ.ก.ส. ให้บริการสินเชื่อและผลิตภัณฑ์ทางการเงินเพื่อภาคเกษตรกรรม พัฒนาคุณภาพชีวิตและเสริมสร้างความเข้มแข็งให้แก่เกษตรกรไทย</p>
 <p>ลูกค้าบุคคล ลูกค้าธุรกิจ ลูกค้าสหกรณ์ / กลุ่ม / องค์กร เกี่ยวกับ ธ.ก.ส. คลังความรู้ ติดต่อ</p>
 <p>อัตราดอกเบี้ยเงินกู้ อัตราค่าบริการและค่าธรรมเนียม เอกสารข้อมูลสำคัญของผลิตภัณฑ์ (Sales Sheet) คำถามที่พบบ่อย</p>`;
+
+// The run's `docker exec -i <container> pg_dump|pg_restore … -d thai_ui …`, sent to the test's own database (STAND_IN_DATABASE)
+// in the real Postgres container. Anything else is refused, so the database named thai_ui is never reached.
+const REAL_DOCKER = (docker, container) => `import { spawnSync } from 'node:child_process';
+const [exec, , , tool, ...args] = process.argv.slice(2);
+const at = args.indexOf('-d');
+const target = process.env.STAND_IN_DATABASE;
+if (exec !== 'exec' || !['pg_dump', 'pg_restore'].includes(tool) || at < 0 || args[at + 1] !== 'thai_ui' || !target || target === 'thai_ui') {
+  console.error('docker stand-in refused:', process.argv.slice(2).join(' '));
+  process.exit(2);
+}
+args[at + 1] = target;
+const { status } = spawnSync(${JSON.stringify(docker)}, ['exec', '-i', ${JSON.stringify(container)}, tool, ...args], { stdio: 'inherit' });
+process.exit(status ?? 1);
+`;
 
 async function listen(t, answer) {
   const server = http.createServer((req, res) => {
@@ -35,9 +53,23 @@ async function listen(t, answer) {
   return server.address().port;
 }
 
+// What the handover saves for a library with nothing in it: a dump of a database with the schema and no rows.
+async function dumpOfEmptyLibrary(bin) {
+  const store = await freshTestStore();
+  try {
+    return execFileSync(path.join(bin, 'docker'), ['exec', '-i', 'stand-in', 'pg_dump', '-U', 'thai_ui', '-d', 'thai_ui', '--format=custom', '--no-owner'], {
+      env: { ...process.env, STAND_IN_DATABASE: store.name }, maxBuffer: 64 * 1024 * 1024,
+    });
+  } finally {
+    await store.close();
+  }
+}
+
 // A bucket, GitHub and one Thai site. `capAfterVisit`: reads of objects are refused once the site has been visited, as
 // a daily cap that runs out part-way through a run does; listing still answers.
-async function world(t) {
+// home: the home page the queue lists instead of the one-page site's. database 'real': the run's own pg_dump and pg_restore
+// reach the test's database in the real Postgres container (PG_CONTAINER), so the next run starts from what this one saved.
+async function world(t, { home, database = 'stand-in' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kept-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const it = { dir, objects: new Map(), artifacts: [], zips: new Map(), downloads: 0, visits: 0, capAfterVisit: false, reads: new Map(), sent: new Map() };
@@ -81,17 +113,23 @@ async function world(t) {
   };
   const port = await listen(t, answer);
 
-  // pg_dump and pg_restore run through `docker exec`; the dump's content is not what these tests are about.
+  // pg_dump and pg_restore run through `docker exec`. With the stand-in database the dump's content is not what the test is about.
   const bin = path.join(dir, 'bin');
   fs.mkdirSync(bin);
-  fs.writeFileSync(path.join(bin, 'docker'), '#!/bin/sh\ncase "$*" in *pg_dump*) echo dump ;; *) cat >/dev/null ;; esac\n', { mode: 0o755 });
+  if (database === 'real') {
+    const docker = execFileSync('sh', ['-c', 'command -v docker'], { encoding: 'utf8' }).trim();
+    fs.writeFileSync(path.join(dir, 'docker.mjs'), REAL_DOCKER(docker, process.env.PG_CONTAINER));
+    fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh\nexec "${process.execPath}" "${path.join(dir, 'docker.mjs')}" "$@"\n`, { mode: 0o755 });
+  } else {
+    fs.writeFileSync(path.join(bin, 'docker'), '#!/bin/sh\ncase "$*" in *pg_dump*) echo dump ;; *) cat >/dev/null ;; esac\n', { mode: 0o755 });
+  }
 
   // the state the handover left: an empty library and a queue of the one site
   const state = path.join(dir, 'first-state');
   fs.mkdirSync(path.join(state, 'state'), { recursive: true });
   fs.mkdirSync(path.join(state, 'seed'));
   const queue = path.join(state, 'seed/queue.jsonl');
-  fs.writeFileSync(queue, `http://localhost:${sitePort}/\n`);
+  fs.writeFileSync(queue, `${home ?? `http://localhost:${sitePort}/`}\n`);
   const past = new Date(Date.now() - 60_000);
   fs.utimesSync(queue, past, past); // the collector waits out a queue still being written
   execFileSync('tar', ['-czf', path.join(dir, 'files.tar.gz'), '-C', state, 'seed/queue.jsonl', 'state']);
@@ -101,13 +139,14 @@ async function world(t) {
   put('published/writer.json', '{"writer":"workflow"}');
   put('state/pointer.json', JSON.stringify({ set: 's1', libraryMd5: md5(library), publishedAt: '2026-01-01T00:00:00Z', seedRefreshedAt: new Date().toISOString() }));
   put('state/sets/s1/files.tar.gz', fs.readFileSync(path.join(dir, 'files.tar.gz')));
-  put('state/sets/s1/database.dump', 'dump');
+  put('state/sets/s1/database.dump', database === 'real' ? await dumpOfEmptyLibrary(bin) : 'dump');
 
   let runs = 0;
   it.json = (key) => JSON.parse(it.objects.get(key).toString('utf8'));
   // One run of the workflow, on a runner of its own.
   it.run = async (extra = {}) => {
-    const store = await freshTestStore();
+    // the workflow's Postgres is empty until the run restores the saved dump into it
+    const store = await freshTestStore({ schema: database !== 'real' });
     const runner = path.join(dir, `runner-${++runs}`);
     fs.mkdirSync(runner);
     const keep = path.join(runner, 'kept');
@@ -121,7 +160,7 @@ async function world(t) {
           PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? '',
           GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/main', GITHUB_API_URL: `http://127.0.0.1:${port}`, GITHUB_REPOSITORY: 'owner/repo',
           B2_BUCKET: 'b', B2_ENDPOINT: `http://127.0.0.1:${port}`, B2_REGION: 'r', B2_KEY_ID: 'id', B2_APPLICATION_KEY: 'key',
-          PG_CONTAINER: 'stand-in', DATABASE_URL: store.databaseUrl, PUBLISHER_PYTHON: process.env.PUBLISHER_PYTHON,
+          PG_CONTAINER: 'stand-in', DATABASE_URL: store.databaseUrl, STAND_IN_DATABASE: store.name, PUBLISHER_PYTHON: process.env.PUBLISHER_PYTHON,
           CLOUD_WORK: runner, CLOUD_KEEP: keep, GITHUB_OUTPUT: output, CAPTURE_LIMIT: '1', SITE_EDITIONS: '/dev/null', ...extra,
         },
       }).then(({ stdout, stderr }) => ({ failed: false, stdout, stderr }), (error) => ({ failed: true, stdout: error.stdout, stderr: error.stderr }));
@@ -220,6 +259,47 @@ test('a live run with CAPTURE_DEEPEN off writes no day marker and with it on wri
   const marker = it.json('state/capture-day.json');
   assert.match(marker.day, /^\d{4}-\d{2}-\d{2}$/);
   assert.ok(marker.minutes > 0 && marker.minutes <= 36);
+});
+
+// Intent: the review of adding pages to sites already held asked for this before the first live run with CAPTURE_DEEPEN on.
+// A deepening run after a run without it, the two sharing one database through the saved dump, keeps every page the first
+// published with its id and Versions, adds the pages left, keeps the designed 404 as "404 Not Found", and publishes no blank
+// or error page.
+test('a deepening run after a run without it keeps every published page and Version, adds the rest, and keeps the designed 404 but no blank or error page', {
+  skip: !(canBlur && canDump) && 'set PUBLISHER_PYTHON (pillow) and PG_CONTAINER (the Postgres container, such as thai-ui-library-db-1) to run the real image step and dump',
+  timeout: 900_000,
+}, async (t) => {
+  const site = await startThaiSites(t, { count: 13, badPages: true });
+  const it = await world(t, { home: `${site.origin('bank')}/`, database: 'real' });
+  const fast = { COLLECTOR_PAUSE_SCALE: '0' };
+  const pathOf = (screen) => new URL(screen.pageUrl).pathname;
+  const pagesOf = (library) => new Set(library.screens.map(pathOf));
+  // every page of the site a visit may keep: the blank and error pages are not among them
+  const keepable = ['/', '/this-page-does-not-exist', ...site.pages.map((page) => page.path)].sort();
+
+  // as the live run is today
+  const first = await it.run(fast);
+  assert.equal(first.failed, false, first.stderr);
+  const before = it.json('published/library.json');
+  assert.ok(pagesOf(before).size < keepable.length, 'the first run left no page for the deepening run to add');
+  const askedBefore = site.asked.length;
+
+  const second = await it.run({ ...fast, CAPTURE_DEEPEN: 'on' });
+  assert.equal(second.failed, false, second.stderr);
+  const after = it.json('published/library.json');
+  const asked = site.asked.slice(askedBefore).map((request) => request.path);
+
+  const now = new Map(after.screens.map((screen) => [screen.id, screen]));
+  for (const screen of before.screens) assert.deepEqual(now.get(screen.id), screen, `${screen.id} is not as the first run published it`);
+  assert.deepEqual(asked.filter((page) => page !== '/' && pagesOf(before).has(page)), [], 'the deepening run opened a page the library already had');
+
+  const notFound = after.screens.filter((screen) => screen.pageTitle === '404 Not Found');
+  assert.deepEqual([...new Set(notFound.map(pathOf))], ['/this-page-does-not-exist']);
+  assert.deepEqual([...new Set(notFound.map((screen) => screen.viewport))].sort(), ['desktop', 'mobile']);
+
+  assert.deepEqual([BLANK_PATH, ERROR_PATH].filter((page) => pagesOf(after).has(page)), [], 'a blank or error page was published');
+  for (const page of [BLANK_PATH, ERROR_PATH]) assert.ok(asked.includes(page), `the deepening run did not open ${page}`);
+  assert.deepEqual([...pagesOf(after)].sort(), keepable, 'the library is not every page a visit may keep');
 });
 
 test('captures are not kept once artifacts would pass the free storage', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {

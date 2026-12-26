@@ -79,6 +79,9 @@ jobs:
         run: node db/apply-schema.mjs
       - name: Node tests
         if: steps.scope.outputs.node == 'true'
+        env:
+          # The test that runs the capture twice moves the database between runs with pg_dump and pg_restore in this container.
+          PG_CONTAINER: ${{ job.services.postgres.id }}
         run: node --test --test-concurrency=1 tests/*.test.mjs
       # The steps below run after a failed step above, so every check reports its own result.
       - name: Gallery typecheck, tests and build
