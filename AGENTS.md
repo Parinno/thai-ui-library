@@ -22,4 +22,4 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 
 ### Runner agents
 
-One issue per GitHub-hosted VM, started by the `agent` label, an `@claude` comment or a dispatch of `agent.yml`. See `docs/agents/runner-agents.md`.
+One issue per GitHub-hosted VM, started by the `agent` label, an `@claude` comment or a dispatch of `agent.yml`, only for issues and comments the owner wrote. See `docs/agents/runner-agents.md`.
