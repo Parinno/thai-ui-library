@@ -1,5 +1,6 @@
 // A fresh test database and storage folder per test file.
 // The database name carries the process id (or TEST_DATABASE_NAME), so test runs in other worktrees don't drop it.
+// schema false leaves it empty, as the capture workflow's Postgres is before it restores a dump into it.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,17 +17,18 @@ async function asAdmin(sql) {
   }
 }
 
-export async function freshTestStore() {
+export async function freshTestStore({ schema = true } = {}) {
   const testDb = process.env.TEST_DATABASE_NAME || `thai_ui_test_${process.pid}`;
   await asAdmin(`DROP DATABASE IF EXISTS ${testDb} WITH (FORCE)`);
   await asAdmin(`CREATE DATABASE ${testDb}`);
 
   const databaseUrl = DEFAULT_DATABASE_URL.replace(/\/[^/]+$/, `/${testDb}`);
-  await applySchema(databaseUrl);
+  if (schema) await applySchema(databaseUrl);
   const db = new pg.Client({ connectionString: databaseUrl });
   await db.connect();
   const storageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'thai-ui-storage-'));
   return {
+    name: testDb,
     databaseUrl,
     db,
     storageDir,
