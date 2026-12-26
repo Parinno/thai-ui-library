@@ -331,12 +331,22 @@ async function command(t, name, { repo = REPO, answer, env = {}, args = [], node
   return { ...result, requests };
 }
 
-test('a run that cannot count this month\'s minutes does not go ahead', async (t) => {
+test('a run that cannot read the repository, or count the minutes of a private one, does not go ahead', async (t) => {
   const output = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-gate-')), 'output');
   t.after(() => fs.rmSync(path.dirname(output), { recursive: true, force: true }));
-  const result = await command(t, 'gate', { env: { GITHUB_OUTPUT: output }, answer: (req, res) => { res.writeHead(502); res.end(); } });
-  assert.equal(result.failed, true);
-  assert.match(result.stderr, /GitHub answered 502/);
+  const unread = await command(t, 'gate', { env: { GITHUB_OUTPUT: output }, answer: (req, res) => { res.writeHead(502); res.end(); } });
+  assert.equal(unread.failed, true);
+  assert.match(unread.stderr, /GitHub answered 502 to the repository read/);
+  const uncounted = await command(t, 'gate', {
+    env: { GITHUB_OUTPUT: output },
+    answer: (req, res) => {
+      if (req.url !== '/repos/owner/repo') { res.writeHead(502); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end('{"visibility":"private","private":true}');
+    },
+  });
+  assert.equal(uncounted.failed, true);
+  assert.match(uncounted.stderr, /GitHub answered 502 to \/actions\/runs/);
   assert.equal(fs.existsSync(output), false);
 });
 
@@ -414,6 +424,29 @@ test('the minutes of every job of every workflow count toward the month\'s limit
     },
   });
   assert.match(result.stdout, /skipped: 1800 workflow minutes used this month/, result.stderr);
+});
+
+// Standard runners are free in a public repository, so its minutes neither count nor stop a run. Internal ones are billed.
+test('only a repository that is not public has its minutes counted against the month\'s limit', async (t) => {
+  const now = new Date();
+  const after = (minutes) => new Date(now.getTime() + minutes * 60_000).toISOString();
+  const run = { id: 7, name: 'CI', status: 'completed', run_attempt: 1, run_started_at: now.toISOString(), updated_at: after(1800) };
+  const jobs = [{ id: 1, run_id: 7, run_attempt: 1, status: 'completed', conclusion: 'success', started_at: now.toISOString(), completed_at: after(1800) }];
+  const gate = (visibility) => command(t, 'gate', {
+    answer: (req, res) => {
+      if (!req.url.startsWith('/repos/')) return s3(req, res, { objects: { 'state/pointer.json': '{"publishedAt":"2026-01-01T00:00:00Z"}', 'published/writer.json': '{"writer":"workflow"}' } });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      if (req.url === '/repos/owner/repo') return res.end(JSON.stringify({ visibility, private: visibility !== 'public' }));
+      res.end(JSON.stringify(req.url.includes('/jobs') ? { total_count: jobs.length, jobs } : { total_count: 1, workflow_runs: [run] }));
+    },
+  });
+  const open = await gate('public');
+  assert.match(open.stdout, /running; the repository is public, so its workflow minutes are free and not counted/, open.stderr);
+  assert.deepEqual(open.requests.filter((request) => request.url.includes('/actions/')), []);
+  for (const visibility of ['private', 'internal']) {
+    const billed = await gate(visibility);
+    assert.match(billed.stdout, /skipped: 1800 workflow minutes used this month/, billed.stderr);
+  }
 });
 
 // The approved 9 GB ceiling: a trial writes only after a grant found room while no live write was under way.
@@ -613,6 +646,7 @@ test('a run is skipped after a publish within 18 hours and at the cost limits, w
   assert.equal(ask({ pointer: { publishedAt: '2026-01-09T17:00:00Z' } }), null);
   assert.equal(MONTHLY_MINUTE_LIMIT, 1600);
   assert.match(ask({ force: true, minutes: 1600 }), /1600 workflow minutes/);
+  assert.equal(ask({ force: true, minutes: null }), null);
   assert.equal(FREE_TIER_LIMIT_BYTES, 9 * 1024 ** 3);
   assert.equal(ask({ force: true, bucketBytes: FREE_TIER_LIMIT_BYTES - 1 }), null);
   assert.match(ask({ force: true, bucketBytes: FREE_TIER_LIMIT_BYTES }), /bucket holds/);

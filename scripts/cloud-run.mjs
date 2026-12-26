@@ -24,7 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { ALERT_MARKER, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, STORAGE_WARN_BYTES, backfillMinutes, hasTrialHeadroom, alertDue, collectorEnv, describeCollectorRun, forgetFailedHosts, forgetFailedHostsAsBefore, unrecordedShots, hoursSince, minutesOfJobs, seedRefreshDue, skipReason, storageWarningDue, minutesSpentToday, bangkokDay, CAPTURE_DAY_KEY, LEGACY_BACKFILL_MINUTES, CAPTURE_MINUTES, MIN_BACKFILL_MINUTES, WATCHDOG_GRACE_MINUTES } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, STORAGE_WARN_BYTES, backfillMinutes, hasTrialHeadroom, alertDue, collectorEnv, describeCollectorRun, forgetFailedHosts, forgetFailedHostsAsBefore, unrecordedShots, hoursSince, minutesAreLimited, minutesOfJobs, seedRefreshDue, skipReason, storageWarningDue, minutesSpentToday, bangkokDay, CAPTURE_DAY_KEY, LEGACY_BACKFILL_MINUTES, CAPTURE_MINUTES, MIN_BACKFILL_MINUTES, WATCHDOG_GRACE_MINUTES } from '../src/cloud-gates.mjs';
 import { countDownloads, describeDownloads } from '../src/download-tally.mjs';
 import { downloadKept, keptFits, keptName, newestKept, packKept, rejectedName, unpackKept } from '../src/kept-captures.mjs';
 import { writeUnlistedReport } from '../src/unlisted-names.mjs';
@@ -69,7 +69,7 @@ async function github(route, options = {}) {
     headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${env.GITHUB_TOKEN}`, 'User-Agent': 'capture-workflow' },
     signal: AbortSignal.timeout(30_000),
   });
-  if (!response.ok) throw new Error(`GitHub answered ${response.status} to ${route}`);
+  if (!response.ok) throw new Error(`GitHub answered ${response.status} to ${route || 'the repository read'}`);
   return response.json();
 }
 
@@ -118,8 +118,9 @@ async function gate() {
   const { readPointer } = await import('../src/cloud-state.mjs');
   const { state, published, limitBytes } = await stores();
   const now = new Date();
-  // No count, no run: a failure here stops the job before it spends anything more.
-  const minutes = await minutesThisMonth(now);
+  // No count, no run: a failure here stops the job before it spends anything more. The visibility is read on every
+  // run, so a repository made private again is counted again.
+  const minutes = minutesAreLimited(await github('')) ? await minutesThisMonth(now) : null;
   const allowed = await trialAllowed(state, now);
   const pointer = allowed ? await readPointer(state) : null;
   const bucketBytes = allowed ? await published.bucketBytes() : null;
@@ -127,7 +128,8 @@ async function gate() {
     pointer, minutes, bucketBytes, now, force: env.FORCE === '1', limitBytes: limitBytes,
     writer: await writerOf(published, UNCLAIMED),
   }) : NO_ALLOWANCE;
-  summary(`${reason ? `skipped: ${reason}` : 'running'}; ${minutes} workflow minutes used this month before this run`);
+  const used = minutes === null ? 'the repository is public, so its workflow minutes are free and not counted' : `${minutes} workflow minutes used this month before this run`;
+  summary(`${reason ? `skipped: ${reason}` : 'running'}; ${used}`);
   if (ROOT === '' && bucketBytes !== null) await warnAboutStorage(bucketBytes, now);
   log(describeDownloads(downloads));
   if (env.GITHUB_OUTPUT) fs.appendFileSync(env.GITHUB_OUTPUT, `run=${reason ? 'false' : 'true'}\n`);
