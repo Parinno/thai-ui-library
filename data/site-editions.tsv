@@ -15,5 +15,9 @@ hungryhub.com	keep	https://web.hungryhub.com/th/bangkok
 busonlineticket.co.th	keep	https://www.busonlineticket.co.th/th/
 ascendtravel.com	keep	https://hotel.ascendtravel.com/?lang=th&currency=THB
 pizzahut.co.th	keep	https://www.pizzahut.co.th/?lang=th
-# Published without any CSS: Imperva answered its stylesheet request with a security check page.
+# Published without their CSS: Imperva guards them and answered their stylesheet requests with a security check page.
 rmutt.ac.th	hide
+gfmis.go.th	hide
+mof.go.th	hide
+# Published without its CSS: the page's own Content-Security-Policy blocks its stylesheets, which it serves from a subdomain.
+fsmartcapital.co.th	hide
