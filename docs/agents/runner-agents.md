@@ -9,22 +9,29 @@ One issue gets one GitHub-hosted `ubuntu-latest` VM (4 CPU, 16 GB) running Claud
    - Parinno comments `@claude ...` on an issue Parinno wrote;
    - dispatches the workflow: `gh workflow run agent.yml -f issue=<number>`.
 2. GitHub starts a fresh VM. The first step stops the run unless the issue is Parinno's, and saves the issue and Parinno's comments to a file. The job then checks out the repository, installs what `ci.yml` installs, starts the same Postgres service and applies the schema, so the agent can run the whole suite.
-3. The agent follows `AGENTS.md`, writes the failing test first, runs the tests, pushes only `claude/issue-<N>` and comments on the issue with the result and what it could not run.
+3. The agent follows `AGENTS.md`, writes the failing test first, runs the tests, commits, and comments on the issue with the result and what it could not run. A workflow step then pushes the commits to `claude/issue-<N>` and records the result.
 4. When a run finishes, the orchestrator is woken with a run id. A review crewmate opens the pull request, runs the full gate on the Mac (including the macOS-only tests the runner cannot run) and shows the merge card. The agent opens no pull request.
 
 The VM is thrown away at the end. Nothing on it survives except the pushed branch, the issue comment and the Actions log.
 
 ## Branch
 
-The branch is always `claude/issue-<N>`. A step before the agent creates it from `main`, or from the pushed branch on a retry, so a second run on the same issue continues the earlier work. The action's own branch naming is not used.
+The branch is always `claude/issue-<N>`, and the workflow, not the model, decides where the work goes.
+
+- A step before the agent creates it from `main`, or from the pushed branch on a retry, and tells the action to start from there (`base_branch`). Label and mention runs let the action make its own working branch on top of that point; a dispatch run stays on the prepared branch.
+- The agent only commits. It is not allowed to switch branches or push.
+- After the agent, a workflow step pushes the run's commits to `claude/issue-<N>`, fast-forward only and only when the run made new commits. Work that is not built on where the run started is not pushed and the step fails.
 
 ## From a finished run to a pull request
 
 The completion event has a run id and no issue number. Map it back before opening anything:
 
-1. `gh run view <run-id> --json displayTitle,conclusion,workflowName`. The title reads `Agent on issue #<N>`. A run turned away at the trigger shows `skipped`; open nothing.
-2. Only when the conclusion is `success`: `gh api repos/Parinno/thai-ui-library/compare/main...claude/issue-<N> --jq .ahead_by`. Zero, or a missing branch, means the agent pushed nothing; open nothing and read the issue comment.
-3. The run's summary names the branch head after the run. Open the pull request from that head only if it is ahead of `main`; a head that is unchanged from the previous run is old work.
+1. `gh run view <run-id> --json displayTitle,jobs`. The title reads `Agent on issue #<N>`. A run turned away at the trigger has a skipped job; open nothing.
+2. Read the run summary (or the step "Publish the issue branch and record the result"). It ends with one line:
+   `RESULT issue=<N> branch=claude/issue-<N> before=<head or none> after=<head or none> pushed=<yes|no> main=<head>`.
+3. Open a pull request only when `pushed=yes`, and from the `after` head it names. `pushed=no` means this run published nothing, even if the branch exists from an earlier run. A missing line means the run stopped early; read the log.
+
+The run's conclusion alone does not say whether new work was pushed, and a branch being ahead of `main` can be old work from an earlier run.
 
 ## Sign-in
 
@@ -62,7 +69,7 @@ The repository is public, so Actions logs and artifacts are public, and issues a
 - A run starts only when Parinno acted (labeled, commented or dispatched) and the issue is Parinno's. The first step checks the issue author again on every path, including a dispatch. The agent reads a file holding the issue and Parinno's comments; it is not given `gh issue view`, and `include_comments_by_actor: Parinno` filters what the action itself loads.
 - `show_full_output` and `allow_fork_prs` stay at their defaults (off), so tool output stays out of the public log and fork pull requests are skipped.
 - Push identity is the run's `GITHUB_TOKEN` with `contents: write`, `issues: write`, `pull-requests: read` and `actions: read`. That token cannot edit workflow files, and a push made with it starts no workflow, so the repository's B2 secrets stay out of reach. The cost is that Infinitary opens the pull request.
-- Tools run in `acceptEdits` mode: file edits inside the checkout are allowed, and any command not in the `--allowedTools` list is refused because no one is there to approve it. That is a guard against slips, not a sandbox: the allowed commands (`node --test`, `python -m pytest`, `npm ci`, `npm run build`) run repository code with the job's token. The protection against a bad push is the token's scope and the repository ruleset, not this list.
+- Tools run in `acceptEdits` mode. It approves file edits inside the checkout, a few filesystem commands there (`mkdir`, `touch`, `rm`, `mv`, `cp`, `sed`) and the read-only tools; with no one to ask, any other command is refused. The action also adds its own tag-mode tools, such as updating its progress comment. The `--allowedTools` list names the test and build commands on top of that. This is a guard against slips, not a sandbox: the allowed commands (`node --test`, `python -m pytest`, `npm ci`, `npm run build`) run repository code with the job's token. The protection against a bad push is the token's scope and the repository ruleset, not this list.
 - Repository settings: approval for fork pull request runs from all external contributors; secret scanning and push protection on; a ruleset on `main` that blocks force pushes and deletion and requires a pull request.
 
 ## Infinitary side
