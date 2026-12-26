@@ -388,7 +388,8 @@ export const PAGE_TIME_LIMIT_MS = 90_000;
 const BLANK_RETRY_WAIT_MS = 5000;
 
 // ---------- one capture ----------
-// opts: { site, collectLinks, linksOnly, shotsDir, seen, layouts, emptyPage, timeLimitMs, warmUp }. site is the name the shot is filed
+// opts: { site, collectLinks, linksOnly, shotsDir, seen, layouts, emptyPage, timeLimitMs, warmUp, onContext }. onContext
+// is called with the browser context this page opens in, so a caller can watch its own pages while others run. site is the name the shot is filed
 // under (default: the address's host). linksOnly loads the page and reads its links; no shot is taken. seen holds the address
 // keys this site already has at this size: a page that ends up on one of them is not shot. With layouts (those of the pages
 // kept so far) a page that is blocked, has left its host, asks to sign in or looks like one of them is not shot either.
@@ -396,20 +397,32 @@ const BLANK_RETRY_WAIT_MS = 5000;
 // first, for a site that remembers the language asked for there in a cookie. enterCover is the site's robots.txt rules: a home
 // page that is only a cover with an enter control is then read from the page behind it.
 export async function capture(browser, url, vpName, pageKind, opts = {}) {
-  const ctx = await browser.newContext({ ...VIEWPORTS[vpName], ...THAI });
   const rec = { site: opts.site ?? slug(url), url, viewport: vpName, pageKind, ...(opts.emptyPage && { emptyPage: opts.emptyPage }) };
   const vendors = new Set();
+  // Only a caller that gives a time limit has the whole capture bounded by it, opening and closing the context included.
+  // Without one, the limit counts from the opened context and closing waits up to 10 seconds, as before deepening.
+  const bounded = opts.timeLimitMs !== undefined;
   const t0 = Date.now();
   const limit = opts.timeLimitMs ?? PAGE_TIME_LIMIT_MS;
+  let ctx;
+  const opening = browser.newContext({ ...VIEWPORTS[vpName], ...THAI });
+  // a context that opens after the limit passed is closed, not left behind
+  let late = false;
+  opening.then((opened) => { ctx = opened; if (late) opened.close().catch(() => {}); else opts.onContext?.(opened); }, () => {});
   let timer;
-  const overTime = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`page time limit: ${limit / 1000}s`)), limit); });
+  const startTimer = () => new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`page time limit: ${limit / 1000}s`)), bounded ? Math.max(0, limit - (Date.now() - t0)) : limit); });
+  let overTime;
   try {
+    if (!bounded) await opening;
+    overTime = startTimer();
+    await Promise.race([opening, overTime]);
     await Promise.race([capturePage(ctx, url, vpName, pageKind, opts, rec, vendors), overTime]);
-  } catch (e) { rec.error = e.message.split('\n')[0]; }
+  } catch (e) { rec.error = e.message.split('\n')[0]; late = !ctx; }
   clearTimeout(timer);
   // a copy: work abandoned at the time limit may still write to rec until the context is gone
   const done = { ...rec, vendors: [...vendors], msTotal: Date.now() - t0 };
-  await waitAtMost(ctx.close().catch(() => {}), 10000);
+  const closeMs = bounded ? Math.min(10000, Math.max(0, limit - (Date.now() - t0))) : 10000;
+  if (ctx) await waitAtMost(ctx.close().catch(() => {}), closeMs);
   return done;
 }
 

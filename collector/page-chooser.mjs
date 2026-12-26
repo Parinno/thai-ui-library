@@ -90,11 +90,12 @@ export function createPageChooser(home, rules, taken = new Set()) {
     for (const [tries, group] of [[shapeTries, shapeOf(parts)], [sectionTries, sectionOf(parts)]]) tries.set(group, (tries.get(group) ?? 0) + 1);
   }
 
-  // The next address to open, or null when none is left.
-  function next() {
+  // The next address to open, or null when none is left. `skip` names addresses the caller already has, so they
+  // use no try of their shape.
+  function next(skip = () => false) {
     let best = null;
     for (const [key, { url, parts, source }] of found) {
-      if (tried.has(key)) continue;
+      if (tried.has(key) || skip(url)) continue;
       const tries = shapeTries.get(shapeOf(parts)) ?? 0;
       if (tries >= PER_SHAPE) continue;
       const cost = tries * 6 + (sectionTries.get(sectionOf(parts)) ?? 0) + source * 1.2 + parts.length * 0.4;
@@ -104,7 +105,19 @@ export function createPageChooser(home, rules, taken = new Set()) {
     return best?.url ?? null;
   }
 
-  return { add, opened, next };
+  // How many pages next() could still offer: per shape, the tries it has left or the addresses it has, whichever is fewer.
+  // A thousand addresses of one shape are two pages, not a thousand.
+  function left(skip = () => false) {
+    const waiting = new Map();
+    for (const [key, { url, parts }] of found) {
+      if (!tried.has(key) && !skip(url)) waiting.set(shapeOf(parts), (waiting.get(shapeOf(parts)) ?? 0) + 1);
+    }
+    let count = 0;
+    for (const [shape, n] of waiting) count += Math.min(n, Math.max(0, PER_SHAPE - (shapeTries.get(shape) ?? 0)));
+    return count;
+  }
+
+  return { add, opened, next, left };
 }
 
 // The words of the link that led to each page, kept for naming the page. A link in the header, menu or footer says
@@ -124,23 +137,23 @@ export function createMenuWords() {
   };
 }
 
-async function readSitemap(url) {
-  const res = await fetch(url, { headers: { 'User-Agent': DESKTOP_UA }, signal: AbortSignal.timeout(10_000) });
+async function readSitemap(url, until = Infinity) {
+  const res = await fetch(url, { headers: { 'User-Agent': DESKTOP_UA }, signal: AbortSignal.timeout(Math.min(10_000, Math.max(1, until - Date.now()))) });
   if (!res.ok) return '';
   const bytes = Buffer.from(await res.arrayBuffer());
   return (bytes[0] === 0x1f && bytes[1] === 0x8b ? zlib.gunzipSync(bytes) : bytes).toString('utf8');
 }
 
 // Page addresses from the sitemaps robots.txt names (or the two usual places), following an index into a few of its files.
-export async function sitemapUrls(origin, rules, delayMs = DELAY_MS) {
+export async function sitemapUrls(origin, rules, delayMs = DELAY_MS, until = Infinity) {
   const queue = rules.sitemaps?.length ? [...rules.sitemaps] : [`${origin}/sitemap.xml`, `${origin}/sitemap_index.xml`];
   const pages = [];
-  for (let read = 0; read < MAX_SITEMAP_FILES && queue.length; read++) {
+  for (let read = 0; read < MAX_SITEMAP_FILES && queue.length && Date.now() < until; read++) {
     if (read) await sleep(delayMs);
     const file = queue.shift();
     let xml = '';
     // a sitemap that cannot be read only means fewer links to choose from
-    try { if (robotsAllows(rules, file)) xml = await readSitemap(file); } catch {}
+    try { if (robotsAllows(rules, file)) xml = await readSitemap(file, until); } catch {}
     const found = [...xml.matchAll(/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]]+?)\s*(?:\]\]>)?\s*<\/loc>/gi)].map((m) => m[1].replaceAll('&amp;', '&'));
     if (/<sitemapindex/i.test(xml)) queue.unshift(...found);
     else pages.push(...found);

@@ -51,6 +51,8 @@ jobs:
       FAIL_FOR_DRILL: ${{ startsWith(github.ref_name, 'tmp/capture-drill') && '1' || '0' }}
       ALERT_AFTER_HOURS: ${{ startsWith(github.ref_name, 'tmp/capture-drill') && '0' || '48' }}
       CAPTURE_LIMIT: ${{ github.ref != 'refs/heads/main' && '20' || '12' }}
+      # Adding pages to sites already held writes to the live library. The crew sets the repository variable to on only after the owner's recorded yes; until then a scheduled run does what it did before.
+      CAPTURE_DEEPEN: ${{ (startsWith(github.ref_name, 'tmp/capture-trial') && 'on') || vars.CAPTURE_DEEPEN || 'off' }}
       TZ: Asia/Bangkok
     services:
       postgres:

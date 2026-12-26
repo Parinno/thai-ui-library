@@ -189,8 +189,8 @@ test('a collector run takes a redirected twin once, and takes no probe or second
   assert.deepEqual(results.map((r) => `${r.pageKind} ${r.viewport} ${r.shot}`), [
     'home desktop ok', 'home mobile ok',
     'contact desktop ok', 'contact mobile ok',
-    // the other size of a page already taken is not loaded; the server's bare 404 is not a designed page
-    'about desktop duplicate', 'not-found desktop blocked',
+    // /contact ended on /about, so /about is known and is not loaded at all; the server's bare 404 is not a designed page
+    'not-found desktop blocked',
   ]);
   assert.deepEqual(fs.readdirSync(path.join(run, 'out/shots')).sort(), [
     '127.0.0.1__contact__desktop.jpg', '127.0.0.1__contact__mobile.jpg',
@@ -289,4 +289,50 @@ test('a collector run captures a cover site from the page behind it at both size
     ]);
     assert.equal(fs.existsSync(path.join(run, 'state/hard-fails.json')), false);
   } finally { site.closeAllConnections(); site.close(); }
+});
+
+// Intent: a capture ends inside the time its caller gives it, opening and closing its browser context included (THUL-16 review,
+// the 36-minute daily budget). A context that is slow to open or to close must not carry the capture past that time.
+test('a capture whose context opens and closes slowly still ends inside its time limit', async () => {
+  const slow = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const opens = { ctx: null };
+  const browser = {
+    newContext: async () => { await slow(600); opens.ctx = { close: () => slow(5000), addInitScript: () => slow(60_000), on() {} }; return opens.ctx; },
+  };
+  const started = Date.now();
+  const record = await capture(browser, 'http://127.0.0.1:9/', 'desktop', 'home', { timeLimitMs: 1000 });
+  const took = Date.now() - started;
+  assert.match(record.error, /page time limit/);
+  assert.ok(took < 1500, `the capture took ${took} ms for a limit of 1000 ms`);
+});
+
+test('a capture whose context never opens ends at its time limit with an error', async () => {
+  const browser = { newContext: () => new Promise(() => {}) };
+  const started = Date.now();
+  const record = await capture(browser, 'http://127.0.0.1:9/', 'mobile', 'home', { timeLimitMs: 500 });
+  assert.match(record.error, /page time limit/);
+  assert.ok(Date.now() - started < 1200);
+});
+
+// Intent: the review of THUL-16 keeps what scheduled runs do before deepening is agreed. Without a time limit from the caller,
+// the 90 seconds count from the opened context, as before; with one, the whole capture, opening included, is inside it.
+test('the 90 seconds of a capture with no limit given start when its context is open, and a given limit counts from the start', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+  const browserWith = () => ({
+    newContext: () => new Promise((open) => setTimeout(() => open({ addInitScript: () => new Promise(() => {}), close: async () => {}, on() {} }), 5000)),
+  });
+  const run = (opts) => {
+    let result = null;
+    capture(browserWith(), 'http://127.0.0.1:9/', 'desktop', 'home', opts).then((record) => { result = record; });
+    return () => result;
+  };
+  const unlimited = run({});
+  const limited = run({ timeLimitMs: 90_000 });
+  t.mock.timers.tick(5000); await flush();
+  t.mock.timers.tick(86_000); await flush(); // 91 s after the start
+  assert.equal(unlimited(), null, 'the limit counted the time the context took to open');
+  assert.match(limited()?.error ?? '', /page time limit: 90s/);
+  t.mock.timers.tick(5000); await flush(); // 96 s: 90 s after the context opened
+  assert.match(unlimited()?.error ?? '', /page time limit: 90s/);
 });

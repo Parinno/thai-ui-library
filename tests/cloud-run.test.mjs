@@ -1,7 +1,7 @@
 // The scheduled run on GitHub Actions. Intent: the approved plan for it (ADR 0011): never overwrite another
 // writer, never shrink the library, stop before costing money, raise an alert after 48 quiet hours, and never
 // quarantine for good a site that only refused the runner.
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -11,7 +11,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { clearTrialLeftovers, commitRun, loadState, lossProblem, movePointer, pruneSets, readPointer, saveSet, manifestOf, setIdOf, KEPT_SETS } from '../src/cloud-state.mjs';
-import { ALERT_MARKER, TRIAL_ALERT_MARKER, alertDue, collectorEnv, forgetFailedHosts, minutesOfJobs, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, hasTrialHeadroom, seedRefreshDue, skipReason, MONTHLY_MINUTE_LIMIT } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, STORAGE_WARN_BYTES, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, alertDue, backfillMinutes, collectorEnv, describeCollectorRun, forgetFailedHosts, forgetFailedHostsAsBefore, unrecordedShots, minutesOfJobs, FREE_TIER_LIMIT_BYTES, TRIAL_LIMIT_BYTES, CAPTURE_MINUTES, hasTrialHeadroom, seedRefreshDue, skipReason, storageWarningDue, MONTHLY_MINUTE_LIMIT, WATCHDOG_GRACE_MINUTES, minutesSpentToday, bangkokDay } from '../src/cloud-gates.mjs';
+import { countDownloads, describeDownloads } from '../src/download-tally.mjs';
 import { createB2Storage, md5Of } from '../src/storage.mjs';
 import { setWriter, writerOf, MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW } from '../src/writer.mjs';
 import { freshTestStore } from './support/test-store.mjs';
@@ -226,11 +227,78 @@ test('the bucket size counts every stored version on every page', async (t) => {
   assert.equal(await storage.bucketBytes(), 375);
 });
 
-test('a site with a shot that could not be recorded is left to be captured again', () => {
-  const before = { 'old.test': { kinds: { home: 'h' } } };
+test('a shot that could not be recorded leaves only its own page to be taken again', () => {
+  const before = { 'old.test': { kinds: { home: 'h' }, addresses: { desktop: ['h'], mobile: ['h'] }, complete: true, closedBy: 'free-allowance' } };
+  const after = {
+    'old.test': { kinds: { home: 'h', fund: 'f', shop: 's' }, layouts: { home: 'a', fund: 'b', shop: 'c' }, addresses: { desktop: ['h', 'f', 's'], mobile: ['h', 'f', 's'] }, complete: true, closedBy: 'free-allowance' },
+    'new.test': { kinds: { home: 'h' } },
+    'fine.test': { kinds: { home: 'h' } },
+  };
+  const taken = new Map([['old.test__fund__desktop.jpg', 'f'], ['old.test__fund__mobile.jpg', 'f'], ['new.test__home__desktop.jpg', 'h']]);
+  const next = forgetFailedHosts(after, before, ['old.test__fund__desktop.jpg', 'old.test__fund__mobile.jpg', 'new.test__home__desktop.jpg'], taken);
+  assert.deepEqual(next['old.test'], { kinds: { home: 'h', shop: 's' }, layouts: { home: 'a', shop: 'c' }, addresses: { desktop: ['h', 's'], mobile: ['h', 's'] }, complete: false });
+  assert.equal('new.test' in next, false);
+  assert.deepEqual(next['fine.test'], after['fine.test']);
+});
+
+// Intent: the free +10 counts pages the library lists, and a page one of whose sizes was recorded is listed (THUL-16 review).
+test('a page that lost one of its two shots stays, and one that lost every shot goes, with the address each ended on', () => {
+  const entry = { kinds: { home: 'h', fund: 'f', shop: 's' }, addresses: { desktop: ['h', 'f', 's2'], mobile: ['h', 'f', 's2'] }, complete: true, closedBy: 'free-allowance' };
+  const taken = new Map(['home__desktop', 'home__mobile', 'fund__desktop', 'fund__mobile', 'shop__desktop', 'shop__mobile'].map((name) => {
+    const [kind] = name.split('__');
+    return [`a.test__${name}.jpg`, kind === 'shop' ? 's2' : kind[0] === 'h' ? 'h' : 'f'];
+  }));
+  const next = forgetFailedHosts({ 'a.test': entry }, {}, ['a.test__fund__mobile.jpg', 'a.test__shop__desktop.jpg', 'a.test__shop__mobile.jpg'], taken);
+  assert.deepEqual(Object.keys(next['a.test'].kinds), ['home', 'fund']);
+  assert.deepEqual(next['a.test'].addresses, { desktop: ['h', 'f'], mobile: ['h', 'f'] }, 'the redirect destination went too');
+  assert.equal(next['a.test'].complete, false);
+});
+
+// Intent: no page already held is taken again, and a lost page frees only what this run added (THUL-16 review).
+test('a lost page keeps the address the library already held for the other size', () => {
+  const before = { 'a.test': { kinds: { home: 'h' }, addresses: { desktop: ['h', 'held'], mobile: ['h'] }, complete: false } };
+  const entry = { kinds: { home: 'h', promo: 'held-or-new' }, addresses: { desktop: ['h', 'held'], mobile: ['h', 'held'] }, complete: true, closedBy: 'free-allowance' };
+  // the new page's mobile shot ended on an address held at desktop size only; neither of its shots was recorded
+  const taken = new Map([['a.test__promo__desktop.jpg', 'new-desktop'], ['a.test__promo__mobile.jpg', 'held']]);
+  const next = forgetFailedHosts({ 'a.test': { ...entry, addresses: { desktop: ['h', 'held', 'new-desktop'], mobile: ['h', 'held'] } } }, before, ['a.test__promo__desktop.jpg', 'a.test__promo__mobile.jpg'], taken);
+  assert.deepEqual(next['a.test'], before['a.test'], 'the visit leaves the ledger as it was, held addresses included');
+  const partial = forgetFailedHosts({ 'a.test': { kinds: { home: 'h', fund: 'f', promo: 'p' }, addresses: { desktop: ['h', 'held', 'f', 'p'], mobile: ['h', 'f', 'held'] }, complete: true } },
+    { 'a.test': { kinds: { home: 'h', fund: 'f' }, addresses: { desktop: ['h', 'held', 'f'], mobile: ['h', 'f'] } } }, ['a.test__promo__desktop.jpg', 'a.test__promo__mobile.jpg'],
+    new Map([['a.test__promo__desktop.jpg', 'p'], ['a.test__promo__mobile.jpg', 'held']]));
+  assert.deepEqual(partial['a.test'].addresses, { desktop: ['h', 'held', 'f'], mobile: ['h', 'f'] }, 'held stays at desktop size, the mobile copy this run added goes');
+});
+
+// Intent: the free +10 counts what the library took (THUL-16 review), read from ingest's own report at the edge of the allowance.
+test('what ingest left out decides which pages the free 10 gives back', () => {
+  const ingest = [{ errors: [{ file: 'a.test__fund__mobile.jpg' }], skipped: [
+    { file: 'a.test__fund__desktop.jpg', reason: 'shot file missing' },
+    { file: 'a.test__shop__desktop.jpg', reason: 'same bytes as an already published shot' },
+    { file: 'a.test__blog__desktop.jpg', reason: 'page blocked' },
+  ] }];
+  assert.deepEqual(unrecordedShots(ingest, false), ['a.test__fund__mobile.jpg'], 'off: only a shot ingest failed on, as before');
+  const lost = unrecordedShots(ingest, true);
+  assert.deepEqual(lost, ['a.test__fund__mobile.jpg', 'a.test__fund__desktop.jpg', 'a.test__shop__desktop.jpg']);
+  const taken = new Map([['a.test__fund__desktop.jpg', 'f'], ['a.test__fund__mobile.jpg', 'f'], ['a.test__shop__desktop.jpg', 's'], ['a.test__shop__mobile.jpg', 's'], ['a.test__blog__desktop.jpg', 'b']]);
+  const before = { 'a.test': { kinds: { home: 'h' }, addresses: { desktop: ['h'], mobile: ['h'] }, complete: false } };
+  const after = { 'a.test': { kinds: { home: 'h', fund: 'f', shop: 's', blog: 'b' }, addresses: { desktop: ['h', 'f', 's', 'b'], mobile: ['h', 'f', 's'] }, complete: true, closedBy: 'free-allowance' } };
+  const next = forgetFailedHosts(after, before, lost, taken)['a.test'];
+  // fund lost both sizes (error and missing file): given back. shop's desktop was not taken but its mobile was: it stays. blog was never lost.
+  assert.deepEqual(Object.keys(next.kinds), ['home', 'shop', 'blog']);
+  assert.deepEqual(next.addresses, { desktop: ['h', 's', 'b'], mobile: ['h', 's'] });
+  assert.equal(next.complete, false, 'a site that gave a page back is open for the next round');
+});
+
+test('with deepening off a lost shot puts the host back as before', () => {
+  const before = { 'old.test': { kinds: { home: 'h' }, complete: true } };
   const after = { 'old.test': { kinds: { home: 'h', fund: 'f' } }, 'new.test': { kinds: { home: 'h' } }, 'fine.test': { kinds: { home: 'h' } } };
-  assert.deepEqual(forgetFailedHosts(after, before, ['old.test__fund__mobile.jpg', 'new.test__home__desktop.jpg']),
-    { 'old.test': before['old.test'], 'fine.test': after['fine.test'] });
+  const next = forgetFailedHostsAsBefore(after, before, ['old.test__fund__mobile.jpg', 'new.test__home__desktop.jpg']);
+  assert.deepEqual(next, { 'old.test': before['old.test'], 'fine.test': { kinds: { home: 'h' } } });
+});
+
+test('a site that lost no page keeps its closed state', () => {
+  const entry = { kinds: { home: 'h', fund: 'f' }, complete: true, closedBy: 'free-allowance' };
+  const taken = new Map([['a.test__fund__desktop.jpg', 'f'], ['a.test__fund__mobile.jpg', 'f']]);
+  assert.deepEqual(forgetFailedHosts({ 'a.test': entry }, {}, ['a.test__fund__mobile.jpg'], taken), { 'a.test': entry });
 });
 
 test('only a trial with no library is emptied of what an unfinished run left', async () => {
@@ -612,4 +680,121 @@ test('a site that refuses the runner goes on the Thai-connection list, not into 
 
   assert.match(fs.readFileSync(path.join(work, 'state/needs-thai-connection.txt'), 'utf8'), /^127\.0\.0\.1 # .*denied/m);
   assert.equal(fs.existsSync(path.join(work, 'state/quarantine.txt')), false);
+});
+
+// Intent: THUL-12 part deepen-sites, "warn on issue #73 at 8 GB; keep the 9 GiB stop".
+describe('the storage warning', () => {
+  const GIB = 1024 ** 3;
+  const GB = 1_000_000_000;
+  // Runs the gate with the bucket at `bytes`. Returns the requests it made to GitHub's issue 73 comments.
+  async function gateAt(t, bytes, { comments = [], env = {}, objects = {} } = {}) {
+    const result = await command(t, 'gate', {
+      env,
+      answer: (req, res) => {
+        if (!req.url.startsWith('/repos/')) return s3(req, res, { sizes: [bytes], objects: { 'state/pointer.json': '{"publishedAt":"2026-01-01T00:00:00Z"}', 'published/writer.json': '{"writer":"workflow"}', ...objects } });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        if (req.url.includes('/issues/73/comments')) return res.end(req.method === 'GET' ? JSON.stringify(comments) : '{}');
+        res.end(JSON.stringify({ total_count: 0, workflow_runs: [] }));
+      },
+    });
+    const onIssue = result.requests.filter((request) => request.url.includes('/issues/73/comments'));
+    return { ...result, read: onIssue.filter((request) => request.method === 'GET'), posted: onIssue.filter((request) => request.method === 'POST') };
+  }
+
+  test('nothing is posted, and no comment is read, below 8 GB; one comment is posted from 8 GB while the run still goes ahead', async (t) => {
+    const below = await gateAt(t, 8 * GB - 4096);
+    assert.deepEqual([below.posted, below.read], [[], []], below.stderr);
+    assert.match(below.stdout, /running;/);
+    const above = await gateAt(t, 8.1 * GB);
+    assert.equal(above.posted.length, 1, above.stderr);
+    assert.match(above.posted[0].body, /storage-warning/);
+    assert.match(above.posted[0].body, /8\.1 GB/);
+    assert.match(above.stdout, /running;/);
+  });
+
+  test('the warning is posted once a day, and also when the stop at 9 GiB has already held the run back', async (t) => {
+    const said = { body: `${STORAGE_WARN_MARKER}\nthe bucket holds 8.1 GB`, created_at: new Date(Date.now() - 3_600_000).toISOString() };
+    assert.deepEqual((await gateAt(t, 8.5 * GB, { comments: [said] })).posted, []);
+    const stopped = await gateAt(t, 9.1 * GIB);
+    assert.equal(stopped.posted.length, 1);
+    assert.match(stopped.stdout, /skipped: the bucket holds/);
+    assert.equal(FREE_TIER_LIMIT_BYTES, 9 * GIB);
+    assert.equal(STORAGE_WARN_BYTES, 8 * GB);
+  });
+
+  test('a trial that is allowed to run, and has its own small share, never warns about the live bucket', async (t) => {
+    const allowance = JSON.stringify({ until: new Date(Date.now() + 3_600_000).toISOString() });
+    const trial = await gateAt(t, 8.5 * GB, { env: { GITHUB_REF: '', B2_ROOT: 'trial/' }, objects: { 'trial/state/pointer.json': '{"publishedAt":"2026-01-01T00:00:00Z"}', 'trial/published/writer.json': '{"writer":"workflow"}', 'trial/state/allowance.json': allowance } });
+    assert.doesNotMatch(trial.stdout, /no verified storage headroom/, trial.stderr);
+    assert.deepEqual([trial.posted, trial.read], [[], []]);
+  });
+
+  test('a comment from an earlier day does not hold the next one back, and an alert comment is not the warning', () => {
+    const now = new Date('2026-01-10T12:00:00Z');
+    const old = { body: STORAGE_WARN_MARKER, created_at: '2026-01-09T11:00:00Z' };
+    const alert = { body: ALERT_MARKER, created_at: '2026-01-10T11:00:00Z' };
+    assert.equal(storageWarningDue({ bucketBytes: STORAGE_WARN_BYTES, comments: [old, alert], now }), true);
+    assert.equal(storageWarningDue({ bucketBytes: STORAGE_WARN_BYTES - 1, comments: [], now }), false);
+  });
+});
+
+// Intent: THUL-12 part deepen-sites: the day's 36 minutes of capture are the same, and what the new sites leave adds pages.
+test('the minutes the new sites leave out of the day\'s 36 go to adding pages, and under 4 are not worth a browser', () => {
+  assert.equal(CAPTURE_MINUTES, 36);
+  assert.equal(backfillMinutes(10), 26);
+  assert.equal(backfillMinutes(10.9), 25);
+  assert.equal(backfillMinutes(32), 4);
+  assert.equal(backfillMinutes(32.5), 0);
+  assert.equal(backfillMinutes(40), 0);
+  assert.equal(backfillMinutes(5, 20), 15);
+});
+
+// Intent: the review of THUL-16, "one deadline for the day's 36 minutes": a slot that took its share and saved nothing still counts.
+test('the minutes marked for today come off the day, and another Bangkok day starts again', () => {
+  const now = new Date('2026-12-26T08:00:00Z'); // 15:00 on the 26th in Bangkok
+  assert.equal(bangkokDay(now), '2026-12-26');
+  assert.equal(minutesSpentToday({ day: '2026-12-26', minutes: 25.5 }, now), 25.5);
+  assert.equal(minutesSpentToday(null, now), 0);
+  assert.equal(minutesSpentToday({ day: '2026-12-25', minutes: 36 }, now), 0, 'yesterday');
+  // a slot that began at 23:50 Bangkok on the 25th was marked with the 25th; the next at 00:10 is a new day
+  assert.equal(minutesSpentToday({ day: '2026-12-25', minutes: 36 }, new Date('2026-12-25T17:10:00Z')), 0);
+  assert.equal(bangkokDay(new Date('2026-12-25T16:50:00Z')), '2026-12-25');
+});
+
+test('the collector gets the run budget and a hard stop that comes after it', () => {
+  const settings = collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'new', limit: 12, deadlineAt: 1_000_000, watchdogMin: 20 + WATCHDOG_GRACE_MINUTES });
+  assert.deepEqual([settings.RUN_DEADLINE_AT, settings.WATCHDOG_AT, settings.WATCHDOG_MIN], ['1000000', String(1_000_000 + WATCHDOG_GRACE_MINUTES * 60_000), String(20 + WATCHDOG_GRACE_MINUTES)]);
+  assert.deepEqual([settings.DEEPEN, collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'backfill', limit: 5, watchdogMin: 10, deepen: true }).DEEPEN], ['off', 'on']);
+  assert.equal('RUN_DEADLINE_AT' in collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'new', limit: 12, watchdogMin: 40 }), false);
+});
+
+test('the collector gets the number of sites to capture at once', () => {
+  const settings = (concurrency) => collectorEnv({ repo: REPO, work: '/w', out: '/w/o', mode: 'backfill', limit: 50, watchdogMin: 20, concurrency });
+  assert.equal(settings(3).SITE_CONCURRENCY, '3');
+  assert.equal(settings(undefined).SITE_CONCURRENCY, '1');
+});
+
+test('a collector run is told in one line: pages added, sites, and what the machine was asked for', () => {
+  const run = {
+    mode: 'backfill', concurrency: 3, maxInFlight: 2, counts: { selected: 4 },
+    resources: { cpus: 2, totalMiB: 7600, peakUsedMiB: 3100, minAvailableMiB: 4300, peakCpuPercent: 100, peakLoad1: 3.2 },
+    sites: [{ captured: { a: 'u', b: 'v' } }, { captured: {} }, { captured: { c: 'w' } }],
+  };
+  assert.equal(describeCollectorRun(run), 'backfill: 3 pages from 2 of 4 sites; 2 sites at once at most (asked for 3) on 2 CPUs and 7600 MiB: peak memory in use 3100 MiB (least available 4300), peak CPU 100%, peak load 3.2');
+  assert.match(describeCollectorRun({ ...run, resources: undefined }), /^backfill: 3 pages from 2 of 4 sites$/);
+});
+
+// Intent: issue #84, Backblaze's daily download cap. What a run reads is counted by key, so the run's summary shows what it costs.
+test('what a run downloads from the bucket is counted by key, largest first', async () => {
+  const objects = { 'library.json': Buffer.alloc(11 * 1024 ** 2), 'writer.json': Buffer.from('{"writer":"workflow"}') };
+  const store = { async get(key) { return objects[key]; }, async getObject(key) { return key in objects ? { bytes: objects[key], etag: 'e' } : null; }, async head() { return { etag: 'e' }; } };
+  const tally = new Map();
+  const counted = countDownloads(store, tally, 'published/');
+  await counted.get('library.json');
+  await counted.getObject('writer.json');
+  assert.equal(await counted.getObject('missing.json'), null);
+  assert.deepEqual((await counted.head('library.json')), { etag: 'e' });
+  assert.deepEqual([...tally], [['published/library.json', 11 * 1024 ** 2], ['published/writer.json', 21]]);
+  assert.equal(describeDownloads(tally), 'downloaded 11.00 MiB from the bucket: published/library.json 11.00, published/writer.json 0.00 (MiB)');
+  assert.equal(describeDownloads(new Map()), 'downloaded 0.00 MiB from the bucket');
 });

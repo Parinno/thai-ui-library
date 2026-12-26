@@ -1,7 +1,7 @@
 // The address a site is captured from. The weekly seed refresh queues a site as https://<domain>/ (src/seed-queue-merge.mjs),
 // and some sites answer only at www.<domain>, or have their Thai pages only at a subdomain such as th.<domain>.
 import { isIP } from 'node:net';
-import { blockReason, capture, classifyBlock, loadRobots, robotsAllows } from './page-capture.mjs';
+import { PAGE_TIME_LIMIT_MS, blockReason, capture, classifyBlock, loadRobots, robotsAllows } from './page-capture.mjs';
 
 // The least share of Thai letters on a Thai page. Of 291 home pages captured outside .th, the foreign ones had at most 0.01 and
 // the Thai ones at least 0.12.
@@ -17,16 +17,17 @@ export const isThaiPage = (page) => (page.thaiRatio ?? 0) >= THAI_PAGE_RATIO;
 export const isThaiSite = (host, homePage) => host.endsWith('.th') || isThaiPage(homePage);
 
 // Returns { home, rules, unanswered }. An error status is an answer, so it never sends the collector to www.
-export async function findSiteAddress(home, { tryWww = true } = {}) {
+export async function findSiteAddress(home, { tryWww = true, until = Infinity } = {}) {
   const { origin, hostname } = new URL(home);
-  const rules = await loadRobots(origin);
+  const robotsWithin = (address) => loadRobots(address, Math.min(10_000, Math.max(1, until - Date.now())));
+  const rules = await robotsWithin(origin);
   if (!rules.unansweredBy) return { home, rules, unanswered: [] };
   const unanswered = [{ host: rules.unansweredBy, error: rules.unavailable }];
   const domainAnswered = rules.unansweredBy !== hostname; // with a redirect to a host that did not
   if (!tryWww || domainAnswered || hostname.startsWith('www.') || isIP(hostname)) return { home, rules, unanswered };
 
   const www = Object.assign(new URL(home), { hostname: `www.${hostname}` });
-  const wwwRules = await loadRobots(www.origin);
+  const wwwRules = await robotsWithin(www.origin);
   if (!wwwRules.unansweredBy) return { home: www.href, rules: wwwRules, unanswered: [] };
   return { home, rules, unanswered: [...unanswered, { host: wwwRules.unansweredBy, error: wwwRules.unavailable }] };
 }
@@ -59,16 +60,18 @@ function whyNotThaiHome(page) {
 
 // Looks for the site's public Thai home page, loading each candidate without a shot. Returns { home, rules, unanswered } for the
 // first one that is, as findSiteAddress does. Without one, `home` is missing and `problems` says why for each address.
-export async function findThaiAddress(browser, home, sourceAddress) {
+// `hasTime()` says whether another address may still be opened; without it, a caller keeps its deadline out of this.
+export async function findThaiAddress(browser, home, sourceAddress, hasTime = () => true, until = Infinity) {
   if (sourceAddress && isAdvertCampaign(sourceAddress)) return { problems: [`found at an advert, ${new URL(sourceAddress).hostname}`], unanswered: [] };
   const problems = [];
   const unanswered = [];
   for (const address of thaiAddresses(home, sourceAddress)) {
+    if (!hasTime()) return { problems, unanswered, outOfTime: true };
     const { origin, hostname } = new URL(address);
-    const rules = await loadRobots(origin);
+    const rules = await loadRobots(origin, Math.min(10_000, Math.max(1, until - Date.now())));
     if (rules.unansweredBy) unanswered.push({ host: rules.unansweredBy, error: rules.unavailable });
     const closed = rules.unavailable ?? (robotsAllows(rules, address) ? null : 'robots.txt disallows the home page');
-    const problem = closed ?? whyNotThaiHome(await capture(browser, address, 'desktop', 'home', { linksOnly: true }));
+    const problem = closed ?? whyNotThaiHome(await capture(browser, address, 'desktop', 'home', { linksOnly: true, ...(Number.isFinite(until) && { timeLimitMs: Math.max(1000, Math.min(PAGE_TIME_LIMIT_MS, until - Date.now())) }) }));
     if (!problem) return { home: address, rules, unanswered: [] };
     problems.push(`${hostname}: ${problem}`);
   }

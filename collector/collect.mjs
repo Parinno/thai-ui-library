@@ -4,7 +4,8 @@
 // Two modes, run as two separate jobs: MODE=new takes hosts from the queue that are not in the ledger yet;
 // MODE=backfill revisits ledger hosts that are not complete and captures only pages they do not have.
 // Either way a visit takes the home page, one page per page kind, the empty pages (not found, empty cart), then pages with
-// a new layout: at most 10 a visit and 30 a site, on desktop and mobile.
+// a new layout: at most 10 a visit and 30 a site, on desktop and mobile. A site stays open for later backfills until it has
+// 30 pages, no new layout or no link left. SITE_CONCURRENCY sites are captured at once.
 // Keeps a run record per run (runs/<runId>.json) with heartbeat, status, exit code and counts,
 // last-run.json / last-success.json, a whole-run watchdog, bounded retries for transient errors only,
 // and immediate quarantine for sites that deny us. Never retries around a denial.
@@ -19,6 +20,8 @@
 //   SITE_EDITIONS      sites to capture from another address (default: <repo>/data/site-editions.tsv)
 //   QUARANTINE         quarantine list this collector appends to (default: <state>/quarantine.txt)
 //   MODE               new | backfill (required)
+//   SITE_CONCURRENCY   sites captured at the same time, 1 to 3 (default 1)
+//   MIN_AVAILABLE_MIB  with others in flight, a site starts only while this much memory is available (default 1200)
 //   LIMIT              max sites this run (default 15, clamped to 1..50)
 //   LOCK_WAIT_MIN      how long to wait for another run to finish before giving up (default: backfill 240, new 0)
 //   LOCK_POLL_SEC      seconds between lock checks while waiting (default 60)
@@ -34,9 +37,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DELAY_MS, pause, sleep, robotsAllows, capture, isBlocked, classifyBlock, blockReason, pickPages, addressKey } from './page-capture.mjs';
+import { DELAY_MS, pause, sleep, robotsAllows, capture, PAGE_TIME_LIMIT_MS, isBlocked, classifyBlock, blockReason, pickPages, addressKey } from './page-capture.mjs';
 import { cartLink, createMenuWords, createPageChooser, pageName, sitemapUrls } from './page-chooser.mjs';
-import { entryAfterCapture, migrateLedger, readResultsFile } from './ledger.mjs';
+import { FREE_EXTRA_PAGES, PAGES_PER_SITE, entryAfterCapture, pagesToAdd, migrateLedger, readResultsFile, reopenCappedSites } from './ledger.mjs';
 import { selectSites } from './select-sites.mjs';
 import { ownSideFault } from './own-side-fault.mjs';
 import { findSiteAddress, findThaiAddress, isThaiPage, isThaiSite } from './site-address.mjs';
@@ -53,12 +56,17 @@ const RETRY_BACKOFF_MS = [pause(10_000), pause(30_000)];
 const DEFAULT_LIMIT = 15;
 const SITE_BUDGET_MS = 25 * 60_000; // a visit is about 20 page captures; see collector/README.md for the timings behind this
 const PAGES_PER_VISIT = 10;
-const PAGES_PER_SITE = 30;
 const PAGES_WITHOUT_NEW_LAYOUT = 12;
 const REFUSALS_IN_A_ROW = 3;
 // Past the site's share of the run's time, a visit opens no more pages beyond the page kinds and empty pages. A new site's
 // first visit also stops at this, so the day's new sites still fit in their run.
 const NEW_SITE_EXTRA_PAGES_MS = 3 * 60_000;
+const RUN_END_MARGIN_MS = 90_000;
+// Sites captured at once. 3 was 2.4 times faster than 1 on a Mac with 2.0 GB at its peak; a runner is measured with `resources` in the run record.
+const MAX_CONCURRENCY = 3;
+const CONCURRENCY = Math.min(MAX_CONCURRENCY, Math.max(1, parseInt(process.env.SITE_CONCURRENCY || '1', 10) || 1));
+// With others in flight, a site waits to start while less memory than this is available.
+const MIN_AVAILABLE_MIB = Number(process.env.MIN_AVAILABLE_MIB || 1200);
 const NOT_FOUND_PATH = '/this-page-does-not-exist';
 const HEARTBEAT_MS = 30_000;
 const EXIT_CODE = { success: 0, failure: 1, partial: 2, empty: 3, lock_contention: 4 };
@@ -93,6 +101,22 @@ const REQUESTED_LIMIT = parseInt(process.env.LIMIT || String(DEFAULT_LIMIT), 10)
 const LIMIT = Math.min(MAX_SITES_PER_RUN, Math.max(1, REQUESTED_LIMIT));
 const MIN_FREE_GB = Number(process.env.MIN_FREE_GB || 20);
 const WATCHDOG_MS = Number(process.env.WATCHDOG_MIN || 270) * 60_000;
+// When the caller keeps a time budget, no page or site starts after it; the watchdog, a few minutes later, only catches a hang.
+// The clock starts when the program does, not after the lock, the queue and the browser are ready, so the budget is the whole run.
+// A caller that runs several phases under one day's budget gives the absolute end instead (RUN_DEADLINE_AT, WATCHDOG_AT, epoch ms).
+const PROGRAM_STARTED_AT = Date.now();
+const DEADLINE_AT = Number(process.env.RUN_DEADLINE_AT) || (process.env.RUN_BUDGET_MIN ? PROGRAM_STARTED_AT + Number(process.env.RUN_BUDGET_MIN) * 60_000 : null);
+const WATCHDOG_AT = Number(process.env.WATCHDOG_AT) || null;
+// a page and its pause take about this long, so none is opened with less than this left
+const PAGE_RESERVE_MS = 200_000; // two captures of 90 s and their pauses
+// A capture's own limit never runs past the end: opening its context and closing it are paid out of the same limit.
+// Without deepening no limit is given, so a capture keeps the timing it had before.
+const limitBefore = (end) => !DEEPEN ? undefined : Math.min(PAGE_TIME_LIMIT_MS, Math.max(1000, end - Date.now()));
+const CAPTURE_NEED_MS = 120_000; // one capture of 90 s, the context it opens, and up to 10 s to close it
+// Adding pages to sites already held (reopening, the free 10 pages, no share of the run's time) runs only when asked for;
+// without it a backfill is what it was before: 3 rounds a site, each with its share of the run's time.
+const DEEPEN = process.env.DEEPEN === 'on';
+const LEGACY_BACKFILL_RUNS = 3;
 const LOCK_WAIT_MS = Number(process.env.LOCK_WAIT_MIN ?? (MODE === 'backfill' ? 240 : 0)) * 60_000;
 const LOCK_POLL_MS = Number(process.env.LOCK_POLL_SEC || 60) * 1000;
 const PLAYWRIGHT_DIR = process.env.PLAYWRIGHT_DIR || path.join(DATA_ROOT, 'tooling');
@@ -263,6 +287,7 @@ function loadDomainList(file) {
 }
 
 function quarantine(host, why) {
+  if (closing) return;
   if (loadDomainList(QUARANTINE_FILE).has(host)) return;
   fs.appendFileSync(QUARANTINE_FILE, `${host} # ${TODAY} ${why}\n`);
   run.counts.quarantined++;
@@ -271,6 +296,8 @@ function quarantine(host, why) {
 
 // denied → quarantined at once; any other hard fail → a strike, quarantined on the third
 function recordHardFail(host, kind, reason) {
+  // a run that is being stopped writes no strike: the failure may be the stop itself
+  if (closing) return 0;
   const fails = readJson(FAILS_FILE, {});
   const entry = fails[host] || { count: 0, reasons: [] };
   entry.count += 1;
@@ -301,25 +328,30 @@ const NOT_WANTED = ['same-layout', 'off-site', 'sign-in'];
 // Loads the home page and returns its links. A new site takes the home page's desktop capture here, so its
 // shots are real. A backfill only reads the links: the home page was captured before and is not captured again.
 async function loadHome(browser, host, home, rules, results, backfill, outcome, deadline, mark) {
-  const options = { site: host, shotsDir: SHOTS, enterCover: rules, ...(backfill ? { linksOnly: true } : { collectLinks: true }) };
-  // The browser's error names the address it was asked for, not the one a redirect led to.
+  // The browser's error names the address it was asked for, not the one a redirect led to. Only this site's contexts are
+  // watched: other sites are captured through the same browser at the same time.
   let unansweredBy = new URL(home).hostname;
-  const watch = (context) => context.on('requestfailed', (request) => {
+  const onContext = (context) => context.on('requestfailed', (request) => {
     if (request.isNavigationRequest()) unansweredBy = new URL(request.url()).hostname;
   });
-  browser.on('context', watch);
+  const options = { site: host, shotsDir: SHOTS, enterCover: rules, onContext, ...(backfill ? { linksOnly: true } : { collectLinks: true }) };
   let h;
   for (let attempt = 0; ; attempt++) {
-    h = { ...await capture(browser, home, 'desktop', 'home', options), ...mark };
+    if (attempt === 0 && Date.now() + CAPTURE_NEED_MS > deadline) {
+      // no capture is begun that the deadline cannot hold
+      h = { error: 'the run ended before the home page was opened', ...mark };
+      outcome.attempts = 0;
+      break;
+    }
+    h = { ...await capture(browser, home, 'desktop', 'home', { ...options, timeLimitMs: limitBefore(deadline) }), ...mark };
     outcome.attempts = attempt + 1;
     const kind = classifyBlock(h);
-    if (kind !== 'transient' || attempt >= TRANSIENT_RETRIES || Date.now() > deadline) break;
+    if (kind !== 'transient' || attempt >= TRANSIENT_RETRIES || Date.now() + RETRY_BACKOFF_MS[attempt] + CAPTURE_NEED_MS > deadline) break;
     run.counts.retries++;
     log(`  transient (${blockReason(h)}); retry ${attempt + 1}/${TRANSIENT_RETRIES} in ${RETRY_BACKOFF_MS[attempt] / 1000}s`);
     if (!backfill) { h.retriedAfter = true; delete h.links; results.push(h); }
     await sleep(RETRY_BACKOFF_MS[attempt]);
   }
-  browser.off('context', watch);
   if (h.error && !h.status) h.unansweredBy = unansweredBy;
   return h;
 }
@@ -343,12 +375,18 @@ async function openSite({ home, rules, unanswered }, loadHomePage) {
 // Opens a site at the address findSiteAddress gives, or at its Thai address when that one has no usable page or is not in Thai.
 // A refusal is final, so it never leads to another address. Neither does a near-empty page, which may be a bot check.
 // A foreign site with no Thai address to go to is a failure, `not-thai`, so it stays out of the library.
-async function openSiteInThai(browser, { host, url, sourceAddress }, loadHomePage) {
-  const opened = await openSite(await findSiteAddress(url), loadHomePage);
+async function openSiteInThai(browser, { host, url, sourceAddress }, loadHomePage, deadline) {
+  const opened = await openSite(await findSiteAddress(url, { until: DEEPEN ? deadline : Infinity }), loadHomePage);
   const stays = opened.failure ? ['denied', 'thin'].includes(opened.failure.kind) : isThaiSite(host, opened.h);
   if (stays) return opened;
   const { kind, reason, unanswered } = opened.failure ?? { kind: 'not-thai', reason: 'the home page is not in Thai', unanswered: [] };
-  const thai = await findThaiAddress(browser, opened.home, sourceAddress);
+  // Each address looked at, and then the home page opened there, take a whole capture's time; without it the site is taken
+  // again later, and that is no strike.
+  const hasTime = () => Date.now() + 2 * CAPTURE_NEED_MS + DELAY_MS <= deadline;
+  const interrupted = { kind: 'transient', reason: 'the run ended before the Thai address was tried', unanswered: [], interrupted: true };
+  if (!hasTime()) return { ...opened, failure: interrupted };
+  const thai = await findThaiAddress(browser, opened.home, sourceAddress, hasTime, DEEPEN ? deadline : Infinity);
+  if (thai.outOfTime) return { ...opened, failure: interrupted };
   if (thai.home) {
     log(`  ${kind}: ${reason} at ${opened.home}; using ${thai.home}`);
     await sleep(DELAY_MS);
@@ -358,7 +396,7 @@ async function openSiteInThai(browser, { host, url, sourceAddress }, loadHomePag
 }
 
 // entry is the ledger entry of a backfill host; undefined for a new site.
-async function captureSite(browser, queued, results, entry, extraUntil) {
+async function captureSite(browser, queued, results, entry, { extraUntil, runStopsAt }) {
   const { host, url: knownHome, edition } = queued;
   // carried by every record into the database, where publish tells these pages from the ones the edition replaces
   const mark = edition && { edition };
@@ -366,15 +404,15 @@ async function captureSite(browser, queued, results, entry, extraUntil) {
   const backfill = !!entry;
   const have = entry?.kinds ?? {};
   const startedAt = Date.now();
-  const deadline = startedAt + SITE_BUDGET_MS;
+  const deadline = Math.min(startedAt + SITE_BUDGET_MS, runStopsAt);
   const outcome = { host, outcome: null, attempts: 0, reason: null, captured: {}, addresses: { desktop: [], mobile: [] }, layouts: {}, tried: [], complete: false };
   log('==', host, backfill ? `(backfill, has ${Object.keys(have).join(',') || 'nothing'})` : '(new)');
 
   const loadHomePage = (url, rules) => loadHome(browser, host, url, rules, results, backfill, outcome, deadline, mark);
   // A recorded home can be the Thai edition. A www retry can open another edition even when it adds only a prefix.
   const { home, rules, h, failure } = have.home || edition
-    ? await openSite(await findSiteAddress(knownHome, { tryWww: !have.home }), loadHomePage)
-    : await openSiteInThai(browser, queued, loadHomePage);
+    ? await openSite(await findSiteAddress(knownHome, { tryWww: !have.home, until: DEEPEN ? deadline : Infinity }), loadHomePage)
+    : await openSiteInThai(browser, queued, loadHomePage, deadline);
   if (home !== knownHome) log(`  queued as ${knownHome}, opened at ${home}`);
 
   const site = { site: host, home, mode: MODE, robotsRules: rules.length };
@@ -383,7 +421,7 @@ async function captureSite(browser, queued, results, entry, extraUntil) {
     delete h.links;
     // kept on the site so the exclusion rule can read the home page, which a backfill does not add to results
     site.homeReading = { title: h.title, description: h.description, keywords: h.keywords, textSample: h.textSample, siteNames: h.siteNames };
-    if (!backfill) results.push(h);
+    if (!backfill && outcome.attempts) results.push(h);
     site.mainBlocked = !backfill && !!failure;
     if (failure) site.blockKind = failure.kind;
   }
@@ -391,14 +429,15 @@ async function captureSite(browser, queued, results, entry, extraUntil) {
     // A new site that fails is dropped from today's ingest (hardFail). A backfill host already has good pages, so its failure must not hide them.
     if (backfill) site.backfillBlocked = true; else site.hardFail = true;
     if (failure.kind === 'denied' && !h) site.deniedBy = 'robots.txt';
+    outcome.interrupted = failure.interrupted ?? (failure.kind === 'transient' && Date.now() + CAPTURE_NEED_MS > deadline);
     outcome.outcome = failure.kind === 'denied' ? 'denied' : 'failed';
     outcome.reason = h ? `${failure.kind}: ${failure.reason}` : failure.reason;
     // A backfill host gets a strike only when the site says no; a hiccup just costs it one of its backfill tries.
-    if (!backfill || failure.kind === 'denied') await strikeIfSiteAtFault(host, failure.kind, failure.reason, failure.unanswered, site, outcome);
+    if (!outcome.interrupted && (!backfill || failure.kind === 'denied')) await strikeIfSiteAtFault(host, failure.kind, failure.reason, failure.unanswered, site, outcome);
     return { site, outcome };
   }
 
-  const { stop, failed } = await takePages(browser, { home, rules, links, results, entry, outcome, deadline, extraUntil, homeRecord: h, edition, mark, warmUp });
+  const { stop, failed, moreToTry } = await takePages(browser, { home, rules, links, results, entry, outcome, deadline, extraUntil, runStopsAt, homeRecord: h, edition, mark, warmUp });
   if (stop === 'not-thai') {
     site.hardFail = true;
     outcome.outcome = 'failed';
@@ -408,11 +447,23 @@ async function captureSite(browser, queued, results, entry, extraUntil) {
   }
   site.pagesCaptured = Object.keys(outcome.captured);
   site.pagesFailed = failed;
+  // The edition's home page is taken at desktop size on loading; a run that ends before the mobile size is checked has no
+  // home page to keep, and the site is taken again.
+  if (edition && !backfill && !outcome.captured.home) {
+    site.hardFail = true;
+    outcome.outcome = 'failed';
+    outcome.interrupted = true;
+    outcome.reason = `the run ended before the home page was taken at both sizes (${stop})`;
+    return { site, outcome };
+  }
   site.stoppedAt = stop;
   if (stop === 'site time budget') site.truncated = 'site time budget spent';
   site.ms = Date.now() - startedAt;
   // Nothing more can be taken when the site is full, or every way to a new layout was tried.
-  outcome.complete = stop === 'ceiling' || (['no links left', 'no new layout'].includes(stop) && !failed.length);
+  outcome.complete = ['ceiling', 'free allowance'].includes(stop) || (['no links left', 'no new layout'].includes(stop) && !failed.length);
+  if (outcome.complete) outcome.closedBy = stop;
+  if (moreToTry !== undefined) outcome.moreToTry = moreToTry;
+  outcome.interrupted = ['run time', 'time', 'site time budget'].includes(stop);
   site.hardFail = false;
   if (backfill && !site.pagesCaptured.length && failed.length) { outcome.outcome = 'failed'; outcome.reason = 'no page captured'; }
   else if (backfill && !site.pagesCaptured.length) outcome.outcome = 'unchanged';
@@ -422,12 +473,21 @@ async function captureSite(browser, queued, results, entry, extraUntil) {
 
 // Opens pages until the visit ends: the home page, one per page kind, the empty pages, then pages the chooser offers.
 // Fills in results and outcome. Returns { stop: why it ended, failed: [page names] }.
-async function takePages(browser, { home, rules, links, results, entry, outcome, deadline, extraUntil, homeRecord, edition, mark, warmUp }) {
+async function takePages(browser, { home, rules, links, results, entry, outcome, deadline, extraUntil, runStopsAt, homeRecord, edition, mark, warmUp }) {
+  // The visit's own end counts too when deepening: its sitemap read and pages stop there, not only at the run's end.
+  const stopsAt = DEEPEN ? deadline : runStopsAt;
   const have = entry?.kinds ?? {};
   const held = Object.keys(have).length;
-  const room = Math.min(PAGES_PER_VISIT, PAGES_PER_SITE - held);
+  const room = entry && DEEPEN ? pagesToAdd(entry, PAGES_PER_VISIT) : entry ? Math.min(PAGES_PER_VISIT, PAGES_PER_SITE - held) : Math.min(PAGES_PER_VISIT, PAGES_PER_SITE);
   const failed = [];
-  if (room <= 0) return { stop: 'ceiling', failed };
+  const stopWhenFull = () => {
+    if (held + newPages >= PAGES_PER_SITE) return 'ceiling';
+    return entry && DEEPEN && held + newPages - (entry.deepenFrom ?? held) >= FREE_EXTRA_PAGES ? 'free allowance' : 'visit limit';
+  };
+  if (room <= 0) return { stop: held >= PAGES_PER_SITE || !DEEPEN ? 'ceiling' : 'free allowance', failed };
+  let sitemapRead = false;
+  // moreToTry is known only once the sitemap was read: before that the chooser has seen only the links of the pages kept
+  const end = (stop) => ({ stop, failed, ...(sitemapRead && { moreToTry: chooser.left((candidate) => !unpassed(candidate)) }) });
 
   // Where the site's kept shots ended up, per size. A ledger entry from before addresses were kept has only the
   // addresses asked for.
@@ -442,10 +502,13 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
   };
 
   const passed = new Set(entry?.tried ?? []);
-  const unpassed = (url) => !passed.has(addressKey(url));
+  // An address is known when it was tried, or a kept shot of either size ended on it, redirects included.
+  const unpassed = (url) => { const key = addressKey(url); return !passed.has(key) && !seen.desktop.has(key) && !seen.mobile.has(key); };
   const layouts = Object.values(entry?.layouts ?? {});
-  const chooser = createPageChooser(home, rules, new Set([...passed, ...seen.desktop, ...Object.values(have).map(addressKey)]));
-  for (const link of links) chooser.add(link.href, link.inNav ? 0 : 1, link.text);
+  const chooser = createPageChooser(home, rules, new Set([...passed, ...seen.desktop, ...seen.mobile, ...Object.values(have).map(addressKey)]));
+  // one rule for every way a page is chosen: nothing is offered whose address a kept shot or an earlier try already holds
+  const offer = (href, source, text) => { if (unpassed(href)) chooser.add(href, source, text); };
+  for (const link of links) offer(link.href, link.inNav ? 0 : 1, link.text);
   const menu = createMenuWords();
   for (const link of links) menu.note(link);
 
@@ -466,38 +529,44 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
   if (cart && unpassed(cart)) empty.push({ name: 'empty-cart', url: cart, emptyPage: 'empty-cart' });
 
   let newPages = 0;
-  let sitemapRead = false;
   let withoutNewLayout = 0;
   let refusals = 0;
   async function nextPage() {
     if (first.length) return first.shift();
+    // a page taken since the list was made may have ended on the address of one still in it
+    for (const list of [kinds, empty]) list.splice(0, list.length, ...list.filter((p) => unpassed(p.url)));
     // the page kinds leave the empty pages their room
     if (kinds.length && newPages < room - empty.length) return kinds.shift();
     if (empty.length) return empty.shift();
     if (Date.now() >= extraUntil) return { stop: 'time' };
     if (!sitemapRead) {
       sitemapRead = true;
-      for (const url of await sitemapUrls(new URL(home).origin, rules)) chooser.add(url, 3);
+      for (const url of await sitemapUrls(new URL(home).origin, rules, undefined, stopsAt - PAGE_RESERVE_MS)) offer(url, 3);
+      if (Date.now() + PAGE_RESERVE_MS > stopsAt) return { stop: 'run time' };
     }
-    const url = chooser.next();
+    const url = chooser.next((candidate) => !unpassed(candidate));
     return url ? { name: pageName(url), url } : { stop: 'no links left' };
   }
 
   for (;;) {
-    if (newPages >= room) return { stop: held + newPages >= PAGES_PER_SITE ? 'ceiling' : 'visit limit', failed };
-    if (withoutNewLayout >= PAGES_WITHOUT_NEW_LAYOUT) return { stop: 'no new layout', failed };
-    if (refusals >= REFUSALS_IN_A_ROW) return { stop: 'refused', failed };
-    if (Date.now() > deadline) return { stop: 'site time budget', failed };
+    if (newPages >= room) return end(stopWhenFull());
+    if (withoutNewLayout >= PAGES_WITHOUT_NEW_LAYOUT) return end('no new layout');
+    if (refusals >= REFUSALS_IN_A_ROW) return end('refused');
+    if (Date.now() > deadline) return end(deadline === runStopsAt ? 'run time' : 'site time budget');
+    if (Date.now() >= stopsAt - PAGE_RESERVE_MS) return end('run time');
     const p = await nextPage();
-    if (p.stop) return { stop: p.stop, failed };
+    if (p.stop) return end(p.stop);
+    if (Date.now() + PAGE_RESERVE_MS > stopsAt) return end('run time');
     chooser.opened(p.url);
 
     const shots = p.desktop ? [p.desktop] : [];
+    let cut = false;
     for (const vp of p.desktop ? ['mobile'] : ['desktop', 'mobile']) {
       await sleep(DELAY_MS);
+      if (Date.now() + CAPTURE_NEED_MS > stopsAt) { cut = true; break; }
       // layouts are compared at desktop size, and links are read there
       const choosing = vp === 'desktop' && { layouts: p.name === 'home' ? undefined : layouts, collectLinks: true };
-      const r = { ...await capture(browser, p.url, vp, p.name, { site: outcome.host, shotsDir: SHOTS, seen: seen[vp], emptyPage: p.emptyPage, warmUp, ...(p.name === 'home' && { enterCover: rules }), ...choosing }), ...mark };
+      const r = { ...await capture(browser, p.url, vp, p.name, { site: outcome.host, shotsDir: SHOTS, seen: seen[vp], emptyPage: p.emptyPage, warmUp, ...(p.name === 'home' && { enterCover: rules }), ...choosing, timeLimitMs: limitBefore(stopsAt) }), ...mark };
       log(`  ${p.name} ${vp} status=${r.status} h=${r.height} shot=${r.shot} ${r.error || ''}`);
       const found = r.links ?? [];
       delete r.links;
@@ -510,13 +579,15 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
       if (pageWasCaptured(r)) {
         layouts.push(r.layout);
         outcome.layouts[p.name] = r.layout;
-        for (const link of found) { chooser.add(link.href, 2, link.text); menu.note(link); }
+        for (const link of found) { offer(link.href, 2, link.text); menu.note(link); }
       } else if (isBlocked(r) || NOT_WANTED.includes(r.shot) || r.shot === 'duplicate') break; // the other size would fare the same
     }
 
+    if (cut && !shots.length) return end('run time');
+
     // The pages an edition replaces leave the library once it has any page, so its home page has to be Thai at both sizes.
     if (edition && !entry && p.name === 'home' && !(shots.length === 2 && shots.every((r) => pageWasCaptured(r) && isThaiPage(r)))) {
-      return { stop: 'not-thai', failed };
+      return end('not-thai');
     }
 
     const [desktop] = shots;
@@ -525,23 +596,72 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
     const refused = !p.emptyPage && !form && (classifyBlock(desktop) === 'denied' || (!!desktop.error && !desktop.status));
     refusals = refused ? refusals + 1 : 0;
     withoutNewLayout = desktop.viewport === 'desktop' && pageWasCaptured(desktop) ? 0 : withoutNewLayout + 1;
-    if (shots.length === 2 && shots.every(pageWasCaptured)) {
+    // With deepening, on a site already held a page counts when either size was shot, which is what the library takes in; the
+    // free pages are counted by that one rule. Without it a page counts as it did before: both sizes. A new site's page needs both sizes, and one without is tried again by a backfill.
+    const whole = shots.length === 2 && shots.every(pageWasCaptured);
+    if (whole || (entry && DEEPEN && shots.some(pageWasCaptured))) {
       outcome.captured[p.name] = p.url;
       newPages++;
+    } else if (cut) {
+      return end('run time');
     } else if (isDuplicate(desktop) || NOT_WANTED.includes(desktop.shot) || form || (p.emptyPage && isBlocked(desktop))) {
       outcome.tried.push(addressKey(p.url));
     } else failed.push(p.name);
   }
 }
 
+// ---------- the machine ----------
+// What the run asked of the machine, kept in the run record to decide how many sites a runner can take at once.
+const availableMiB = () => os.freemem() / 2 ** 20;
+const cpuTimes = () => os.cpus().reduce((sum, { times }) => ({ idle: sum.idle + times.idle, all: sum.all + Object.values(times).reduce((a, b) => a + b, 0) }), { idle: 0, all: 0 });
+
+function startMeter() {
+  const totalMiB = os.totalmem() / 2 ** 20;
+  const m = { cpus: os.cpus().length, totalMiB: Math.round(totalMiB), minAvailableMiB: Math.round(availableMiB()), peakUsedMiB: 0, peakCpuPercent: 0, peakLoad1: 0, samples: 0 };
+  let before = cpuTimes();
+  const sample = () => {
+    const now = cpuTimes();
+    const spent = now.all - before.all;
+    if (spent > 0) m.peakCpuPercent = Math.max(m.peakCpuPercent, Math.round(100 * (1 - (now.idle - before.idle) / spent)));
+    before = now;
+    const free = availableMiB();
+    m.minAvailableMiB = Math.min(m.minAvailableMiB, Math.round(free));
+    m.peakUsedMiB = Math.max(m.peakUsedMiB, Math.round(totalMiB - free));
+    m.peakLoad1 = Math.max(m.peakLoad1, +os.loadavg()[0].toFixed(2));
+    m.samples++;
+  };
+  const timer = setInterval(sample, 10_000);
+  timer.unref();
+  return { stop() { clearInterval(timer); sample(); return m; } };
+}
+
+// Sites in progress. With others running, a new one waits for memory; alone, it always goes.
+let inFlight = 0;
+// Set when the run is being stopped: no worker may write the checkpoint or the ledger from then on.
+let closing = false;
+async function roomForAnotherSite(until) {
+  let said = false;
+  while (availableMiB() < MIN_AVAILABLE_MIB) {
+    if (inFlight === 0) return true;
+    if (Date.now() >= until) return false;
+    if (!said) { said = true; log(`[collector] ${Math.round(availableMiB())} MiB available, under ${MIN_AVAILABLE_MIB}: the next site waits for one to end`); }
+    await sleep(pause(5000));
+  }
+  return true;
+}
+
 // ---------- main ----------
 let browser = null;
 
 async function stopAndExit(reason) {
+  // the first reason stands: the stop makes the visits under way fail, and their errors come after it
+  if (closing) return;
   log(`[collector] stopping: ${reason}`);
+  // Workers are shut out before the lock is let go, so a visit under way cannot write after another run has taken the lock.
+  closing = true;
+  const closed = browser ? browser.close().catch(() => {}) : Promise.resolve();
+  await Promise.race([closed, sleep(5000)]);
   finish(reason);
-  const closing = browser ? browser.close().catch(() => {}) : Promise.resolve();
-  await Promise.race([closing, sleep(5000)]);
   process.exit(run.exitCode);
 }
 
@@ -556,14 +676,22 @@ async function main() {
   if (run.disk.startGb < MIN_FREE_GB) return finish(`low_disk_at_start: ${run.disk.startGb} GB < ${MIN_FREE_GB} GB`, 'failure');
 
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => stopAndExit(`signal ${sig}`));
+  // An end given by the caller counts from before the wait for the lock, and stays until the browser is closed.
+  let watchdog;
+  const armWatchdog = () => {
+    const watchdogMs = WATCHDOG_AT ? Math.max(1000, WATCHDOG_AT - Date.now()) : WATCHDOG_MS;
+    watchdog = setTimeout(() => stopAndExit(`watchdog: run exceeded ${Math.round(watchdogMs / 60_000)} min`), watchdogMs);
+  };
+  if (WATCHDOG_AT) armWatchdog();
   const lock = await acquireLockWaiting();
   if (!lock.ok) {
     const reason = `lock held by ${lock.holder ? `pid ${lock.holder.pid} run ${lock.holder.runId ?? '?'} since ${lock.holder.startedAt}` : 'another process'}; gave up after waiting ${lock.waitedMin} min`;
     log(`[collector] mode=${MODE} exiting without a run: ${reason}`);
+    clearTimeout(watchdog);
     return finish(reason, 'lock_contention');
   }
   if (lock.waitedMin > 0) log(`[collector] got the lock after waiting ${lock.waitedMin} min`);
-  const watchdog = setTimeout(() => stopAndExit(`watchdog: run exceeded ${WATCHDOG_MS / 60_000} min`), WATCHDOG_MS);
+  if (!watchdog) armWatchdog();
   const heartbeat = setInterval(() => { try { saveRun(); } catch {} }, HEARTBEAT_MS);
   heartbeat.unref();
 
@@ -579,13 +707,21 @@ async function main() {
     writeJson(LEDGER_FILE, migration.ledger);
     log(`[collector] ledger: added page kinds to ${migration.migrated} older entries`);
   }
+  if (MODE === 'backfill' && DEEPEN) {
+    const { ledger, reopened } = reopenCappedSites(migration.ledger, TODAY);
+    if (reopened) {
+      migration.ledger = ledger;
+      writeJson(LEDGER_FILE, ledger);
+      log(`[collector] ledger: opened ${reopened} sites the limit of 3 backfills had closed`);
+    }
+  }
   const { sites: SITES, skipped } = selectSites(queue.lines, {
     blocklist,
     quarantine: loadDomainList(QUARANTINE_FILE),
     ledger: migration.ledger,
     doneToday: new Set(todaysResults.sites.map((s) => s.site)),
     editions: loadSiteEditions(EDITIONS_FILE),
-  }, { mode: MODE, limit: LIMIT });
+  }, { mode: MODE, limit: LIMIT, deepen: DEEPEN });
   run.counts.selected = SITES.length;
   run.counts.skipped = skipped;
   saveRun();
@@ -596,20 +732,64 @@ async function main() {
   run.playwright = require('playwright/package.json').version;
   const { chromium } = require('playwright');
   fs.mkdirSync(SHOTS, { recursive: true });
+  // The wait for the lock or the queue may have used the time up; no browser is started for work that cannot begin.
+  if (DEADLINE_AT && Date.now() + PAGE_RESERVE_MS > DEADLINE_AT) {
+    clearTimeout(watchdog);
+    // no site was started, so none counts as selected: the wrapper must read this as out of time, not as sites that failed
+    run.counts.selected = 0;
+    log('[collector] the end came before the browser could start');
+    return finish(null);
+  }
   browser = await chromium.launch({ headless: true });
 
   const results = todaysResults.results;
   const sites = todaysResults.sites;
+  // One clock for the whole run: sites, pages and the new sites' shares all end at runStopsAt.
+  // Without a budget the watchdog's end less a margin stands in, so a visit is not cut by it and what was taken is saved.
+  // Without deepening and without an end from the caller, a run takes work until the watchdog, as it did before; the new sites'
+  // shares of time are then counted to the watchdog's end.
   const runEndsAt = Date.now() + WATCHDOG_MS;
-  for (const [index, queued] of SITES.entries()) {
-    const gb = freeGb(OUT);
-    if (gb < MIN_FREE_GB) { run.stopReason = `low_disk_mid_run: ${gb.toFixed(1)} GB < ${MIN_FREE_GB} GB`; log(`[collector] ${run.stopReason}`); break; }
-    const backfill = MODE === 'backfill';
-    const extraUntil = Date.now() + Math.min(backfill ? Infinity : NEW_SITE_EXTRA_PAGES_MS, (runEndsAt - Date.now()) / (SITES.length - index));
-    const { site, outcome } = await captureSite(browser, queued, results, backfill ? readJson(LEDGER_FILE, {})[queued.host] : undefined, extraUntil);
+  const runStopsAt = DEADLINE_AT ?? (DEEPEN ? runEndsAt - Math.min(RUN_END_MARGIN_MS, WATCHDOG_MS * 0.1) : Infinity);
+  const backfill = MODE === 'backfill';
+  const meter = startMeter();
+  let nextSite = 0;
+  let started = 0;
+  let stopped = false;
+
+  // Sites are captured side by side, each site's own pages one after the other with the usual pause between them.
+  async function worker() {
+    for (;;) {
+      if (closing || stopped || nextSite >= SITES.length || Date.now() >= runStopsAt - PAGE_RESERVE_MS) return;
+      const gb = freeGb(OUT);
+      if (gb < MIN_FREE_GB) { run.stopReason = `low_disk_mid_run: ${gb.toFixed(1)} GB < ${MIN_FREE_GB} GB`; log(`[collector] ${run.stopReason}`); stopped = true; return; }
+      if (inFlight > 0 && !await roomForAnotherSite(runStopsAt)) return;
+      if (closing || stopped || nextSite >= SITES.length || Date.now() >= runStopsAt - PAGE_RESERVE_MS) return;
+      const index = nextSite++;
+      const queued = SITES[index];
+      inFlight++;
+      run.maxInFlight = Math.max(run.maxInFlight ?? 0, inFlight);
+      started++;
+      try {
+        // A backfill round is bounded by its pages, the site's budget and the run's end. A new site's first visit shares the run's time.
+        const share = (((Number.isFinite(runStopsAt) ? runStopsAt : runEndsAt) - Date.now()) * CONCURRENCY) / (SITES.length - index);
+        const extraUntil = backfill && DEEPEN ? Infinity : Date.now() + Math.min(backfill ? Infinity : NEW_SITE_EXTRA_PAGES_MS, share);
+        // The site's shots stay in its own list until the visit is whole: a checkpoint written by another site must not carry them.
+        const taken = [];
+        const { site, outcome } = await captureSite(browser, queued, taken, backfill ? readJson(LEDGER_FILE, {})[queued.host] : undefined, { extraUntil, runStopsAt });
+        if (!closing) results.push(...taken);
+        recordSite(queued, site, outcome, sites, results);
+      } finally {
+        inFlight--;
+      }
+      await sleep(DELAY_MS);
+    }
+  }
+
+  function recordSite(queued, site, outcome, sites, results) {
+    if (closing) return;
     sites.push(site);
     writeJson(RESULTS_FILE, { sites, results });
-    const ledgerChange = { today: TODAY, out: OUT, runId: RUN_ID, captured: outcome.captured, addresses: outcome.addresses, layouts: outcome.layouts, tried: outcome.tried, complete: outcome.complete, backfill, edition: queued.edition };
+    const ledgerChange = { today: TODAY, out: OUT, runId: RUN_ID, captured: outcome.captured, addresses: outcome.addresses, layouts: outcome.layouts, tried: outcome.tried, complete: outcome.complete, closedBy: outcome.closedBy, moreToTry: outcome.moreToTry, interrupted: outcome.interrupted, backfill, deepen: DEEPEN, edition: queued.edition };
     if (['captured', 'unchanged'].includes(outcome.outcome) || (backfill && outcome.outcome === 'failed')) {
       // a failed backfill still counts as one of the host's tries
       const ledger = readJson(LEDGER_FILE, {});
@@ -624,10 +804,19 @@ async function main() {
     else run.counts.failed++;
     run.sites.push(outcome);
     saveRun();
-    await sleep(DELAY_MS);
   }
-  clearTimeout(watchdog);
+
+  // every worker is let finish before the lock is released or an error is raised, so no site is left writing after the run closes
+  const ended = await Promise.allSettled(Array.from({ length: CONCURRENCY }, worker));
+  const broke = ended.find((end) => end.status === 'rejected');
+  if (broke) throw broke.reason;
+  // sites the run had no time to start were not selected in any way that counts
+  run.counts.selected = started;
+  run.concurrency = CONCURRENCY;
+  run.resources = meter.stop();
+  log(`[collector] resources ${JSON.stringify(run.resources)}`);
   await browser.close();
+  clearTimeout(watchdog);
   browser = null;
   finish(null);
 }
