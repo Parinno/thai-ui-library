@@ -30,6 +30,9 @@ export const WATCHDOG_GRACE_MINUTES = 1;
 export const SKIP_IF_PUBLISHED_WITHIN_HOURS = 18;
 // A private repository on a Free plan includes 2,000 Linux minutes a month, shared with CI.
 export const MONTHLY_MINUTE_LIMIT = 1600;
+// GitHub's standard runners, which every job here uses, are free in a public repository and draw nothing from that
+// allowance. An internal repository is billed like a private one.
+export const minutesAreLimited = (repository) => repository.visibility !== 'public';
 export const ALERT_AFTER_HOURS = 48;
 export const ALERT_REPEAT_HOURS = 24;
 export const ALERT_MARKER = '<!-- capture-alert -->';
@@ -54,10 +57,11 @@ export function minutesOfJobs(jobs, { currentRunId = null, currentAttempt = 1, n
 }
 
 // Why this run should do nothing, or null. `force` is a person asking for a run now; it does not lift the cost limits.
+// `minutes` is null when the repository's minutes are free and so were not counted.
 export function skipReason({ pointer, minutes, bucketBytes, now, writer, force = false, limitBytes = FREE_TIER_LIMIT_BYTES }) {
   if (writer !== 'workflow') return `the library's writer is ${writer}, not the workflow`;
   if (!pointer) return 'no state has been handed over yet';
-  if (minutes >= MONTHLY_MINUTE_LIMIT) return `${minutes} workflow minutes used this month (limit ${MONTHLY_MINUTE_LIMIT})`;
+  if (minutes !== null && minutes >= MONTHLY_MINUTE_LIMIT) return `${minutes} workflow minutes used this month (limit ${MONTHLY_MINUTE_LIMIT})`;
   if (bucketBytes >= limitBytes) return `the bucket holds ${bucketBytes} bytes (limit ${limitBytes})`;
   if (!force && hoursSince(pointer.publishedAt, now) < SKIP_IF_PUBLISHED_WITHIN_HOURS) {
     return `new entries were published ${hoursSince(pointer.publishedAt, now).toFixed(1)} hours ago`;

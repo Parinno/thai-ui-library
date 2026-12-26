@@ -1,6 +1,6 @@
 # Capture runs on GitHub Actions
 
-Status: accepted 2026-12-19. Replaces the part of ADR 0001 that puts capture and writing on the Mac. The rest of ADR 0001 stands, and so does ADR 0010.
+Status: accepted 2026-12-19. Replaces the part of ADR 0001 that puts capture and writing on the Mac. The rest of ADR 0001 stands, and so does ADR 0010. Its minute cost, and its reason for staying private, are replaced by ADR 0012.
 
 The capture ran on one Mac through four launchd jobs. When that Mac restarted and its database stayed down, nothing was published for 19 days.
 
