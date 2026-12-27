@@ -31,6 +31,19 @@ const slug = (u) => new URL(u).hostname.replace(/^www\./, '');
 // (a security check answers a stylesheet request with its own HTML). Without it the page is shot as bare HTML, so such a page
 // is read as a refusal. A stylesheet from another host (fonts, widgets) failing leaves the page as it was.
 const ownHost = (a, b) => { const x = a.replace(/^www\./, ''), y = b.replace(/^www\./, ''); return x === y || x.endsWith(`.${y}`) || y.endsWith(`.${x}`); };
+// A stylesheet that answers 404 or 410 is missing, the site's own mistake, not a refusal: stylesheetMissing() says so and the
+// page is shot while another own stylesheet loaded. See `settleStylesheets`.
+export function stylesheetMissing(pageUrl, { url, status }) {
+  return (status === 404 || status === 410) && isOwnStylesheet(pageUrl, url) ? `${url}: HTTP ${status}` : undefined;
+}
+const loadedCss = new WeakSet(); // records that had an own stylesheet load as CSS
+function isOwnStylesheet(pageUrl, url) {
+  try { return ownHost(new URL(url).hostname, new URL(pageUrl).hostname); } catch { return false; }
+}
+// Called once the page is read: a page where every own stylesheet was missing (none loaded) fails like any other.
+export function settleStylesheets(rec) {
+  if (!rec.cssFailed && rec.cssMissing?.length && !loadedCss.has(rec)) rec.cssFailed = rec.cssMissing[0];
+}
 export function stylesheetFailure(pageUrl, { url, status, contentType, error }) {
   let host; try { host = new URL(url).hostname; } catch { return undefined; }
   if (!ownHost(host, new URL(pageUrl).hostname)) return undefined;
@@ -438,7 +451,11 @@ async function capturePage(ctx, url, vpName, pageKind, opts, rec, vendors) {
   const page = await ctx.newPage();
   page.on('response', (r) => {
     if (r.request().resourceType() !== 'stylesheet' || rec.cssFailed) return;
-    rec.cssFailed = stylesheetFailure(url, { url: r.url(), status: r.status(), contentType: r.headers()['content-type'] });
+    const seen = { url: r.url(), status: r.status(), contentType: r.headers()['content-type'] };
+    const missing = stylesheetMissing(url, seen);
+    if (missing) { (rec.cssMissing ??= []).includes(missing) || rec.cssMissing.push(missing); return; }
+    rec.cssFailed = stylesheetFailure(url, seen);
+    if (!rec.cssFailed && isOwnStylesheet(url, seen.url)) loadedCss.add(rec);
   });
   page.on('requestfailed', (r) => {
     if (r.resourceType() !== 'stylesheet' || rec.cssFailed) return;
@@ -545,6 +562,7 @@ async function readAndShoot(page, vpName, pageKind, opts, rec) {
   }
   rec.layout = layoutOf(await page.evaluate(() => __cap.layout()));
   rec.overlaysInitial = await page.evaluate(() => __cap.summary());
+  settleStylesheets(rec);
   if (opts.linksOnly) {
     rec.links = await page.evaluate(PAGE_LINKS);
     return;
