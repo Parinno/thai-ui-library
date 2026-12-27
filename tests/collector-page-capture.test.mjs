@@ -54,8 +54,13 @@ const ROUTES = {
   '/font-css-elsewhere': () => html(`<link rel="stylesheet" href="http://localhost:${new URL(origin).port}/forbidden.css">${`<p>${WORDS}</p>`.repeat(6)}`),
   // Issue #128: fsmartcapital.co.th lets stylesheets load from its own address only, and serves them from a subdomain
   '/css-blocked-by-policy': () => html(`<link rel="stylesheet" href="http://static.localhost:${new URL(origin).port}/site.css">${`<p>${WORDS}</p>`.repeat(6)}`),
+  // Issue #135: bru.ac.th links one icon-font stylesheet left behind by a plugin that answers 404 to everyone
+  '/css-one-missing': () => html(`<link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/missing.css">${`<p>${WORDS}</p>`.repeat(6)}`),
+  '/css-all-missing': () => html(`<link rel="stylesheet" href="/missing.css"><link rel="stylesheet" href="/gone.css">${`<p>${WORDS}</p>`.repeat(6)}`),
+  '/missing.css': () => 'p { color: red; }',
+  '/gone.css': () => 'p { color: red; }',
 };
-const STATUS = { '/forbidden.css': 403 };
+const STATUS = { '/forbidden.css': 403, '/missing.css': 404, '/gone.css': 410 };
 const HEADERS = { '/css-blocked-by-policy': { 'content-security-policy': "style-src 'self' 'unsafe-inline'" } };
 const CSS = new Set(['/site.css']);
 
@@ -161,6 +166,22 @@ test('a page whose stylesheet loads is shot, and so is one whose failed styleshe
   const elsewhere = await take('/font-css-elsewhere', 'desktop', 'news');
   assert.equal(elsewhere.cssFailed, undefined);
   assert.equal(elsewhere.shot, 'ok');
+});
+
+test('a page with one missing own stylesheet among stylesheets that load is shot, and is not denied', async () => {
+  const record = await take('/css-one-missing', 'desktop', 'home');
+  assert.equal(record.cssFailed, undefined);
+  assert.deepEqual(record.cssMissing, [`${origin}/missing.css: HTTP 404`]);
+  assert.equal(record.shot, 'ok');
+  assert.notEqual(classifyBlock(record), 'denied');
+});
+
+test('a page whose every own stylesheet is missing is not shot, and counts as denied', async () => {
+  const record = await take('/css-all-missing', 'mobile', 'home');
+  assert.match(record.cssFailed, /HTTP (404|410)/);
+  assert.equal(record.shot, 'css-failed');
+  assert.equal(fs.existsSync(shotOf('home', 'mobile')), false);
+  assert.equal(classifyBlock(record), 'denied');
 });
 
 test('a page that hangs ends at its time limit', async () => {
