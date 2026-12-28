@@ -16,6 +16,7 @@ $0 plan: Playwright screenshots + CSV/JSON metrics only. **No** Anthropic Batch 
 | `data/blocklist.txt` | Domains to skip (takedowns) |
 | `data/quarantine.txt` | Hosts to skip that are not takedowns, kept by hand; the scheduled jobs read it, nothing writes it |
 | `~/thai-ui-library-data/state/quarantine.txt` | Hosts the collector stopped taking, after a refusal or 3 hard fails; delete a line to let one back in |
+| `data/released-hosts.txt` | Hosts to let back in, each with the date on its quarantine line; the next collector run takes that line off and clears the host's strikes |
 | `~/thai-ui-library-data/captures/YYYY-MM-DD/` | Screenshots + `results.json` (not in git) |
 | `~/thai-ui-library-data/tooling/` | `playwright` install |
 | `~/thai-ui-library-data/state/captured-hosts.json` | Ledger: hosts already captured, with the page kinds taken and whether the host is complete (the queue cursor and the backfill list) |

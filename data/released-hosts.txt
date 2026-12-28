@@ -1,0 +1,5 @@
+# Hosts to let back in after the collector stopped taking them, once the cause was fixed. One line each: the host (no scheme,
+# no www.) and the date on its line in the collector's list (state/needs-thai-connection.txt in the saved state on GitHub).
+# The next collector run takes that line off and clears the host's strikes. A host that refuses again later is listed under
+# a later date and stays out, so a line here is used once and can stay as a record.
+bru.ac.th 2026-12-27  # issue #135: one missing own stylesheet was counted as a refusal, fixed by #136
