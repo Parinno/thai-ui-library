@@ -19,6 +19,7 @@
 //   BLOCKLIST          read-only skip lists, colon-separated (default: <repo>/data/blocklist.txt)
 //   SITE_EDITIONS      sites to capture from another address (default: <repo>/data/site-editions.tsv)
 //   QUARANTINE         quarantine list this collector appends to (default: <state>/quarantine.txt)
+//   RELEASED_HOSTS     hosts to take off that list at the start of a run (default: <repo>/data/released-hosts.txt)
 //   MODE               new | backfill (required)
 //   SITE_CONCURRENCY   sites captured at the same time, 1 to 3 (default 1)
 //   MIN_AVAILABLE_MIB  with others in flight, a site starts only while this much memory is available (default 1200)
@@ -43,6 +44,7 @@ import { FREE_EXTRA_PAGES, PAGES_PER_SITE, entryAfterCapture, pagesToAdd, migrat
 import { selectSites } from './select-sites.mjs';
 import { ownSideFault } from './own-side-fault.mjs';
 import { findSiteAddress, findThaiAddress, isThaiPage, isThaiSite } from './site-address.mjs';
+import { readReleases, releaseHosts } from './released-hosts.mjs';
 import { loadSiteEditions } from '../src/site-editions.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -96,6 +98,7 @@ const QUEUE_FILE = process.env.QUEUE_FILE || path.join(REPO_ROOT, 'data/seed/que
 const BLOCKLIST_FILES = (process.env.BLOCKLIST || path.join(REPO_ROOT, 'data/blocklist.txt')).split(':').filter(Boolean);
 const EDITIONS_FILE = process.env.SITE_EDITIONS || path.join(REPO_ROOT, 'data/site-editions.tsv');
 const QUARANTINE_FILE = process.env.QUARANTINE || path.join(STATE_DIR, 'quarantine.txt');
+const RELEASED_FILE = process.env.RELEASED_HOSTS || path.join(REPO_ROOT, 'data/released-hosts.txt');
 const MODE = process.env.MODE;
 const REQUESTED_LIMIT = parseInt(process.env.LIMIT || String(DEFAULT_LIMIT), 10) || DEFAULT_LIMIT;
 const LIMIT = Math.min(MAX_SITES_PER_RUN, Math.max(1, REQUESTED_LIMIT));
@@ -127,11 +130,15 @@ function readJson(file, fallback) {
 }
 
 // write, fsync, rename: a crash leaves either the old file or the new one, never half of one
-function writeJson(file, value) {
+function writeText(file, text) {
   const tmp = `${file}.${process.pid}.tmp`;
   const fd = fs.openSync(tmp, 'w');
-  try { fs.writeSync(fd, JSON.stringify(value, null, 1)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  try { fs.writeSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   fs.renameSync(tmp, file);
+}
+
+function writeJson(file, value) {
+  writeText(file, JSON.stringify(value, null, 1));
 }
 
 function log(...parts) {
@@ -292,6 +299,19 @@ function quarantine(host, why) {
   fs.appendFileSync(QUARANTINE_FILE, `${host} # ${TODAY} ${why}\n`);
   run.counts.quarantined++;
   log(`  quarantined ${host}: ${why}`);
+}
+
+// A host let back in also loses its strikes, so one quarantined after 3 hard fails is not quarantined again by its next one.
+function letReleasedHostsBackIn() {
+  if (!fs.existsSync(RELEASED_FILE)) return;
+  const releases = readReleases(fs.readFileSync(RELEASED_FILE, 'utf8'));
+  const { text, released } = releaseHosts(fs.readFileSync(QUARANTINE_FILE, 'utf8'), releases);
+  if (!released.length) return;
+  writeText(QUARANTINE_FILE, text);
+  const fails = readJson(FAILS_FILE, {});
+  for (const host of released) delete fails[host];
+  writeJson(FAILS_FILE, fails);
+  log(`[collector] let back in: ${released.join(', ')}`);
 }
 
 // denied → quarantined at once; any other hard fail → a strike, quarantined on the third
@@ -696,7 +716,8 @@ async function main() {
   heartbeat.unref();
 
   closeAbandonedRuns();
-  if (!fs.existsSync(QUARANTINE_FILE)) fs.writeFileSync(QUARANTINE_FILE, '# Hosts the collector stopped taking. Delete a line to let one back in.\n');
+  if (!fs.existsSync(QUARANTINE_FILE)) fs.writeFileSync(QUARANTINE_FILE, '# Hosts the collector stopped taking. Delete a line, or name it in data/released-hosts.txt, to let one back in.\n');
+  letReleasedHostsBackIn();
 
   const queue = await snapshotQueue(QUEUE_FILE);
   run.queue = queue.info;

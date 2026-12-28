@@ -40,6 +40,7 @@ flowchart TD
   backfill --> revisit["read links at the saved home URL,<br/>or start from the queue if none is saved"]
   revisit -->|"home opens"| pick
   editions[("data/site-editions.tsv<br/>in the repository")] -->|"its sites first,<br/>from their Thai address"| new
+  released[("data/released-hosts.txt<br/>in the repository")] -->|"its hosts off the<br/>Thai-connection list first"| new
   editions -->|"pages taken elsewhere<br/>are not listed"| ds
   shot -->|"yes: JPEG quality 85"| check["exclusion check<br/>domain + home page"]
   check -->|"adult, gambling, piracy"| skipped["skipped<br/>no Screen is cut"]
@@ -111,6 +112,7 @@ The Mac's launchd jobs (`launchd/`, `collector/launchd/`, `scripts/after-collect
 - **A shot that cannot be recorded.** Its site's ledger entry goes back to what it was, so a later run captures the site again.
 - **A broken runner.** When the new-sites capture takes nothing from five or more sites, or stops early with nothing, the run fails and saves nothing, so a network fault does not list every site as refusing.
 - **Sites that refuse the runner.** A refusal or a third hard fail on GitHub puts the host in `state/needs-thai-connection.txt`, which later runs skip. It is not the permanent quarantine: those sites may answer a Thai connection. Nothing is done to get around a block.
+- **Letting a host back in.** That list lives in the saved state, which no pull request can edit. After a fix to a refusal the collector got wrong, a line in `data/released-hosts.txt` names the host and the date on its list line. Each collector run takes such a line off before it chooses sites and clears the host's strikes, so the same run can take it as a new site. A host that refuses again later is listed under a later date and stays out: a release is used once.
 - **Alert.** The last step runs even after a failure. When nothing new has been published for 48 hours it comments on issue #73, at most once a day. If GitHub runs nothing at all, nothing alerts. In a public repository GitHub turns the schedule off after 60 days with no activity in the repository, such as a push; turning the workflow back on in the Actions tab, or a change to its `cron` lines, starts it again.
 - **Trial.** Only `main` reaches the live data. A push to `tmp/capture-trial*`, `tmp/capture-skip*` or `tmp/capture-drill*`, or a manual start of another branch, runs the same steps under `trial/` in the bucket with its own key (`B2_TRIAL_*` secrets), which reaches only that prefix. A skip branch runs only the gate. Only the drill branch fails on purpose and comments, under the trial's own marker; other trials post no alert. A Mac publisher older than this version does not leave the trial's room: before `trial-allowance`, either install this version where the Mac job runs it from, or stop that job until `trial/` is cleared. Both need the owner's permission.
 - **Clearing a trial.** Nothing in the code stops a GitHub trial and a trial command on the Mac from filling the same share, so test them in separate windows. In the GitHub window run no trial command. Before the Mac window, disable the Capture workflow and wait until no capture run is unfinished; run one trial command at a time, and enable the workflow again only after the last has ended. To clear, close every way in first: delete the `tmp/capture-*` branches, start no trial command, wait until no capture run is unfinished and no trial command is still running, then delete the trial's B2 key. Next delete every version of every object under `trial/`, `state/allowance.json` last, because its removal gives the room back. Start a Mac publisher older than this version again only after a version listing of `trial/` is empty and the whole bucket measures under 9 GiB. If any of this cannot be confirmed, that publisher stays stopped, the allowance stays, and the owner is asked.
@@ -249,7 +251,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 | Empty Screens | A wholly blank shot is not kept, and blank Sections are not listed |
 | Error screens | A shot of the browser's error page or Next.js's built-in error screen is not kept |
 | Hung page | 90 s per page load |
-| Bad host | A refusal or 3 hard fails puts a host on the runner's Thai-connection list |
+| Bad host | A refusal or 3 hard fails puts a host on the runner's Thai-connection list; a line in `data/released-hosts.txt` with the date of its listing takes it off once |
 | Unwanted content | Adult, gambling and piracy sites are skipped before cutting (the exclusion check) |
 | Refusal unknown | An unreadable `robots.txt` closes the site |
 | Image reads after a deploy | A commit that changes nothing the gallery is built from does not deploy, so the CDN keeps its images |

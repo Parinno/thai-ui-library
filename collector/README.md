@@ -76,6 +76,8 @@ If a run is killed with no chance to clean up, its record stays `running`. The n
 
 Denied (401, 403, 407, 429, 451, a block or challenge page, or robots.txt disallowing the home page): the collector stops that site, takes no retry, and quarantines the host. A `robots.txt` that answers 5xx or gives no answer closes that address too. That counts as a transient failure, not a denial. When starting from the queue, the collector tries `www.` if the domain gives no answer. A new site that fails for any other reason than a denial or a near-empty page, or that opens in another language outside `.th`, is first looked for at its Thai address; without one it gets a strike (`SPEC.md`, Capture). Transient (network error, timeout, 5xx, or a load error screen with any status): it retries at most twice, after 10 s and then 30 s, then records a strike. A host is quarantined on its third strike. A failure of this computer's own DNS or connection is not a strike; `SPEC.md` (Capture) says how the collector tells.
 
+To let a host back in, delete its line from the quarantine list, or name it in `data/released-hosts.txt` with the date on its line. At its start each run takes those lines off and clears the hosts' strikes. A host listed again under a later date stays out.
+
 ## Run by hand
 
 ```bash
