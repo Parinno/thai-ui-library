@@ -43,9 +43,9 @@ jobs:
       B2_BUCKET: ${{ secrets.B2_BUCKET }}
       B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
       B2_REGION: ${{ secrets.B2_REGION }}
-      # Static references, one per branch, so only the key this branch uses reaches the job. A missing trial secret stays empty:
-      # the trial branch never falls back to the live key, and main never takes the trial key. Indexing secrets by name would
-      # hand every repository secret (the Claude token included) to this job.
+      # Static references, one per branch: the job's env gets the key for its own branch and no other. A missing trial secret
+      # stays empty: the trial branch never falls back to the live key, and main never takes the trial key. Indexing secrets by
+      # name sends every repository secret to the runner, the Claude token included, so the names are written out.
       B2_KEY_ID: ${{ (github.ref != 'refs/heads/main' && secrets.B2_TRIAL_KEY_ID) || (github.ref == 'refs/heads/main' && secrets.B2_KEY_ID) || '' }}
       B2_APPLICATION_KEY: ${{ (github.ref != 'refs/heads/main' && secrets.B2_TRIAL_APPLICATION_KEY) || (github.ref == 'refs/heads/main' && secrets.B2_APPLICATION_KEY) || '' }}
       GITHUB_TOKEN: ${{ github.token }}
@@ -73,7 +73,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false # the capture pushes nothing; the token stays out of .git/config
+          persist-credentials: false # the capture pushes nothing, so no later step needs the checkout's token
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
