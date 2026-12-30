@@ -15,7 +15,7 @@
 // Entries written before kinds existed carry only capturedOn, out and runId.
 import fs from 'node:fs';
 import path from 'node:path';
-import { isBlocked } from './page-capture.mjs';
+import { isBlocked } from '../src/capture-rules.mjs';
 
 // A site stays open until it is full, has no new layout, or this many backfills in a row took nothing from it
 // (a site that is down, or refuses the runner, would otherwise be tried every day for good).

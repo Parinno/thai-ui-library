@@ -2,7 +2,8 @@
 // site's sections. Whether a page is really new is known only once it is loaded (alikeLayout in page-capture.mjs).
 import { createHash } from 'node:crypto';
 import zlib from 'node:zlib';
-import { DESKTOP_UA, DELAY_MS, NEVER_OPEN, NOT_A_KIND, addressKey, robotsAllows, sleep } from './page-capture.mjs';
+import { DELAY_MS, NEVER_OPEN, NOT_A_KIND, addressKey, robotsAllows, sleep } from './page-capture.mjs';
+import { DESKTOP_UA } from '../src/capture-rules.mjs';
 
 const PER_SHAPE = 2;
 // A folder with more entries than this holds items of one kind (products, articles), not sections of a site.

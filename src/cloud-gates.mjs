@@ -2,6 +2,7 @@
 // points the collector at its state.
 // The alert step imports this after a failed install, so nothing here may need an installed package.
 import path from 'node:path';
+import { BANGKOK_OFFSET_MS, bangkokDay } from './bangkok-day.mjs';
 
 export const FREE_TIER_LIMIT_BYTES = 9 * 1024 ** 3; // the free tier is 10 GB; stop a GB short
 // A trial's key sees only trial/, so it gets a small share of its own. While an allowance object exists, open or not,
@@ -39,7 +40,6 @@ export const ALERT_MARKER = '<!-- capture-alert -->';
 // A trial's comment must not stand in for a real alert.
 export const TRIAL_ALERT_MARKER = '<!-- capture-alert-trial -->';
 const HOUR = 3_600_000;
-const BANGKOK = 7 * HOUR;
 
 export const hoursSince = (iso, now) => (now - Date.parse(iso)) / HOUR;
 
@@ -75,8 +75,7 @@ export const backfillMinutes = (spentMinutes, total = CAPTURE_MINUTES) => {
   return left >= MIN_BACKFILL_MINUTES ? left : 0;
 };
 
-// The Bangkok day a moment falls on, as 2026-12-26.
-export const bangkokDay = (when) => new Date(when.getTime() + BANGKOK).toISOString().slice(0, 10);
+export { bangkokDay };
 
 // The capture minutes already taken today. `marker` is state/capture-day.json, written before a capture starts with the whole
 // time it may use, and corrected when it ends; a run that died leaves its whole share counted, so a second slot never
@@ -102,9 +101,9 @@ export function describeCollectorRun(run) {
 // Once per week, on the first run at or after Monday 00:00 in Bangkok.
 export function seedRefreshDue(lastIso, now) {
   if (!lastIso) return true;
-  const local = new Date(now.getTime() + BANGKOK);
+  const local = new Date(now.getTime() + BANGKOK_OFFSET_MS);
   const daysSinceMonday = (local.getUTCDay() + 6) % 7;
-  const monday = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - daysSinceMonday) - BANGKOK;
+  const monday = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - daysSinceMonday) - BANGKOK_OFFSET_MS;
   return Date.parse(lastIso) < monday;
 }
 

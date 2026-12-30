@@ -14,12 +14,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { stagedKeysMissingFromListing } from './published-catalog.mjs';
+import { bangkokDay } from './bangkok-day.mjs';
+
+export { bangkokDay as bangkokDate };
 
 const DATE_FOLDER = /^\d{4}-\d{2}-\d{2}$/;
-const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000;
-
-export const bangkokDate = (now) => new Date(now.getTime() + BANGKOK_OFFSET_MS).toISOString().slice(0, 10);
-
 const emptyPart = () => ({ files: 0, bytes: 0, kept: {} });
 
 function keep(part, reason) {
@@ -100,7 +99,7 @@ function capturedNothing(run, statusEntry) {
 function captureShots({ capturesDir, runs, status, now, knownShotFolders, dryRun, errors }) {
   const part = { ...emptyPart(), folders: [] };
   if (!fs.existsSync(capturesDir)) return part;
-  const today = bangkokDate(now);
+  const today = bangkokDay(now);
   const known = new Set(knownShotFolders.map((folder) => path.resolve(folder)));
   const statusRuns = status.runs ?? {};
 

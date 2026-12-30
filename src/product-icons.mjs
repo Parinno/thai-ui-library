@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { inDomainList } from './capture-ingest.mjs';
+import { isListed } from './domain-name.mjs';
 import { iconsByDomain, servableRows } from './library-publish.mjs';
 import { IconFetchError } from './icon-fetcher.mjs';
 
@@ -33,7 +33,7 @@ export async function fillProductIcons({ db, iconStorage, storeDir, blocklist, f
   const servable = await servableRows(db);
   const homes = homeUrlsByDomain(library, servable);
   const domains = [...new Set([...library.products.map((product) => product.domain ?? product.id), ...servable.map((row) => row.domain)])]
-    .filter((domain) => !inDomainList(blocklist, domain.toLowerCase()))
+    .filter((domain) => !isListed(domain.toLowerCase(), blocklist))
     .sort();
   const have = await iconsByDomain(db);
   const report = { products: domains.length, added: [], kept: 0, failed: [] };

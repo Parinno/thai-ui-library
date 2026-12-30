@@ -16,9 +16,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import {
-  acquireFileLock, classifyOutcome, collectorBusy, collectorRuns, planWork, readJson, recordOutcome, releaseFileLock, summarize, writeJsonAtomically,
-} from '../src/after-collector.mjs';
+import { classifyOutcome, planWork, recordOutcome, summarize } from '../src/after-collector.mjs';
+import { collectorBusy, collectorRuns } from '../src/collector-state.mjs';
+import { readJson, writeJsonAtomically } from '../src/json-file.mjs';
+import { acquireLock, releaseLock } from '../src/pid-lock.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
@@ -50,7 +51,7 @@ if (!process.env.PUBLISHED_STORE) {
   console.error('[after-collector] set PUBLISHED_STORE to the staging directory new images are written to');
   process.exit(2);
 }
-if (!acquireFileLock(LOCK_FILE)) {
+if (!acquireLock(LOCK_FILE, { startedAt: new Date().toISOString() }).ok) {
   console.error('[after-collector] another tick holds the lock');
   process.exit(4);
 }
@@ -105,5 +106,5 @@ try {
     writeJsonAtomically(STATUS_FILE, status);
   }
 } finally {
-  releaseFileLock(LOCK_FILE);
+  releaseLock(LOCK_FILE);
 }

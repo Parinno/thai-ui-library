@@ -24,12 +24,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
-import { ALERT_MARKER, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, STORAGE_WARN_BYTES, backfillMinutes, hasTrialHeadroom, alertDue, collectorEnv, describeCollectorRun, forgetFailedHosts, forgetFailedHostsAsBefore, unrecordedShots, hoursSince, minutesAreLimited, minutesOfJobs, seedRefreshDue, skipReason, storageWarningDue, minutesSpentToday, bangkokDay, CAPTURE_DAY_KEY, LEGACY_BACKFILL_MINUTES, CAPTURE_MINUTES, MIN_BACKFILL_MINUTES, WATCHDOG_GRACE_MINUTES } from '../src/cloud-gates.mjs';
+import { ALERT_MARKER, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, STORAGE_WARN_BYTES, backfillMinutes, hasTrialHeadroom, alertDue, collectorEnv, describeCollectorRun, forgetFailedHosts, forgetFailedHostsAsBefore, unrecordedShots, hoursSince, minutesAreLimited, minutesOfJobs, seedRefreshDue, skipReason, storageWarningDue, minutesSpentToday, CAPTURE_DAY_KEY, LEGACY_BACKFILL_MINUTES, CAPTURE_MINUTES, MIN_BACKFILL_MINUTES, WATCHDOG_GRACE_MINUTES } from '../src/cloud-gates.mjs';
 import { countDownloads, describeDownloads } from '../src/download-tally.mjs';
 import { downloadKept, keptFits, keptName, newestKept, packKept, rejectedName, unpackKept } from '../src/kept-captures.mjs';
 import { writeUnlistedReport } from '../src/unlisted-names.mjs';
 import { MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW, assertWriter, setWriter, unclaimedWriter, writerOf } from '../src/writer.mjs';
 import { runScript } from '../src/run-script.mjs';
+import { collectorRuns } from '../src/collector-state.mjs';
+import { bangkokDay } from '../src/bangkok-day.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoFile = (name) => path.join(REPO, name);
@@ -179,12 +181,6 @@ async function packFiles(from, to) {
   return fs.readFileSync(to);
 }
 
-function readRuns(stateDir) {
-  const dir = path.join(stateDir, 'runs');
-  if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).filter((file) => file.endsWith('.json')).map((file) => JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')));
-}
-
 async function capture(work, startedAt, state) {
   const out = path.join(work, 'captures', new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10));
   // Adding pages to sites already held writes to the live library in a new way, so merging this code does not start it: it needs
@@ -226,7 +222,7 @@ function shotsOf(out) {
   return new Map(results.filter((r) => ['ok', 'clipped'].includes(r.shot) && r.pageKind).map((r) => [`${r.site}__${r.pageKind}__${r.viewport}.jpg`, r.finalUrl ?? r.url]));
 }
 
-const readRunsSince = (work, mode, since) => readRuns(path.join(work, 'state')).filter((run) => run.mode === mode && Date.parse(run.startedAt) >= since);
+const readRunsSince = (work, mode, since) => collectorRuns(path.join(work, 'state')).filter((run) => run.mode === mode && Date.parse(run.startedAt) >= since);
 
 // Nothing from many sites means the runner is at fault, not the sites: saving this state would list them all as refusing.
 function newSitesTaken(fresh) {
@@ -379,7 +375,7 @@ async function run() {
   // A change of writer waits for the runs GitHub lists, so a live run anywhere else would go unseen.
   if (ROOT === '' && env.GITHUB_ACTIONS !== 'true') throw new Error('a live run happens only in the Capture workflow');
   const cloud = await import('../src/cloud-state.mjs');
-  const { loadDomainList } = await import('../src/capture-ingest.mjs');
+  const { loadDomainList } = await import('../src/domain-name.mjs');
   const { applySchema } = await import('../db/apply-schema.mjs');
   const { state, published, limitBytes } = await stores();
   const startedAt = Date.now();
@@ -658,7 +654,7 @@ async function checkDumpRebuilds({ database, live, published, scratch }) {
 
 async function checkDatabaseRebuilds({ url, live, published, scratch }) {
   const cloud = await import('../src/cloud-state.mjs');
-  const { loadDomainList } = await import('../src/capture-ingest.mjs');
+  const { loadDomainList } = await import('../src/domain-name.mjs');
   const { publishLibrary } = await import('../src/library-publish.mjs');
   const { loadPublishedCatalog } = await import('../src/published-catalog.mjs');
   const { default: pg } = await import('pg');

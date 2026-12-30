@@ -10,7 +10,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { McpServer, ResourceTemplate, ResourceNotFoundError } from '@modelcontextprotocol/server';
 import * as z from 'zod';
-import { inDomainList, loadDomainList } from './capture-ingest.mjs';
+import { isListed, loadDomainList } from './domain-name.mjs';
 
 // The query module still checks an access argument, but both of its values answer the same (ADR 0005).
 const ACCESS = 'public';
@@ -67,7 +67,7 @@ export function createLibrarySource({ storeDir, libraryQuery, denyListFiles = []
         snapshot = { stamp, library: libraryQuery.loadPublishedLibrary(storeDir) };
       }
     }
-    const isBlocked = ({ screen }) => inDomainList(denied, String(screen.productId).toLowerCase());
+    const isBlocked = ({ screen }) => isListed(String(screen.productId).toLowerCase(), denied);
     return { library: snapshot.library, query: libraryQuery.createLibraryQuery(snapshot.library, { imageUrlFor, isBlocked }) };
   };
 }

@@ -4,7 +4,7 @@
 // A set is written before the library.json it belongs to, and the pointer after it. A run that dies between the
 // two leaves a set newer than the pointer whose manifest names the live library, and the next load adopts it.
 // `state` is a storage scoped to state/; `published` is a storage scoped to published/.
-import { inDomainList } from './capture-ingest.mjs';
+import { isListed } from './domain-name.mjs';
 import { FREE_TIER_LIMIT_BYTES } from './cloud-gates.mjs';
 import { uploadPublishedStore } from './published-store-upload.mjs';
 import { MACHINE, WORKFLOW, WRITER_KEY, assertWriter } from './writer.mjs';
@@ -150,7 +150,7 @@ export function lossProblem(live, next, blocklist, maxShare = MAX_LOST_SHARE) {
   for (const [kind, domainOf] of [['products', (p) => p.domain ?? p.id], ['screens', (s) => s.productId], ['versions', (v) => v.productId]]) {
     const kept = new Set(of[kind](next).map((entry) => entry.id));
     const before = of[kind](live);
-    const lost = before.filter((entry) => !kept.has(entry.id) && !inDomainList(blocklist, String(domainOf(entry)).toLowerCase()));
+    const lost = before.filter((entry) => !kept.has(entry.id) && !isListed(String(domainOf(entry)).toLowerCase(), blocklist));
     if (lost.length > before.length * maxShare) {
       return `${lost.length} of ${before.length} ${kind} would disappear (more than ${maxShare * 100}%), for example ${lost.slice(0, 3).map((e) => e.id).join(', ')}`;
     }

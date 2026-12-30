@@ -5,6 +5,10 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { EXCLUDED, excludedReason } from './category-rules.mjs';
+import { DEVICE_VIEWPORTS, isBlocked } from './capture-rules.mjs';
+import { isListed } from './domain-name.mjs';
+
+export { loadDomainList } from './domain-name.mjs';
 
 // Same rule as the publisher's screen cutter (publisher/screen_cutter.py), in image pixels.
 export const TILE_HEIGHT = 2576;
@@ -36,37 +40,13 @@ export function jpegSize(bytes) {
   throw new Error('JPEG has no frame size');
 }
 
-export function loadDomainList(files) {
-  const domains = new Set();
-  for (const file of files) {
-    if (!fs.existsSync(file)) continue;
-    for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-      const domain = line.replace(/#.*$/, '').trim().toLowerCase();
-      if (domain) domains.add(domain);
-    }
-  }
-  return domains;
-}
-
-// A listed domain covers its subdomains too, as in the collector.
-export function inDomainList(list, host) {
-  return [...list].some((domain) => host === domain || host.endsWith(`.${domain}`));
-}
-
-// The collector's own "blocked" rule (collector/page-capture.mjs isBlocked).
-export function isBlockedRecord(record) {
-  const designed = record.emptyPage === 'not-found' && [404, 410].includes(record.status);
-  const thin = record.emptyPage ? record.linkCount === 0 : record.textLen !== undefined && record.textLen < 200;
-  return Boolean(record.error || (record.status >= 400 && !designed) || record.blockText || record.cssFailed || record.loadError || thin);
-}
-
-// The collector's device profiles (collector/page-capture.mjs VIEWPORTS). A shot can be wider than the viewport when the page overflows.
-const DEVICE_PROFILE = { desktop: { cssWidth: 1440, deviceScaleFactor: 1 }, mobile: { cssWidth: 390, deviceScaleFactor: 2 } };
+// The device a shot was taken with, as the library records it. A shot can be wider than the viewport when the page overflows.
+const DEVICE_PROFILE = Object.fromEntries(Object.entries(DEVICE_VIEWPORTS).map(([device, { viewport, deviceScaleFactor }]) => [device, { cssWidth: viewport.width, deviceScaleFactor }]));
 
 // Why the exclusion rule drops a site, judged on its domain and home page. A line in the category override file
 // decides instead of the rule, either way: it is how a wrongly dropped site is let back in.
 function exclusionOf(host, reading, overrides) {
-  const listed = Object.keys(overrides).find((domain) => inDomainList([domain], host));
+  const listed = Object.keys(overrides).find((domain) => isListed(host, [domain]));
   if (listed) return overrides[listed] === EXCLUDED ? 'category override' : null;
   return excludedReason({ domain: host, ...reading });
 }
@@ -95,11 +75,11 @@ export function usableShots(captureDir, { blocklist = new Set(), quarantine = ne
   const skipped = [];
   for (const [file, record] of lastRecordOfFile) {
     const host = String(record.site).toLowerCase();
-    const reason = inDomainList(blocklist, host) ? 'blocklisted'
-      : inDomainList(quarantine, host) ? 'quarantined'
+    const reason = isListed(host, blocklist) ? 'blocklisted'
+      : isListed(host, quarantine) ? 'quarantined'
       : hardFailed.has(record.site) ? 'site failed'
       : excluded(record.site) ? `excluded: ${excluded(record.site)}`
-      : isBlockedRecord(record) ? 'page blocked'
+      : isBlocked(record) ? 'page blocked'
       : !['ok', 'clipped'].includes(record.shot) ? 'no shot'
       : !fs.existsSync(path.join(captureDir, 'shots', file)) ? 'shot file missing'
       : null;
