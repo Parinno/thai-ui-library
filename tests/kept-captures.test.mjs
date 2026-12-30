@@ -11,14 +11,13 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
 import { KEPT_ARTIFACT_LIMIT_BYTES, keptFits, keptName, newestKept, rejectedName } from '../src/kept-captures.mjs';
 import { freshTestStore } from './support/test-store.mjs';
+import { REPO } from './support/repo.mjs';
+import { canPublish } from './support/publisher.mjs';
 import { BLANK_PATH, ERROR_PATH, startThaiSites } from './support/thai-sites.mjs';
 import { PUBLISHED_BY } from '../src/library-publish.mjs';
 
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const canBlur = Boolean(process.env.PUBLISHER_PYTHON);
 const canDump = Boolean(process.env.PG_CONTAINER);
 const md5 = (bytes) => createHash('md5').update(bytes).digest('hex');
 const HOME = `<!doctype html><html lang="th"><meta charset="utf-8"><title>ธนาคารเพื่อการเกษตรและสหกรณ์การเกษตร</title>
@@ -182,7 +181,7 @@ async function world(t, { home, database = 'stand-in' } = {}) {
   return it;
 }
 
-test('captures a refused publish keeps are published by the next run, once, without capturing the site again', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
+test('captures a refused publish keeps are published by the next run, once, without capturing the site again', { skip: !canPublish && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
   const it = await world(t);
   const before = it.json('state/pointer.json');
 
@@ -218,7 +217,7 @@ test('captures a refused publish keeps are published by the next run, once, with
 });
 
 // Intent: issue #84, Backblaze's daily download cap: the live library.json, the largest object, is read once a run.
-test('a run downloads the live library from the bucket once', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
+test('a run downloads the live library from the bucket once', { skip: !canPublish && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
   const it = await world(t);
   const before = md5(it.objects.get('published/library.json'));
   const result = await it.run();
@@ -229,7 +228,7 @@ test('a run downloads the live library from the bucket once', { skip: !canBlur &
 });
 
 // Intent: issue #84 and the review of THUL-16, "download totals": the run's own line says what the bucket really sent, in total and per key.
-test('the downloaded line matches the bytes the bucket sent, in total and for each key', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
+test('the downloaded line matches the bytes the bucket sent, in total and for each key', { skip: !canPublish && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
   const it = await world(t);
   const result = await it.run();
   assert.equal(result.failed, false, result.stderr);
@@ -245,7 +244,7 @@ test('the downloaded line matches the bytes the bucket sent, in total and for ea
 });
 
 // Intent: the review of THUL-16, "merging is not permission": the live path ends in a saved state both ways; the collector's own tests show what DEEPEN changes.
-test('a live run with CAPTURE_DEEPEN off writes no day marker and with it on writes one', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
+test('a live run with CAPTURE_DEEPEN off writes no day marker and with it on writes one', { skip: !canPublish && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
   const it = await world(t);
   const libraryBefore = md5(it.objects.get('published/library.json'));
   const off = await it.run();
@@ -266,7 +265,7 @@ test('a live run with CAPTURE_DEEPEN off writes no day marker and with it on wri
 // published with its id and Versions, adds the pages left, keeps the designed 404 as "404 Not Found", and publishes no blank
 // or error page.
 test('a deepening run after a run without it keeps every published page and Version, adds the rest, and keeps the designed 404 but no blank or error page', {
-  skip: !(canBlur && canDump) && 'set PUBLISHER_PYTHON (pillow) and PG_CONTAINER (the Postgres container, such as thai-ui-library-db-1) to run the real image step and dump',
+  skip: !(canPublish && canDump) && 'set PUBLISHER_PYTHON (pillow) and PG_CONTAINER (the Postgres container, such as thai-ui-library-db-1) to run the real image step and dump',
   timeout: 900_000,
 }, async (t) => {
   const site = await startThaiSites(t, { count: 13, badPages: true });
@@ -302,7 +301,7 @@ test('a deepening run after a run without it keeps every published page and Vers
   assert.deepEqual([...pagesOf(after)].sort(), keepable, 'the library is not every page a visit may keep');
 });
 
-test('captures are not kept once artifacts would pass the free storage', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
+test('captures are not kept once artifacts would pass the free storage', { skip: !canPublish && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
   const it = await world(t);
   it.capAfterVisit = true;
   it.artifacts = [{ id: 9, name: 'check', expired: false, size_in_bytes: KEPT_ARTIFACT_LIMIT_BYTES, created_at: '2026-01-02T00:00:00Z' }];
@@ -314,7 +313,7 @@ test('captures are not kept once artifacts would pass the free storage', { skip:
 });
 
 // Issue #106: kept captures that can never be published must not stop every later run until they expire.
-test('captures refused for good are marked, and a later run captures again', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
+test('captures refused for good are marked, and a later run captures again', { skip: !canPublish && 'set PUBLISHER_PYTHON (pillow) to run the real image step' }, async (t) => {
   const it = await world(t);
   it.capAfterVisit = true;
   const refused = await it.run();

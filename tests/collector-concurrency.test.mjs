@@ -2,11 +2,11 @@
 // one site", run on a real browser against stand-in Thai sites. If the machine cannot hold three, one site at a time.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
+import { COLLECT_SCRIPT, collectorEnvFor, readState, runCollector } from './support/collector.mjs';
 import { REPO } from './support/repo.mjs';
 import { startThaiSites } from './support/thai-sites.mjs';
 import './support/fast-collector.mjs';
@@ -38,14 +38,9 @@ async function collectNew(t, origin, settings) {
     } catch {}
   }, 20);
   t.after(() => clearInterval(watcher));
-  await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
-    env: { ...process.env, MODE: 'new', LIMIT: String(HOSTS.length), QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'),
-      CAPTURE_STATE_DIR: path.join(dir, 'state'), SITE_EDITIONS: '/dev/null', PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '',
-      MIN_FREE_GB: '0', ...settings },
-  }).catch((error) => { if (![1, 2, 3].includes(error.code)) throw error; });
-  const read = (file) => (fs.existsSync(path.join(dir, file)) ? JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) : null);
+  await runCollector(dir, { MODE: 'new', LIMIT: String(HOSTS.length), ...settings }, [1, 2, 3]);
   clearInterval(watcher);
-  return { run: read('state/last-run.json'), ledger: read('state/captured-hosts.json'), leaks };
+  return { ...readState(dir), leaks };
 }
 
 describe('sites captured side by side', { concurrency: 1 }, () => {
@@ -133,9 +128,8 @@ describe('sites captured side by side', { concurrency: 1 }, () => {
     fs.utimesSync(path.join(dir, 'queue.jsonl'), past, past);
     fs.mkdirSync(path.join(dir, 'state'));
     // two workers; with the memory floor out of reach the second site waits for the first to end
-    const child = spawn(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
-      env: { ...process.env, MODE: 'new', LIMIT: '2', SITE_CONCURRENCY: '2', MIN_AVAILABLE_MIB: '99999999', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'), CAPTURE_STATE_DIR: path.join(dir, 'state'),
-        SITE_EDITIONS: '/dev/null', PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
+    const child = spawn(process.execPath, [COLLECT_SCRIPT], {
+      env: collectorEnvFor(dir, { MODE: 'new', LIMIT: '2', SITE_CONCURRENCY: '2', MIN_AVAILABLE_MIB: '99999999' }),
       stdio: 'ignore',
     });
     const exited = new Promise((done) => child.on('exit', done));
@@ -185,9 +179,8 @@ describe('sites captured side by side', { concurrency: 1 }, () => {
     const past = new Date(Date.now() - 60_000);
     fs.utimesSync(path.join(dir, 'queue.jsonl'), past, past);
     fs.mkdirSync(path.join(dir, 'state'));
-    const child = spawn(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
-      env: { ...process.env, MODE: 'new', LIMIT: '2', SITE_CONCURRENCY: '2', MIN_AVAILABLE_MIB: '99999999', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'), CAPTURE_STATE_DIR: path.join(dir, 'state'),
-        SITE_EDITIONS: '/dev/null', PLAYWRIGHT_DIR: standIn, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
+    const child = spawn(process.execPath, [COLLECT_SCRIPT], {
+      env: collectorEnvFor(dir, { MODE: 'new', LIMIT: '2', SITE_CONCURRENCY: '2', MIN_AVAILABLE_MIB: '99999999', PLAYWRIGHT_DIR: standIn }),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let log = '';
@@ -228,10 +221,7 @@ describe('sites captured side by side', { concurrency: 1 }, () => {
     fs.mkdirSync(path.join(dir, 'state'));
     fs.writeFileSync(path.join(dir, 'state/capture-batch.lock'), JSON.stringify({ pid: process.pid, runId: 'holder' }));
     const startedAt = Date.now();
-    await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
-      env: { ...process.env, MODE: 'new', LIMIT: '1', LOCK_WAIT_MIN: '10', WATCHDOG_AT: String(startedAt + 4000), QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'),
-        CAPTURE_STATE_DIR: path.join(dir, 'state'), SITE_EDITIONS: '/dev/null', PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
-    }).catch((error) => { if (![1, 2, 3].includes(error.code)) throw error; });
+    await runCollector(dir, { MODE: 'new', LIMIT: '1', LOCK_WAIT_MIN: '10', WATCHDOG_AT: String(startedAt + 4000) }, [1, 2, 3]);
     assert.ok(Date.now() - startedAt < 20_000, 'the run went on waiting for the lock past its stop time');
     assert.ok(fs.existsSync(path.join(dir, 'state/capture-batch.lock')), 'the run let go of a lock it never held');
     const last = JSON.parse(fs.readFileSync(path.join(dir, 'state/last-run.json'), 'utf8'));
@@ -273,10 +263,7 @@ describe('sites captured side by side', { concurrency: 1 }, () => {
     const past = new Date(Date.now() - 60_000);
     fs.utimesSync(path.join(dir, 'queue.jsonl'), past, past);
     fs.mkdirSync(path.join(dir, 'state'));
-    await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
-      env: { ...process.env, MODE: 'new', LIMIT: '1', MIN_AVAILABLE_MIB: '0', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'), CAPTURE_STATE_DIR: path.join(dir, 'state'),
-        SITE_EDITIONS: '/dev/null', PLAYWRIGHT_DIR: standIn, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0', ...settings },
-    }).catch((error) => { if (![1, 2, 3].includes(error.code)) throw error; });
+    await runCollector(dir, { MODE: 'new', LIMIT: '1', MIN_AVAILABLE_MIB: '0', PLAYWRIGHT_DIR: standIn, ...settings }, [1, 2, 3]);
     const lines = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean) : []);
     const events = lines(log);
     // the event just before each 80 to 90 second timer: the context opening (S) or the context opened (O)

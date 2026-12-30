@@ -6,19 +6,16 @@
 // words (finnomena.com) and a form that names its CAPTCHA (ktc.co.th) are not reasons to lose a page or end a visit.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { alikeLayout, capture } from '../collector/page-capture.mjs';
 import { createMenuWords, createPageChooser } from '../collector/page-chooser.mjs';
 import { pageTitleOf, usableShots } from '../src/capture-ingest.mjs';
+import { closePageStand, runCollector } from './support/collector.mjs';
 
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WORDS = 'ข้อมูลผลิตภัณฑ์และบริการสำหรับลูกค้า '.repeat(12);
 const MENU = '<header><nav><a href="/about">เกี่ยวกับเรา</a> <a href="/cart">ตะกร้า</a> <a href="/catalog/1">สินค้า 1</a></nav></header>';
 const html = (body) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>หน้า</title>${MENU}${body}`;
@@ -78,12 +75,7 @@ before(async () => {
   browser = await chromium.launch();
 });
 
-after(async () => {
-  await browser?.close();
-  server?.closeAllConnections();
-  server?.close();
-  fs.rmSync(dir, { recursive: true, force: true });
-});
+after(() => closePageStand({ browser, server, dir }));
 
 test('a page that sends the browser on after loading is read where it lands', async () => {
   const record = await capture(browser, `${origin}/moved`, 'desktop', 'about', { shotsDir: dir });
@@ -149,10 +141,7 @@ test('a visit to a known site takes the page kinds, the empty pages, then new la
   fs.writeFileSync(path.join(run, 'state/captured-hosts.json'), JSON.stringify({ '127.0.0.1': { capturedOn: '2026-11-08', out: run, runId: 'r', kinds: { home: `${origin}/` }, complete: false } }));
   const past = new Date(Date.now() - 60_000);
   fs.utimesSync(path.join(run, 'queue.jsonl'), past, past); // the collector waits out a queue still being written
-  await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
-    env: { ...process.env, COLLECTOR_PAUSE_SCALE: '0', DEEPEN: 'on', MODE: 'backfill', QUEUE_FILE: path.join(run, 'queue.jsonl'), CAPTURE_OUT: path.join(run, 'out'),
-      CAPTURE_STATE_DIR: path.join(run, 'state'), PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
-  });
+  await runCollector(run, { DEEPEN: 'on', MODE: 'backfill' });
   const [entry] = Object.values(JSON.parse(fs.readFileSync(path.join(run, 'state/captured-hosts.json'), 'utf8')));
   const paths = Object.fromEntries(Object.entries(entry.kinds).map(([name, url]) => [new URL(url).pathname, name]));
   assert.equal(Object.keys(paths).length, 11); // the home page it had, and 10 more

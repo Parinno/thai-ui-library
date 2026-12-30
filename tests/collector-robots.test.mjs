@@ -8,19 +8,16 @@
 // site, and my-best.com came into the library in Japanese.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import dgram from 'node:dgram';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
 import { loadRobots, robotsAllows } from '../collector/page-capture.mjs';
 import { isThaiSite } from '../collector/site-address.mjs';
+import { runCollector } from './support/collector.mjs';
+import { REPO } from './support/repo.mjs';
 import './support/fast-collector.mjs';
-
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Read from www.baac.or.th on 2026-12-20. A page with under 200 characters counts as blocked.
 const BAAC_HOME = `<!doctype html><html lang="th"><meta charset="utf-8"><title>ธนาคารเพื่อการเกษตรและสหกรณ์การเกษตร</title>
@@ -134,12 +131,7 @@ async function collect(t, home, { mode = 'new', strikes = 0, dns, sourceAddress,
   fs.writeFileSync(path.join(dir, 'state/captured-hosts.json'), JSON.stringify(ledger));
   fs.writeFileSync(path.join(dir, 'editions.tsv'), edition ? `${host}\thide\t${edition}\n` : '');
   fs.writeFileSync(path.join(dir, 'state/hard-fails.json'), JSON.stringify(strikes ? { [host]: { count: strikes, reasons: [] } } : {}));
-  await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
-    env: { ...process.env, MODE: mode, QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'), PUBLIC_DNS: dns,
-      CAPTURE_STATE_DIR: path.join(dir, 'state'), SITE_EDITIONS: path.join(dir, 'editions.tsv'), PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
-  }).catch((error) => {
-    if (error.code !== 1) throw error;
-  });
+  await runCollector(dir, { MODE: mode, PUBLIC_DNS: dns, SITE_EDITIONS: path.join(dir, 'editions.tsv') }, [1]);
   return {
     outcome: JSON.parse(read('state/last-run.json')).sites[0],
     strikes: JSON.parse(read('state/hard-fails.json'))[host]?.count ?? 0,

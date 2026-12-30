@@ -3,18 +3,16 @@
 // fixtures/home-readings.json holds home pages as the collector read them (page text cut to the telling lines).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
 import { assignCategory, excludedReason } from '../src/category-rules.mjs';
 import { usableShots } from '../src/capture-ingest.mjs';
+import { runCollector } from './support/collector.mjs';
+import { REPO } from './support/repo.mjs';
 import './support/fast-collector.mjs';
 
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readings = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/home-readings.json'), 'utf8'));
 const reading = (domain) => [...readings.excluded, ...readings.kept].find((entry) => entry.domain === domain);
 
@@ -83,10 +81,7 @@ test('a backfill, which captures no home page, still judges the site by its home
   const past = new Date(Date.now() - 60_000);
   fs.utimesSync(path.join(dir, 'queue.jsonl'), past, past); // the collector waits out a queue still being written
 
-  await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
-    env: { ...process.env, MODE: 'backfill', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'),
-      CAPTURE_STATE_DIR: path.join(dir, 'state'), PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0', SITE_EDITIONS: '/dev/null' },
-  });
+  await runCollector(dir, { MODE: 'backfill' });
 
   const { shots, skipped } = usableShots(path.join(dir, 'out'));
   assert.deepEqual(shots, []);

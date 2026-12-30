@@ -8,16 +8,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
-import { freshTestStore } from './support/test-store.mjs';
+import { closeScratch, freshTestStore, withoutPublishSettings } from './support/test-store.mjs';
 import { REPO } from './support/repo.mjs';
+import { PUBLISHER_DIR, PUBLISHER_PYTHON, canPublish } from './support/publisher.mjs';
 import { loadDomainList, pageTitleOf, planTiles, usableShots } from '../src/capture-ingest.mjs';
 import { buildLibrary, publishLibrary, PUBLISHED_BY } from '../src/library-publish.mjs';
 import { loadSiteEditions } from '../src/site-editions.mjs';
 
 const CAPTURE = path.join(REPO, 'tests/fixtures/capture/2026-11-08');
-const PUBLISHER_DIR = process.env.PUBLISHER_DIR || REPO;
-const PUBLISHER_PYTHON = process.env.PUBLISHER_PYTHON;
-const canBlur = Boolean(PUBLISHER_PYTHON) && fs.existsSync(path.join(PUBLISHER_DIR, 'publisher'));
 
 let store;
 let scratch;
@@ -72,17 +70,14 @@ before(async () => {
     BLOCKLIST: path.join(scratch, 'blocklist.txt'),
     QUARANTINE: path.join(scratch, 'quarantine.txt'),
     KNOWN_SHOTS: path.join(scratch, 'known-shots'),
-    PUBLISHER_DIR: canBlur ? publisherWithoutOpenCv(path.join(scratch, 'publisher-without-opencv')) : PUBLISHER_DIR,
+    PUBLISHER_DIR: canPublish ? publisherWithoutOpenCv(path.join(scratch, 'publisher-without-opencv')) : PUBLISHER_DIR,
     ...(PUBLISHER_PYTHON ? { PUBLISHER_PYTHON } : {}),
   };
   // Publish must stay on the scratch folder. A developer shell that has B2 set would otherwise list the real bucket.
-  for (const name of ['B2_BUCKET', 'B2_ENDPOINT', 'B2_REGION', 'B2_KEY_ID', 'B2_APPLICATION_KEY', 'B2_PREFIX', 'DATA_SERVICE_ENV_FILE']) delete env[name];
+  withoutPublishSettings(env);
 });
 
-after(async () => {
-  await store?.close();
-  if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
-});
+after(() => closeScratch(store, scratch));
 
 test('tiles follow the published sample rule: 2,576 px, tail under 400 dropped, 4 desktop / 6 mobile', () => {
   assert.deepEqual(planTiles(3000, 'desktop').map((t) => t.height), [2576, 424]);
@@ -176,7 +171,7 @@ test('pending Versions are not published, and the existing entries stay as they 
   assert.equal(library.sample, true);
 });
 
-test('images are written and listed without OpenCV loaded; failed Versions are never listed', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) and PUBLISHER_DIR to run the real image step' }, async () => {
+test('images are written and listed without OpenCV loaded; failed Versions are never listed', { skip: !canPublish && 'set PUBLISHER_PYTHON (pillow) and PUBLISHER_DIR to run the real image step' }, async () => {
   await store.db.query(`UPDATE screen_version SET blur_state = 'failed', blur_error = 'test' WHERE capture->>'file' = 'good.fixture.test__fund__desktop.jpg'`);
   const blur = await run(['blur']);
   assert.equal(blur.code, 0, blur.stderr);
@@ -314,7 +309,7 @@ test('the listed sites lose the pages taken elsewhere, within the same share of 
   assert.deepEqual([left(second, 'my-best.com'), left(second, 'hungryhub.com')], [0, 3]);
 });
 
-test('a site captured from its listed address replaces its old pages, through ingest and publish', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) and PUBLISHER_DIR to run the real image step' }, async () => {
+test('a site captured from its listed address replaces its old pages, through ingest and publish', { skip: !canPublish && 'set PUBLISHER_PYTHON (pillow) and PUBLISHER_DIR to run the real image step' }, async () => {
   const address = 'https://th.good.fixture.test/';
   fs.writeFileSync(path.join(scratch, 'editions.tsv'), `good.fixture.test\thide\t${address}\n`);
   env.SITE_EDITIONS = path.join(scratch, 'editions.tsv');
@@ -339,7 +334,7 @@ test('a site captured from its listed address replaces its old pages, through in
 
 // Intent: THUL-12 part deepen-sites, "ไหนจะภาพหน้า empty อีก": a backfill of a site the library already has adds its new page and its
 // designed 404 to the published library, with the old pages still there, and publishes no blank or error page.
-test('a backfill folder of a site already published keeps its old pages and publishes the new page and the 404 with its label', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) and PUBLISHER_DIR to run the real image step' }, async () => {
+test('a backfill folder of a site already published keeps its old pages and publishes the new page and the 404 with its label', { skip: !canPublish && 'set PUBLISHER_PYTHON (pillow) and PUBLISHER_DIR to run the real image step' }, async () => {
   const folder = fs.mkdtempSync(path.join(scratch, 'backfill-publish-'));
   fs.mkdirSync(path.join(folder, 'shots'));
   const source = path.join(CAPTURE, 'shots/good.fixture.test__home__mobile.jpg');

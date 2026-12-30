@@ -97,6 +97,15 @@ function fakeStorage(bodies) {
   };
 }
 
+// Publish refuses the listing with 'Nothing was written', and the staging folder keeps no library.
+async function publishRefusesWithoutWriting(staging, listed) {
+  await assert.rejects(
+    () => publishLibrary({ db: fakeDb(), storeDir: staging, blocklist: new Set(), remoteKeys: listed, existing: prior }),
+    /Nothing was written/,
+  );
+  assert.equal(fs.existsSync(path.join(staging, 'library.json')), false);
+}
+
 test('publish, icons, upload and cleanup work after the local published folder is renamed away', async () => {
   const archive = fs.mkdtempSync(path.join(os.tmpdir(), 'published-sample-'));
   fs.mkdirSync(path.join(archive, 'images/full'), { recursive: true });
@@ -203,12 +212,7 @@ test('publish writes nothing when B2 has images but no library and staging has n
 
 test('publish writes nothing when the listing does not contain the library and the local files are gone', async () => {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'stage-'));
-  const listed = new Map([['library.json', { key: 'library.json', size: 2 }]]);
-  await assert.rejects(
-    () => publishLibrary({ db: fakeDb(), storeDir: staging, blocklist: new Set(), remoteKeys: listed, existing: prior }),
-    /Nothing was written/,
-  );
-  assert.equal(fs.existsSync(path.join(staging, 'library.json')), false);
+  await publishRefusesWithoutWriting(staging, new Map([['library.json', { key: 'library.json', size: 2 }]]));
   fs.rmSync(staging, { recursive: true, force: true });
 });
 
@@ -284,11 +288,7 @@ test('a partial listing refuses publish instead of writing a smaller library', a
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'stage-'));
   const listed = new Map([[sampleFull, { key: sampleFull, size: 4 }], ['library.json', { key: 'library.json', size: 2 }]]);
   assert.equal(listingMissesLibrary(prior, listed, staging), true);
-  await assert.rejects(
-    () => publishLibrary({ db: fakeDb(), storeDir: staging, blocklist: new Set(), remoteKeys: listed, existing: prior }),
-    /Nothing was written/,
-  );
-  assert.equal(fs.existsSync(path.join(staging, 'library.json')), false);
+  await publishRefusesWithoutWriting(staging, listed);
   fs.rmSync(staging, { recursive: true, force: true });
 });
 

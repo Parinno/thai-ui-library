@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pickPages, SECONDARY_KINDS } from '../collector/page-capture.mjs';
 import { selectSites } from '../collector/select-sites.mjs';
-import { migrateLedger, entryAfterCapture, reopenCappedSites, pagesToAdd, FREE_EXTRA_PAGES, MAX_IDLE_ROUNDS } from '../collector/ledger.mjs';
+import { migrateLedger, entryAfterCapture, reopenCappedSites, pagesToAdd, MAX_IDLE_ROUNDS } from '../collector/ledger.mjs';
 
 const HOME = 'https://www.example.co.th/';
 const link = (path, text, inNav = true) => ({ href: `https://www.example.co.th${path}`, text, inNav });
@@ -259,7 +259,6 @@ test('a visit stopped by time that took nothing is not an idle round', () => {
 // Intent: the captain's free-10 choice, "เพิ่มเว็บละไม่เกิน 10 หน้า": more pages in all for a site, not 10 for every visit.
 test('a site is offered 10 more pages in all, counted from the depth it had when deepening began, and never past 30', () => {
   const kinds = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, `u${i}`]));
-  assert.equal(FREE_EXTRA_PAGES, 10);
   assert.equal(pagesToAdd({ kinds: kinds(12) }, 10), 10, 'not yet deepened: starts from what it holds');
   assert.equal(pagesToAdd({ kinds: kinds(12) }, 4), 4, 'a visit may be smaller');
   assert.equal(pagesToAdd({ kinds: kinds(17), deepenFrom: 12 }, 10), 5, '5 of the 10 are used');

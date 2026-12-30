@@ -5,19 +5,17 @@
 // screen ("This page couldn’t load", Reload and Back), served with status 200; it is not to be kept, and is to be tried again.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { addressKey, capture, classifyBlock } from '../collector/page-capture.mjs';
 import { jpegSize } from '../src/capture-ingest.mjs';
+import { closePageStand, runCollector } from './support/collector.mjs';
+import { REPO } from './support/repo.mjs';
 import './support/fast-collector.mjs';
 
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PAGES = path.join(REPO, 'tests/fixtures/pages');
 const page = (name) => fs.readFileSync(path.join(PAGES, name), 'utf8');
 const WORDS = 'ข้อมูลผลิตภัณฑ์และบริการสำหรับลูกค้า '.repeat(12);
@@ -84,12 +82,7 @@ before(async () => {
   browser = await chromium.launch();
 });
 
-after(async () => {
-  await browser?.close();
-  server?.closeAllConnections();
-  server?.close();
-  fs.rmSync(dir, { recursive: true, force: true });
-});
+after(() => closePageStand({ browser, server, dir }));
 
 const take = (url, viewport, kind, options = {}) => capture(browser, origin + url, viewport, kind, { shotsDir: dir, ...options });
 const shotOf = (kind, viewport) => path.join(dir, `127.0.0.1__${kind}__${viewport}.jpg`);
@@ -202,10 +195,7 @@ test('a collector run takes a redirected twin once, and takes no probe or second
   fs.writeFileSync(path.join(run, 'queue.jsonl'), `${origin}/\n`);
   const past = new Date(Date.now() - 60_000);
   fs.utimesSync(path.join(run, 'queue.jsonl'), past, past); // the collector waits out a queue still being written
-  await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
-    env: { ...process.env, MODE: 'new', QUEUE_FILE: path.join(run, 'queue.jsonl'), CAPTURE_OUT: path.join(run, 'out'),
-      CAPTURE_STATE_DIR: path.join(run, 'state'), PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0', SITE_EDITIONS: '/dev/null' },
-  });
+  await runCollector(run, { MODE: 'new' });
   const { results } = JSON.parse(fs.readFileSync(path.join(run, 'out/results.json'), 'utf8'));
   assert.deepEqual(results.map((r) => `${r.pageKind} ${r.viewport} ${r.shot}`), [
     'home desktop ok', 'home mobile ok',
@@ -300,10 +290,7 @@ test('a collector run captures a cover site from the page behind it at both size
     fs.writeFileSync(path.join(run, 'queue.jsonl'), `http://127.0.0.1:${site.address().port}/\n`);
     const past = new Date(Date.now() - 60_000);
     fs.utimesSync(path.join(run, 'queue.jsonl'), past, past);
-    await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
-      env: { ...process.env, MODE: 'new', QUEUE_FILE: path.join(run, 'queue.jsonl'), CAPTURE_OUT: path.join(run, 'out'),
-        CAPTURE_STATE_DIR: path.join(run, 'state'), PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0', SITE_EDITIONS: '/dev/null' },
-    });
+    await runCollector(run, { MODE: 'new' });
     const { results } = JSON.parse(fs.readFileSync(path.join(run, 'out/results.json'), 'utf8'));
     assert.deepEqual(results.slice(0, 4).map((r) => `${r.pageKind} ${r.viewport} ${r.shot} ${new URL(r.finalUrl).pathname}`), [
       'home desktop ok /home/', 'home mobile ok /home/', 'contact desktop ok /contact', 'contact mobile ok /contact',
