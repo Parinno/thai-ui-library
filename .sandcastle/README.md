@@ -15,4 +15,4 @@ Runs one bug fix through Claude Code inside a Docker container, unattended, and 
 ## Limits
 
 - No Postgres in the sandbox, so a task must name test files that run without it. `npm test` starts Postgres and won't work.
-- The container is Linux: macOS-only tests such as `tests/launchd.test.mjs` fail there and need a run on the Mac.
+- The container is Linux. No test is macOS-only any more (`tests/launchd.test.mjs` was deleted in 370144d), so the suite runs here as far as Postgres allows.

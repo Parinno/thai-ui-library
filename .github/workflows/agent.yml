@@ -153,7 +153,7 @@ jobs:
             3. Fix or build until it passes, then run the whole test suite the way .github/workflows/ci.yml does.
             4. Commit your work on the branch you are on. Do not switch branches, push or open a pull request; the workflow publishes your commits to claude/issue-${{ env.ISSUE }}.
             5. Comment on the issue with what changed, what you ran and the result. Say the workflow publishes your commits after you finish. Say what you could not run,
-               such as the tests that need macOS, so a person runs them.
+               so a person runs them.
           # acceptEdits approves file edits inside the checkout and a few filesystem commands there (mkdir, touch, rm, mv, cp, sed),
           # plus the read-only tools; with no one to ask, any other Bash command is refused. The action adds its own tag-mode
           # tools (issue comment updates). It is a guard against slips, not a sandbox.

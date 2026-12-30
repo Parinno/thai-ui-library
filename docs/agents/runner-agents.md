@@ -10,7 +10,7 @@ One issue gets one GitHub-hosted `ubuntu-latest` VM (4 CPU, 16 GB) running Claud
    - dispatches the workflow: `gh workflow run agent.yml -f issue=<number>`.
 2. GitHub starts a fresh VM. The first step stops the run unless the issue is Parinno's, and saves the issue and Parinno's comments to a file. The job then checks out the repository, installs what `ci.yml` installs, starts the same Postgres service and applies the schema and passes the service container id the dump and restore test needs (`PG_CONTAINER`, as `ci.yml` does), so the agent can run the whole suite.
 3. The agent follows `AGENTS.md`, writes the failing test first, runs the tests, commits, and comments on the issue with the result and what it could not run. A workflow step then pushes the commits to `claude/issue-<N>` and records the result.
-4. When a run finishes, the orchestrator is woken with a run id. A review crewmate opens the pull request, runs the full gate on the Mac (including the macOS-only tests the runner cannot run) and shows the merge card. The agent opens no pull request.
+4. When a run finishes, the orchestrator is woken with a run id. A review crewmate opens the pull request, runs the full gate on the Mac and shows the merge card. The agent opens no pull request.
 
 The VM is thrown away at the end. Nothing on it survives except the pushed branch, the issue comment and the Actions log.
 
@@ -63,7 +63,7 @@ The cap of 3 is not set in the workflow. GitHub can only queue per issue, so the
 
 The concurrency group is set on the job after the trigger check, so an event the workflow turns away cannot replace a run that is waiting.
 
-The VM cannot run macOS-only tests. The prompt tells the agent to say on the issue which tests it could not run; the review crewmate runs them.
+The prompt tells the agent to say on the issue which tests it could not run; the review crewmate runs them on the Mac.
 
 ## Security
 

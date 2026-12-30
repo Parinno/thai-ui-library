@@ -34,7 +34,7 @@ The same words appear in the gallery, the MCP tools and the data. Full definitio
 | **Product Kind** | Where a capture comes from: Website, Web App or Mobile App | Website |
 | **Screen** | One whole captured page at one size | The fund list page of Example Bank at Desktop |
 | **Section** | One slice of a Screen, cut from a long page in reading order | The top banner of that fund list page |
-| **Screen Version** | How a Section looked on one capture date. A new Version is kept only when it changed | The fund list on 2026-10-01 and again on 2026-11-01 |
+| **Screen Version** | How a Section looked on the date its page was captured. No change detector runs: a page the library already holds at a size is not shot again | The fund list as captured on 2026-10-01 |
 | **Flavor** | The kind of Section. The gallery calls these patterns | `fund-list`, `checkout`, `otp-step` |
 | **Flow** | A sequence of Sections for one task, such as onboarding | Open an account, step 1 to 5 |
 
@@ -63,7 +63,7 @@ Here is the path for one site, `example-bank.test`, from start to finish.
 6. **Publish.** New images are saved, then the library index (`library.json`) is written last, so the gallery never links to an image that does not exist yet.
 7. **Show it.** The gallery checks the index for a new version about every five minutes, so a publish shows up on the next request after that.
 
-Example: the first time `example-bank.test` is captured, the run keeps its home, fund list, pricing and "not found" pages at both sizes. Two days later the fund list changes, so a new Version of that Screen is kept. The old Version stays in the history.
+Example: the first time `example-bank.test` is captured, the run keeps its home, fund list, pricing and "not found" pages at both sizes. Two days later the run does not shoot those pages again, because the library already holds them. If the fund list has changed since, the library does not notice, and its one Version stays.
 
 ## Technical overview
 
@@ -94,14 +94,14 @@ The full specification is in [`SPEC.md`](SPEC.md), with the Mermaid flow at its 
 
 ### Names
 
-Names are worked out when the library is read, so the gallery and the MCP server always agree. A line in `data/names/sites.tsv` or `data/names/pages.tsv` always wins. For example:
+Names are worked out when the library is read, so the gallery and the MCP server always agree. The rules are in [`SPEC.md`](SPEC.md), Names. A line in `data/names/sites.tsv` or `data/names/pages.tsv` always wins. For example:
 
 ```tsv
 # data/names/sites.tsv  (domain <TAB> name)
 example-bank.test	Example Bank
 ```
 
-A site or page with no line gets a name by rule from its address, title and menu words. When the rule is not sure, the gallery shows the site's own words or its domain.
+A site or page with no line gets a name by rule, as `SPEC.md` describes.
 
 ### Repository layout
 
