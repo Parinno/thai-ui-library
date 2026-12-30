@@ -43,9 +43,11 @@ jobs:
       B2_BUCKET: ${{ secrets.B2_BUCKET }}
       B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
       B2_REGION: ${{ secrets.B2_REGION }}
-      # Indexed by name so a missing trial secret stays empty and never falls back to the live key.
-      B2_KEY_ID: ${{ secrets[github.ref != 'refs/heads/main' && 'B2_TRIAL_KEY_ID' || 'B2_KEY_ID'] }}
-      B2_APPLICATION_KEY: ${{ secrets[github.ref != 'refs/heads/main' && 'B2_TRIAL_APPLICATION_KEY' || 'B2_APPLICATION_KEY'] }}
+      # Static references, one per branch, so only the key this branch uses reaches the job. A missing trial secret stays empty:
+      # the trial branch never falls back to the live key, and main never takes the trial key. Indexing secrets by name would
+      # hand every repository secret (the Claude token included) to this job.
+      B2_KEY_ID: ${{ (github.ref != 'refs/heads/main' && secrets.B2_TRIAL_KEY_ID) || (github.ref == 'refs/heads/main' && secrets.B2_KEY_ID) || '' }}
+      B2_APPLICATION_KEY: ${{ (github.ref != 'refs/heads/main' && secrets.B2_TRIAL_APPLICATION_KEY) || (github.ref == 'refs/heads/main' && secrets.B2_APPLICATION_KEY) || '' }}
       GITHUB_TOKEN: ${{ github.token }}
       FORCE: ${{ (inputs.force || startsWith(github.ref_name, 'tmp/capture-trial') || startsWith(github.ref_name, 'tmp/capture-drill')) && '1' || '0' }}
       FAIL_FOR_DRILL: ${{ startsWith(github.ref_name, 'tmp/capture-drill') && '1' || '0' }}
@@ -69,8 +71,10 @@ jobs:
           --health-timeout 3s
           --health-retries 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # the capture pushes nothing; the token stays out of .git/config
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -78,7 +82,7 @@ jobs:
       - name: Decide whether to run
         id: gate
         run: node scripts/cloud-run.mjs gate
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: steps.gate.outputs.run == 'true' && !startsWith(github.ref_name, 'tmp/capture-skip')
         with:
           python-version: '3.12'
@@ -99,7 +103,7 @@ jobs:
         run: node scripts/cloud-run.mjs run
       - name: Keep the captures that could not be published
         if: failure() && steps.capture.outputs.kept != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.capture.outputs.kept }}
           path: ${{ runner.temp }}/kept/kept-captures.tar.gz
@@ -107,7 +111,7 @@ jobs:
           compression-level: 0
       - name: Mark kept captures that can never be published
         if: failure() && steps.capture.outputs.rejected != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.capture.outputs.rejected }}
           path: ${{ runner.temp }}/kept/rejected.txt
@@ -116,7 +120,7 @@ jobs:
         # For the weekly name read (docs/agents/weekly-names.md). After the publish, and never failing the run.
         if: steps.capture.outcome == 'success'
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unlisted-names-${{ github.run_id }}
           path: ${{ runner.temp }}/unlisted-names.txt
