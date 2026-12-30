@@ -521,8 +521,13 @@ async function takePages(browser, { home, rules, links, results, entry, outcome,
   };
 
   const passed = new Set(entry?.tried ?? []);
-  // An address is known when it was tried, or a kept shot of either size ended on it, redirects included.
-  const unpassed = (url) => { const key = addressKey(url); return !passed.has(key) && !seen.desktop.has(key) && !seen.mobile.has(key); };
+  // An address is known when it was tried, or a kept shot of either size ended on it, redirects included. A site's links and
+  // sitemap can hold addresses Node's URL parser refuses, such as a host with a typed space; such an address is no page to open.
+  const unpassed = (url) => {
+    if (!URL.canParse(url)) return false;
+    const key = addressKey(url);
+    return !passed.has(key) && !seen.desktop.has(key) && !seen.mobile.has(key);
+  };
   const layouts = Object.values(entry?.layouts ?? {});
   const chooser = createPageChooser(home, rules, new Set([...passed, ...seen.desktop, ...seen.mobile, ...Object.values(have).map(addressKey)]));
   // one rule for every way a page is chosen: nothing is offered whose address a kept shot or an earlier try already holds
