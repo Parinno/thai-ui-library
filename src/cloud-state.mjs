@@ -7,7 +7,6 @@
 import { inDomainList } from './capture-ingest.mjs';
 import { FREE_TIER_LIMIT_BYTES } from './cloud-gates.mjs';
 import { uploadPublishedStore } from './published-store-upload.mjs';
-import { md5Of } from './storage.mjs';
 import { MACHINE, WORKFLOW, WRITER_KEY, assertWriter } from './writer.mjs';
 
 export const KEPT_SETS = 14;
@@ -140,8 +139,6 @@ export const manifestOf = ({ id, libraryMd5, publishedAt, seedRefreshedAt, libra
   products: library?.products.length ?? 0,
   screens: library?.screens.length ?? 0,
 });
-
-export const libraryMd5Of = (bytes) => md5Of(bytes);
 
 // Why `next` must not replace `live`, or null. Entries of blocklisted domains are meant to go and are not counted.
 export function lossProblem(live, next, blocklist, maxShare = MAX_LOST_SHARE) {

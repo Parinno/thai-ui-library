@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { buildSeedList, parseCruxCsv, CATEGORIES } from '../src/seed-list-builder.mjs';
 import { assignCategory } from '../src/category-rules.mjs';
 import { createHttpProbe } from '../src/origin-probe.mjs';
-import { createStore } from '../src/store.mjs';
+import { saveSeedProduct } from '../src/store.mjs';
 import { freshTestStore } from './support/test-store.mjs';
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -347,8 +347,7 @@ before(async () => { testStore = await freshTestStore(); });
 after(async () => { await testStore.db.end(); });
 
 test('re-running updates existing Products instead of duplicating them', async () => {
-  const store = createStore(testStore.db);
-  const save = async (products) => { for (const p of products) await store.saveSeedProduct(p); };
+  const save = async (products) => { for (const p of products) await saveSeedProduct(testStore.db, p); };
 
   // a Product the daily capture already knew, as capture ingest writes it
   await testStore.db.query(`INSERT INTO product (name, domain, source) VALUES ('thai-shop.co.th', 'thai-shop.co.th', 'capture')`);

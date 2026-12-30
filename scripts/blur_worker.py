@@ -1,7 +1,7 @@
 """Image worker for the data service (the file keeps its old name; it no longer blurs anything).
 Reads one JSON request per line on stdin, answers one JSON line each.
 
-    PYTHONPATH=<dir holding the gallery-mvp `publisher` package> python scripts/blur_worker.py <published store>
+    PYTHONPATH=<dir holding the `publisher` package> python scripts/blur_worker.py <published store>
 
 Request:  {"rawPath": ".../raw/<sha>.jpg", "viewport": "desktop", "tileIndex": 0, "tileCount": 3}
 Answer:   {"blurState", "facesBlurred", "imageKeyFull", "imageKeyPublic", "width", "height", "error"}

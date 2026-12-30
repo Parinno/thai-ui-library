@@ -120,7 +120,10 @@ report.queries = {
 const sampleScreen = screens.screens.find((screen) => screen.sectionCount > 1) ?? screens.screens[0];
 report.screen = { ...data(await call('get_screen', { id: sampleScreen.id })), sections: undefined, sectionIds: sampleScreen.sections.map((section) => section.id) };
 const sampleSectionId = library.screens.find((section) => section.publishedBy !== 'data-service' && section.flavor !== 'page-chrome').id;
-const newSectionId = 'settrade.com__fund-da8eb8e4__mobile__t0';
+const newSection = ours.find((section) => section.flavor !== 'page-chrome' && section.versions[0]?.imageKeyPublic);
+if (!newSection) throw new Error('the store holds no Section published by the data service to smoke-test');
+const newSectionId = newSection.id;
+const newSectionHost = newSectionId.split('__')[0];
 report.sections = [];
 for (const id of [newSectionId, sampleSectionId]) {
   const section = data(await call('get_section', { id }));
@@ -183,8 +186,6 @@ for (const [label, uri] of Object.entries({
   }
 }
 for (const [label, args] of Object.entries({
-  'search_sections + access:"member"': { access: 'member', limit: 1000 },
-  'get_section + access:"member"': { id: newSectionId, access: 'member' },
   'search_sections + filePath': { filePath: libraryFile },
 })) {
   const tool = label.split(' ')[0];
@@ -199,12 +200,12 @@ report.serverExitedAfterClose = await exited(transport.pid);
 
 // The same live store with a temporary blocklist: a blocked host disappears from every answer, nothing is written.
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'thai-ui-mcp-smoke-'));
-fs.writeFileSync(path.join(scratch, 'blocklist.txt'), 'settrade.com\n');
+fs.writeFileSync(path.join(scratch, 'blocklist.txt'), `${newSectionHost}\n`);
 fs.writeFileSync(path.join(scratch, 'quarantine.txt'), 'set.or.th\n');
 const blocked = await connect({ BLOCKLIST: path.join(scratch, 'blocklist.txt'), QUARANTINE: path.join(scratch, 'quarantine.txt') });
 const blockedCall = (name, args = {}) => blocked.client.callTool({ name, arguments: args });
 report.withTemporaryBlocklist = {
-  lists: { blocklist: ['settrade.com'], quarantine: ['set.or.th'] },
+  lists: { blocklist: [newSectionHost], quarantine: ['set.or.th'] },
   'search_sections total': data(await blockedCall('search_sections', { limit: 100000 })).total,
   'untagged total': data(await blockedCall('search_sections', { flavor: 'untagged' })).total,
   products: data(await blockedCall('list_products')).products.map((product) => product.id),

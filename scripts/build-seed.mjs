@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { DEFAULT_DATABASE_URL } from '../db/apply-schema.mjs';
-import { createStore } from '../src/store.mjs';
+import { saveSeedProduct } from '../src/store.mjs';
 import { createHttpProbe } from '../src/origin-probe.mjs';
 import {
   CATEGORIES, buildSeedList, parseCruxCsv, parseDomainList, parseCategoryOverrides, parseSeedEntries,
@@ -88,8 +88,7 @@ if (!values['dry-run']) {
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL || DEFAULT_DATABASE_URL });
   await db.connect();
   try {
-    const store = createStore(db);
-    for (const product of products) await store.saveSeedProduct(product);
+    for (const product of products) await saveSeedProduct(db, product);
     console.log(`saved ${products.length} Products`);
   } finally {
     await db.end();

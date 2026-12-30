@@ -119,7 +119,6 @@ const CAPTURE_NEED_MS = 120_000; // one capture of 90 s, the context it opens, a
 // Adding pages to sites already held (reopening, the free 10 pages, no share of the run's time) runs only when asked for;
 // without it a backfill is what it was before: 3 rounds a site, each with its share of the run's time.
 const DEEPEN = process.env.DEEPEN === 'on';
-const LEGACY_BACKFILL_RUNS = 3;
 const LOCK_WAIT_MS = Number(process.env.LOCK_WAIT_MIN ?? (MODE === 'backfill' ? 240 : 0)) * 60_000;
 const LOCK_POLL_MS = Number(process.env.LOCK_POLL_SEC || 60) * 1000;
 const PLAYWRIGHT_DIR = process.env.PLAYWRIGHT_DIR || path.join(DATA_ROOT, 'tooling');

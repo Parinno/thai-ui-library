@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EXCLUDED, excludedReason } from './category-rules.mjs';
 
-// Same rule as the published sample (gallery-mvp publisher/screen_cutter.py), in image pixels.
+// Same rule as the publisher's screen cutter (publisher/screen_cutter.py), in image pixels.
 export const TILE_HEIGHT = 2576;
 export const MAX_TILES = { desktop: 4, mobile: 6 };
 export const MIN_TAIL_HEIGHT = 400;
@@ -76,7 +76,7 @@ function exclusionOf(host, reading, overrides) {
 // the exclusion rule drops, so no Screen is ever cut from them.
 export function usableShots(captureDir, { blocklist = new Set(), quarantine = new Set(), overrides = {} } = {}) {
   const { sites = [], results = [] } = JSON.parse(fs.readFileSync(path.join(captureDir, 'results.json'), 'utf8'));
-  const hardFailed = new Set(sites.filter((site) => site.hardFail || (site.mainBlocked && site.stealthBlocked !== false)).map((site) => site.site));
+  const hardFailed = new Set(sites.filter((site) => site.hardFail || site.mainBlocked).map((site) => site.site));
   const lastRecordOfFile = new Map();
   for (const record of results) {
     if (!['desktop', 'mobile'].includes(record.viewport)) continue;

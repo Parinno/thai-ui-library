@@ -2,7 +2,6 @@
 // Order of preference: apple-touch-icon (largest), <link rel=icon> (SVG, then largest), the manifest's icons (SVG, then
 // largest), then /favicon.ico. The fetcher walks them in this order and stops at the first one that is at least MIN_GOOD_SIZE.
 export const MIN_GOOD_SIZE = 128;
-export const SOURCES = ['apple-touch-icon', 'link-icon', 'manifest', 'favicon.ico'];
 
 const decodeEntities = (text) => text.replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 

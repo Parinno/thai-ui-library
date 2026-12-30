@@ -1,4 +1,4 @@
-// The library's MCP server (#24): a thin wrapper over the gallery's query module (gallery-ia src/library-query.mjs),
+// The library's MCP server (#24): a thin wrapper over the gallery's query module (src/library-query.mjs),
 // so the servable rule (blur done, not blocked, not page-chrome, not an error page) lives in one place.
 // There is no membership (ADR 0005): nothing is capped and every image is full resolution. No tool takes an
 // access level, a key or a login. Images are served only through resolveImage: Screen images from images/full
