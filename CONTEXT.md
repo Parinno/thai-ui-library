@@ -20,23 +20,16 @@ Growth: MCP first → Thai SEO pages per pattern → community submissions → c
 - 30 apps is too few. First target: ~500 Thai websites + ~100 top-chart apps.
 
 ## Architecture: AI writes the script once, the script runs forever
-LLM only for: writing a flow script once, fixing a broken script, tagging (Haiku + Batch API, small images).
+LLM only for: writing a flow script once, fixing a broken script.
 
 1. Discover: TH App Store/Play top charts, top Thai websites. No LLM
 2. Capture: Playwright headless (desktop + mobile) for web; Android emulator + crawler for apps. No LLM
 3. Dedupe: perceptual hash. No LLM
 4. Extract text: DOM / accessibility tree. No LLM
-5. Tag: Haiku batch → screen type + pattern
-6. Similarity: local CLIP/SigLIP embeddings
-7. Store: Postgres + pgvector, images in R2
-8. Serve: MCP server + web gallery
+5. Store: Postgres + pgvector, images in B2 (ADR 0001)
+6. Serve: MCP server + web gallery
 
 ## Proposed order
-1. Web first: 500 Thai sites (home, pricing, signup) → tag → MCP
+1. Web first: 500 Thai sites (home, pricing, signup) → MCP
 2. Mobile apps via emulator + crawler
 3. Logged-in flows: agent writes a script once, it replays
-
-## Open questions
-- Web first, or mobile apps first?
-- Run on this Mac, or a server/cloud budget?
-- Pricing for the tagging cost: check current prices before estimating.

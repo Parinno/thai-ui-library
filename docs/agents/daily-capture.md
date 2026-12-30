@@ -2,8 +2,6 @@
 
 The daily run is on GitHub Actions (`SPEC.md`, ADR 0011). What follows is the Mac fallback; use it only with the workflow disabled, because two writers lose each other's entries.
 
-$0 plan: Playwright screenshots + CSV/JSON metrics only. **No** Anthropic Batch API / Haiku tagging. Flavor/dedupe later via local SigLIP2 + Flavor rules (#5 / ADR 0002).
-
 ## Layout
 
 | Path | Role |
@@ -25,7 +23,7 @@ $0 plan: Playwright screenshots + CSV/JSON metrics only. **No** Anthropic Batch 
 
 ## Caps / schedule
 
-The Grok Bot routines are retired (Parin decided 2026-11-07). launchd owns both jobs; `collector/deploy.sh` pins a commit and renders their plists (see `collector/README.md`).
+On the Mac, launchd runs the jobs below. `collector/deploy.sh` pins a commit and renders their plists (see `collector/README.md`).
 
 - **Daily 06:00 Asia/Bangkok**, `MODE=new`, **15** sites from the queue that are not in the ledger — launchd `com.parin.thai-ui-library.collector`
 - **Daily 07:00 Asia/Bangkok**, `MODE=backfill`, **15** ledger hosts that are not complete — launchd `com.parin.thai-ui-library.collector-backfill`; waits for the 06:00 run to finish (up to 4 h)
@@ -66,13 +64,31 @@ To take chosen sites, list their URLs one per line in a file and pass it as `QUE
 
 A run killed mid-site loses only that site; the next run the same day skips the sites already in `results.json` and starts there.
 
+## launchd jobs (Mac fallback)
+
+`collector/deploy.sh <commit>` renders the plists into `~/thai-ui-library-collector/launchd/`. Copy them to `~/Library/LaunchAgents/` and load each one with `launchctl bootstrap gui/$(id -u) <plist>`. Logs are in `~/thai-ui-library-collector/logs/`.
+
+| Label | Runs |
+|-------|------|
+| `com.parin.thai-ui-library.collector` | `MODE=new`, daily 06:00 |
+| `com.parin.thai-ui-library.collector-backfill` | `MODE=backfill`, daily 07:00; waits up to 4 h for the 06:00 run |
+| `com.parin.thai-ui-library.collector-acceptance` | `MODE=new`, `LIMIT=1` every 4 min, own state; proof runs, not the corpus |
+| `com.parin.thai-ui-library.data-service-after-collector` | Every 600 s (`StartInterval`); plist in this repo's `launchd/`. One tick of `scripts/after-collector.mjs` ingests, blurs and publishes each finished collector run, with a lock, status and retry. It never starts a capture |
+
+The after-collector reads the collector's run records in `~/thai-ui-library-data/state/runs/`. Its status is in `~/thai-ui-library-data/data-service/after-collector.json`, and its log in `~/thai-ui-library-data/data-service/after-collector.log`.
+
+```bash
+launchctl print gui/$(id -u)/<label> | grep -E 'state|runs|last exit'   # check one job
+launchctl kickstart gui/$(id -u)/com.parin.thai-ui-library.data-service-after-collector   # one tick now
+node scripts/after-collector.mjs --status          # status file, no lock, no DB
+node scripts/after-collector.mjs --retry <runId>   # clear a backoff; the next tick tries it
+launchctl bootout gui/$(id -u)/<label>            # stop one job; then move its plist out of ~/Library/LaunchAgents
+```
+
+Stopping a job keeps captures, the ledger, strike counts and quarantine in place.
+
 ## Stop / skip rules
 
-- Claude weekly quota &lt; ~15% → skip Orca-supervised runs
 - Free disk &lt; ~20 GB → script refuses to start
 - 3 hard fails for a host → `~/thai-ui-library-data/state/quarantine.txt` (not blocklist). A failure of this computer's own DNS or connection is not a hard fail (`SPEC.md`, Capture)
-- Never force-push, publish, delete corpus, or enable Batch API without Parin
-
-## Orchestration
-
-Orca Bro owns live sessions; compact only when context **&gt; 200k**. No Parin pings for routine capture noise.
+- Never force-push, publish, delete corpus, or start a paid service without the owner's yes

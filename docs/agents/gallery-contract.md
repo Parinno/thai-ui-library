@@ -4,7 +4,7 @@ The interface between the blur publisher (#19 slice), the library query service 
 
 ## Published store
 
-Readers use the private Backblaze B2 bucket under the prefix `published/` (ADR 0010). The local folder (`PUBLISHED_STORE`, historically `~/thai-ui-library-data/published-sample/`) is the staging directory the publisher writes before upload: new images and the rewritten `library.json`. It does not have to hold images that are already on B2. Only the publisher writes it. Nothing unblurred is ever written here.
+Readers use the private Backblaze B2 bucket under the prefix `published/` (ADR 0010). The local folder (`PUBLISHED_STORE`, historically `~/thai-ui-library-data/published-sample/`) is the staging directory the publisher writes before upload: new images and the rewritten `library.json`. It does not have to hold images that are already on B2. Only the publisher writes it.
 
 Logical layout, both under `published/` in the bucket and inside the staging directory:
 
@@ -24,7 +24,7 @@ The `screens` list holds Section records: one slice of a page, cut in reading or
 ```jsonc
 {
   "sample": true,                       // true = sample built from prototype captures, not a library run
-  "sampleNote": "Sample from the capture-20 prototype (2026-11-06), faces blurred with YuNet",
+  "sampleNote": "Sample from the capture-20 prototype (2026-11-06)",
   "generatedAt": "2026-11-07T05:00:00Z",
   "products": [
     { "id": "bblam.co.th", "name": "BBLAM", "domain": "bblam.co.th", "category": "finance-investment" }
@@ -81,16 +81,10 @@ A Flow lists only its servable Screens, in its own order, each as it looked in t
 
 ## Names
 
-`library.json` keeps what was captured: the Product's own name and each page's `pageTitle`. The query service names them when it reads (`SPEC.md`, "Names"):
-
-- A Product's `name` in every result is its short English product name (Thai only when it has none), from `data/names/sites.tsv`, else by rule, else its domain.
-- `pageName` says what a page is for: an English job (`Careers`, `News article`), then `: ` and the site's own words where the job alone does not say which page, or only those words when no job is sure. From `data/names/pages.tsv`, else by rule. No two pages of a Product share one.
-- `pageName` and `pageTitle` are both on `listScreens`, `getScreen` and `getSectionSource`.
-- Untagged Website Sections use their page job as their Flavor when that job has at least 10 servable Sections from three Products across both viewports. Other untagged Sections keep their Flavor. Home, About us, and Article use `home-page`, `about-page`, and `article-page`; job names and Thai names come from `job` and `jobTh`. The query leaves `library.json` unchanged.
-- `searchSections` text matches the page name, the job's Thai name, the Product's name, the name in `library.json`, the domain and the title, besides the Flavor names and tile text.
+The query service works out `name` (Product), `pageName` and the Flavor names when it reads the library. The rules are in `SPEC.md` (Names); this file keeps only the fields. `pageName` and `pageTitle` are on `listScreens`, `getScreen` and `getSectionSource`, and `searchSections` matches them.
 
 ## Query service results
 
-Every Screen result: `{ id, flavor, product, viewport, capturedAt, imageUrl, thaiRatio }` (latest servable Version). `imageUrl` is the full-resolution image for everyone, and nothing is capped: every match is returned, up to the `limit` asked for. The gallery's lists, grids and thumbnails show that version's `imageKeyPublic` (the 720 px file) instead, and fall back to `imageUrl` when the public file is missing. The Screen page keeps `imageUrl`. There is no membership (ADR 0008), so `public` and `member` answer the same; the `access` argument is only checked.
+Every Section result (`SectionResult`): `{ id, flavor, product, viewport, capturedAt, imageUrl, thaiRatio }` (latest servable Version). `imageUrl` is the full-resolution image for everyone, and nothing is capped: every match is returned, up to the `limit` asked for. The gallery's lists, grids and thumbnails show that version's `imageKeyPublic` (the 720 px file) instead, and fall back to `imageUrl` when the public file is missing. The Screen page keeps `imageUrl`. There is no membership (ADR 0008), so `public` and `member` answer the same; the `access` argument is only checked.
 
-Product results also carry `kinds`. Screen results stay these seven fields; a Screen's `kind` comes from `getScreenSource`. `searchScreens` also filters by `kind` and by `month` (`"YYYY-MM"`), `listProducts` and `getProduct` by `kind`, and `listProductMonths` gives a Product's capture months, newest first. Flows: `listFlows` (by `kind`, `product`, `month`, `name`), `listFlowNames` (per `kind`) and `getFlow`.
+Product results also carry `kinds`. Section results stay these seven fields; a Section's `kind` comes from `getSectionSource`. `searchSections` also filters by `kind` and by `month` (`"YYYY-MM"`), `listProducts` and `getProduct` by `kind`, and `listProductMonths` gives a Product's capture months, newest first. Flows: `listFlows` (by `kind`, `product`, `month`, `name`), `listFlowNames` (per `kind`) and `getFlow`.

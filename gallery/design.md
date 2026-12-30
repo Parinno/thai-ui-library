@@ -28,10 +28,10 @@ there is no "All". A Product with nothing at the chosen size says so and offers 
 
 ## Page shapes
 - Kind home (/website): Catalogue of Products. Heading with the Product count, a Category filter when
-  there is more than one category, then equal cards (a Screen, name, domain, category, Screen count) in
+  there is more than one category, then equal cards (a Screen, name, domain, category, page count) in
   the width's frame. Two to four columns, with the count in the catalogue heading.
-- Product (/website/[product]/[YYYY-MM], then /patterns and /flows): Two columns under a header, with the tabs Pages, Patterns and Flows. Pages is the default: the sidebar lists the product's pages (title, one line) and the pane shows the selected page as one long image of its Sections stacked, 960 px wide at Desktop and 390 px at Mobile; both sizes list the same pages. The header counts pages. Patterns and Flows follow the tree and pane below. Header: a square Screen image, a
-  category tag, the name, the domain when it differs, the Screen count. Then one row: the month (a menu
+- Product (/website/[product]/[YYYY-MM], then /patterns and /flows): Two columns under a header, with the tabs Pages, Patterns and Flows. Pages is the default: the sidebar lists the product's pages (title, one line) and the pane shows the selected page as one long image of its Sections stacked, 960 px wide at Desktop and 390 px at Mobile; both sizes list the same pages. The header counts pages. Patterns and Flows follow the tree and pane below. Header: a Product icon tile (`ProductIcon`, 84 px), a
+  category tag, the name, the domain when it differs, the page count. Then one row: the month (a menu
   when there is more than one), a rule, the Patterns and Flows tabs. Left, a sidebar tree (pattern
   groups then patterns, or Flows) with a Screen count on each row, connector lines and a selected
   row; it is as tall as the pane, and a tree taller than the window scrolls inside a sticky box. A
@@ -44,11 +44,11 @@ there is no "All". A Product with nothing at the chosen size says so and offers 
 - Patterns (/website/patterns): Catalogue by task. Heading with the count, one search field across every type,
   a row of task links, then one section per task (equal cards in the width's frame). Searching hides
   empty sections and the task row. Tasks are presentation-only groups read from the existing pattern
-  ids (`lib/pattern-groups.ts`): Whole pages · Funds and markets · News and media · Banners and
+  ids (`lib/page-type-groups.ts`): Whole pages · Funds and markets · News and media · Banners and
   promotions · Menus and guides · Company and documents. Labels are not changed; an unlisted type lands
-  in Other patterns; capture problems keep their own section.
+  in Other page types; capture problems keep their own section.
 - A pattern's results (/website/patterns/[id]): Catalogue. Equal cards in one grid in the width's
-  frame. Category and Product filters open a scrollable menu of links. A removable label shows the
+  frame. The Product filter opens a scrollable menu of links. A removable label shows the
   current choice. Task links scroll sideways on phones with a fade at the end.
 - Flows across Products (/website/flows, /website/flows/[name]): rows. The first lists the tasks Flows exist for; the
   second lists each Product's Flow for one task.
@@ -88,10 +88,10 @@ Product logos use 84 px tiles in the header and 28 px in lists (22 px on phones)
 
 ## Motion
 Built on React `<ViewTransition>` and CSS; no animation library.
-- Card → Screen page: the image morphs from its card to the stage (260 ms, `--ease-out`), and back.
+- Card → Screen page: the image morphs from its card to the stage (`--dur-morph`, 260 ms, `--ease-out`), and back.
 - Product filter change: cards that stay move to their new place; new ones fade in (180 ms), leaving ones fade
   out (120 ms).
-- Fit ↔ full size: the image morphs between sizes (240 ms).
+- Fit ↔ full size: the image morphs between sizes (`--dur-morph`, 260 ms).
 - The device indicator slides to the chosen size. Menu arrows rotate and image previews fade in when loaded (180 ms).
 - Press: buttons scale to 0.97 (120 ms). Hover effects only on hover-capable pointers.
 - Page change: root crossfade 160 ms.
