@@ -111,10 +111,12 @@ jobs:
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
-          echo "PUBLISHER_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-          echo "PUBLISHER_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
-          # ci.yml passes this to the test that dumps and restores the database inside the service container.
-          echo "PG_CONTAINER=$PG_CONTAINER" >> "$GITHUB_ENV"
+          {
+            echo "PUBLISHER_DIR=$GITHUB_WORKSPACE"
+            echo "PUBLISHER_PYTHON=$(command -v python)"
+            # ci.yml passes this to the test that dumps and restores the database inside the service container.
+            echo "PG_CONTAINER=$PG_CONTAINER"
+          } >> "$GITHUB_ENV"
       - name: Apply the schema
         run: node db/apply-schema.mjs
       # The workflow, not the action or the model, decides where the work goes. The branch is claude/issue-N: a retry
@@ -127,14 +129,18 @@ jobs:
           if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
             git fetch origin "$branch"
             git checkout -B "$branch" FETCH_HEAD
-            echo "BASE_BRANCH=$branch" >> "$GITHUB_ENV"
-            echo "BEFORE_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-            echo "START_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+            {
+              echo "BASE_BRANCH=$branch"
+              echo "BEFORE_HEAD=$(git rev-parse HEAD)"
+              echo "START_HEAD=$(git rev-parse HEAD)"
+            } >> "$GITHUB_ENV"
           else
             git checkout -B "$branch" origin/main
-            echo "BASE_BRANCH=main" >> "$GITHUB_ENV"
-            echo "BEFORE_HEAD=none" >> "$GITHUB_ENV"
-            echo "START_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+            {
+              echo "BASE_BRANCH=main"
+              echo "BEFORE_HEAD=none"
+              echo "START_HEAD=$(git rev-parse HEAD)"
+            } >> "$GITHUB_ENV"
           fi
       - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         id: claude
