@@ -43,9 +43,11 @@ jobs:
       B2_BUCKET: ${{ secrets.B2_BUCKET }}
       B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
       B2_REGION: ${{ secrets.B2_REGION }}
-      # Static references, one per branch: the job's env gets the key for its own branch and no other. A missing trial secret
-      # stays empty: the trial branch never falls back to the live key, and main never takes the trial key. Indexing secrets by
-      # name sends every repository secret to the runner, the Claude token included, so the names are written out.
+      # The pair follows the ref string only: GitHub compares expression strings without regard to letter case, so a ref
+      # that matches refs/heads/main gets the live pair and any other ref the trial pair. A missing trial secret gives an empty
+      # value, and neither pair is used as a fallback for the other. This selects the values in the job's env; it is not a
+      # permission boundary between branches. Indexing secrets by name sends every repository secret to the runner, the Claude
+      # token included, so the names are written out.
       B2_KEY_ID: ${{ (github.ref != 'refs/heads/main' && secrets.B2_TRIAL_KEY_ID) || (github.ref == 'refs/heads/main' && secrets.B2_KEY_ID) || '' }}
       B2_APPLICATION_KEY: ${{ (github.ref != 'refs/heads/main' && secrets.B2_TRIAL_APPLICATION_KEY) || (github.ref == 'refs/heads/main' && secrets.B2_APPLICATION_KEY) || '' }}
       GITHUB_TOKEN: ${{ github.token }}
