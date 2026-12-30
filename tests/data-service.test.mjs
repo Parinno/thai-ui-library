@@ -23,15 +23,15 @@ let store;
 let scratch;
 let env;
 
-// A copy of the publisher whose face detection and OpenCV modules fail the moment anything imports them.
-function publisherWithoutFaceDetection(into) {
-  const poisoned = ['face_blur.py', 'blurred_version.py'];
+// A copy of the publisher with a stand-in `cv2` at its root (the worker puts this folder first on PYTHONPATH).
+// The image step must never import OpenCV, so any import of it fails the test.
+function publisherWithoutOpenCv(into) {
   const source = path.join(PUBLISHER_DIR, 'publisher');
   fs.mkdirSync(path.join(into, 'publisher'), { recursive: true });
   for (const file of fs.readdirSync(source).filter((name) => name.endsWith('.py'))) {
-    const contents = poisoned.includes(file) ? 'raise RuntimeError("face detection must not be loaded")\n' : fs.readFileSync(path.join(source, file));
-    fs.writeFileSync(path.join(into, 'publisher', file), contents);
+    fs.copyFileSync(path.join(source, file), path.join(into, 'publisher', file));
   }
+  fs.writeFileSync(path.join(into, 'cv2.py'), 'raise RuntimeError("OpenCV must not be loaded")\n');
   return into;
 }
 
@@ -72,7 +72,7 @@ before(async () => {
     BLOCKLIST: path.join(scratch, 'blocklist.txt'),
     QUARANTINE: path.join(scratch, 'quarantine.txt'),
     KNOWN_SHOTS: path.join(scratch, 'known-shots'),
-    PUBLISHER_DIR: canBlur ? publisherWithoutFaceDetection(path.join(scratch, 'publisher-without-faces')) : PUBLISHER_DIR,
+    PUBLISHER_DIR: canBlur ? publisherWithoutOpenCv(path.join(scratch, 'publisher-without-opencv')) : PUBLISHER_DIR,
     ...(PUBLISHER_PYTHON ? { PUBLISHER_PYTHON } : {}),
   };
   // Publish must stay on the scratch folder. A developer shell that has B2 set would otherwise list the real bucket.
@@ -176,7 +176,7 @@ test('pending Versions are not published, and the existing entries stay as they 
   assert.equal(library.sample, true);
 });
 
-test('images are written and listed without face detection running; failed Versions are never listed', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) and PUBLISHER_DIR to run the real image step' }, async () => {
+test('images are written and listed without OpenCV loaded; failed Versions are never listed', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) and PUBLISHER_DIR to run the real image step' }, async () => {
   await store.db.query(`UPDATE screen_version SET blur_state = 'failed', blur_error = 'test' WHERE capture->>'file' = 'good.fixture.test__fund__desktop.jpg'`);
   const blur = await run(['blur']);
   assert.equal(blur.code, 0, blur.stderr);
