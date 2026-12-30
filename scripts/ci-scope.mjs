@@ -1,5 +1,6 @@
-// Decides which CI checks run. ci.yml runs this first and gates each group of steps on its output.
-// Nothing runs for a Markdown or docs-only change, or on main when the tree a merged pull request
+// Decides which test and build steps run in ci.yml, and whether their dependencies are installed. The workflow scan
+// is not gated by this and runs on every change.
+// A Markdown or docs-only change runs none of them, or on main when the tree a merged pull request
 // ran with CI passing is exactly main's tree. The Node tests skip a gallery-only change, and the gallery
 // checks skip a collector-only change. Any doubt runs everything.
 

@@ -83,8 +83,8 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq '"# " + .title + "\n\n" + (.body // "")'
             gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" --jq '.[] | select(.user.login == "Parinno") | "\n---\nComment by Parinno:\n" + .body'
           } > "$RUNNER_TEMP/issue.md"
-      # Credentials stay persisted on purpose: the publish step below pushes the issue branch with them. claude_args denies
-      # the agent's own git push, so only that step uses the token.
+      # Credentials stay persisted on purpose: the prepare step fetches the issue branch with them, and the publish step pushes
+      # it. claude_args denies the agent's own git push, so the agent does not push with them.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
         with:
           fetch-depth: 0 # tests read pinned versions of files from older commits
