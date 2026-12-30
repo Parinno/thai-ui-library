@@ -27,7 +27,6 @@ import { parseArgs, promisify } from 'node:util';
 import { ALERT_MARKER, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, STORAGE_WARN_BYTES, backfillMinutes, hasTrialHeadroom, alertDue, collectorEnv, describeCollectorRun, forgetFailedHosts, forgetFailedHostsAsBefore, unrecordedShots, hoursSince, minutesAreLimited, minutesOfJobs, seedRefreshDue, skipReason, storageWarningDue, minutesSpentToday, bangkokDay, CAPTURE_DAY_KEY, LEGACY_BACKFILL_MINUTES, CAPTURE_MINUTES, MIN_BACKFILL_MINUTES, WATCHDOG_GRACE_MINUTES } from '../src/cloud-gates.mjs';
 import { countDownloads, describeDownloads } from '../src/download-tally.mjs';
 import { downloadKept, keptFits, keptName, newestKept, packKept, rejectedName, unpackKept } from '../src/kept-captures.mjs';
-import { md5Of } from '../src/storage.mjs';
 import { writeUnlistedReport } from '../src/unlisted-names.mjs';
 import { MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW, assertWriter, setWriter, unclaimedWriter, writerOf } from '../src/writer.mjs';
 import { runScript } from '../src/run-script.mjs';
@@ -396,6 +395,8 @@ async function run() {
 }
 
 async function runIn(work, { cloud, loadDomainList, applySchema, state, published, limitBytes, startedAt }) {
+  // Loaded here, not at the top: storage.mjs loads the B2 SDK, which the alert path must not need.
+  const { md5Of } = await import('../src/storage.mjs');
   // Checked before anything is spent; commitRun checks again before it writes.
   await assertWriter(published, WORKFLOW, UNCLAIMED);
   if (!await trialAllowed(state, new Date())) throw new Error(NO_ALLOWANCE);
