@@ -1,4 +1,4 @@
-// Writes the published store's library.json (gallery-mvp docs/agents/gallery-contract.md) from Postgres.
+// Writes the published store's library.json (docs/agents/gallery-contract.md) from Postgres.
 // Only Versions whose blur is done and whose blurred files are already in the store are listed.
 // Entries this service did not write (the existing sample) are kept as they are; only blocklisted domains are removed.
 // A Version whose blurred image is byte-identical to one those entries already show (an unchanged tile of a page the

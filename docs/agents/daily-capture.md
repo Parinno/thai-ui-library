@@ -9,7 +9,6 @@ $0 plan: Playwright screenshots + CSV/JSON metrics only. **No** Anthropic Batch 
 | Path | Role |
 |------|------|
 | `collector/collect.mjs` | Queue-driven capture, scheduled or by hand (`collector/README.md`) |
-| `scripts/analyze-capture.mjs` | Summarize a results.json |
 | `scripts/refresh-seed-queue.mjs` | Weekly seed refresh: runs the seed builder and appends new hosts to the live queue |
 | `~/thai-ui-library-data/seed/queue.jsonl` | The live queue the collector reads and the weekly refresh grows (`{"url","host","source","sourceAddress"?}` or bare URL); not in git |
 | `data/seed/queue.jsonl` | Frozen starting queue (459 hosts). Nothing writes it; `collect.mjs` still defaults to it |

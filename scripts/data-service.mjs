@@ -22,7 +22,7 @@
 //   PUBLISHED_STORE    staging directory for files this run writes (required for blur, publish, run).
 //                      New images and library.json land here, then upload sends what B2 does not have.
 //                      Readers do not use this folder. It can be empty or missing at the start of a run.
-//   PUBLISHER_DIR      folder holding the gallery-mvp `publisher` package [this checkout]
+//   PUBLISHER_DIR      folder holding the `publisher` package [this checkout]
 //   PUBLISHER_PYTHON   Python with pillow [python3]
 //   BLOCKLIST          comma-separated domain list files [data/blocklist.txt]
 //   QUARANTINE         comma-separated domain list files [data/quarantine.txt]

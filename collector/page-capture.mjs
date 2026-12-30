@@ -201,17 +201,6 @@ const PAGE_HELPERS = (blockWords) => {
       }
       return best.scrollHeight;
     },
-    images() {
-      const vh = innerHeight; let total = 0, loaded = 0, below = 0, belowLoaded = 0, lazyAttr = 0;
-      for (const img of document.images) {
-        const r = img.getBoundingClientRect(); if (r.width < 8 || r.height < 8) continue;
-        total++; const ok = img.complete && img.naturalWidth > 0; if (ok) loaded++;
-        const absTop = r.top + scrollY;
-        if (absTop > vh) { below++; if (ok) belowLoaded++; }
-        if (img.loading === 'lazy' || img.dataset.src || img.dataset.lazySrc || /lazy/.test(img.className)) lazyAttr++;
-      }
-      return { total, loaded, below, belowLoaded, lazyAttr };
-    },
     // The large blocks of the page's own content, one word each: tag, classes without their serial parts, width in eighths.
     layout() {
       const out = new Set(), vw = innerWidth;
@@ -272,7 +261,6 @@ const PAGE_HELPERS = (blockWords) => {
         blockText: (new RegExp(blockWords, 'i').exec(document.title + ' ' + txt.slice(0, 3000)) || [null])[0],
         asksForPassword: [...document.querySelectorAll('input[type=password]')].some(vis),
         linkCount: document.links.length,
-        langPicker: /select (your )?(language|region|country)|เลือกภาษา/i.test(txt.slice(0, 4000)),
         loadError: this.loadError(),
       };
     },
@@ -411,7 +399,6 @@ const BLANK_RETRY_WAIT_MS = 5000;
 // page that is only a cover with an enter control is then read from the page behind it.
 export async function capture(browser, url, vpName, pageKind, opts = {}) {
   const rec = { site: opts.site ?? slug(url), url, viewport: vpName, pageKind, ...(opts.emptyPage && { emptyPage: opts.emptyPage }) };
-  const vendors = new Set();
   // Only a caller that gives a time limit has the whole capture bounded by it, opening and closing the context included.
   // Without one, the limit counts from the opened context and closing waits up to 10 seconds, as before deepening.
   const bounded = opts.timeLimitMs !== undefined;
@@ -429,11 +416,11 @@ export async function capture(browser, url, vpName, pageKind, opts = {}) {
     if (!bounded) await opening;
     overTime = startTimer();
     await Promise.race([opening, overTime]);
-    await Promise.race([capturePage(ctx, url, vpName, pageKind, opts, rec, vendors), overTime]);
+    await Promise.race([capturePage(ctx, url, vpName, pageKind, opts, rec), overTime]);
   } catch (e) { rec.error = e.message.split('\n')[0]; late = !ctx; }
   clearTimeout(timer);
   // a copy: work abandoned at the time limit may still write to rec until the context is gone
-  const done = { ...rec, vendors: [...vendors], msTotal: Date.now() - t0 };
+  const done = { ...rec, msTotal: Date.now() - t0 };
   const closeMs = bounded ? Math.min(10000, Math.max(0, limit - (Date.now() - t0))) : 10000;
   if (ctx) await waitAtMost(ctx.close().catch(() => {}), closeMs);
   return done;
@@ -446,7 +433,7 @@ async function waitAtMost(work, ms) {
   clearTimeout(timer);
 }
 
-async function capturePage(ctx, url, vpName, pageKind, opts, rec, vendors) {
+async function capturePage(ctx, url, vpName, pageKind, opts, rec) {
   await ctx.addInitScript(PAGE_HELPERS, BLOCK_WORDS);
   const page = await ctx.newPage();
   page.on('response', (r) => {
@@ -461,7 +448,6 @@ async function capturePage(ctx, url, vpName, pageKind, opts, rec, vendors) {
     if (r.resourceType() !== 'stylesheet' || rec.cssFailed) return;
     rec.cssFailed = stylesheetFailure(url, { url: r.url(), error: r.failure()?.errorText });
   });
-  page.on('request', (r) => { const m = /onetrust|cookiebot|cookieyes|cookiewow|pdpa\.pro|cookie-script|usercentrics|didomi|trustarc|osano|line\.me|lin\.ee|zwiz|botnoi|zendesk|tawk|intercom|facebook\.com\/plugins|chatwoot|recaptcha|hcaptcha|challenges\.cloudflare/i.exec(r.url()); if (m) vendors.add(m[0].toLowerCase()); });
   if (opts.warmUp) await page.goto(opts.warmUp, { waitUntil: 'load', timeout: 45000 });
   const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
   rec.status = res ? res.status() : null;
@@ -561,7 +547,6 @@ async function readAndShoot(page, vpName, pageKind, opts, rec) {
     await readPage(page, rec);
   }
   rec.layout = layoutOf(await page.evaluate(() => __cap.layout()));
-  rec.overlaysInitial = await page.evaluate(() => __cap.summary());
   settleStylesheets(rec);
   if (opts.linksOnly) {
     rec.links = await page.evaluate(PAGE_LINKS);
@@ -573,13 +558,10 @@ async function readAndShoot(page, vpName, pageKind, opts, rec) {
   } else {
     const file = path.join(opts.shotsDir, `${rec.site}__${pageKind}__${vpName}.jpg`);
     rec.popupLog = []; await removePopups(page, rec.popupLog);
-    rec.imgNoScroll = await page.evaluate(() => __cap.images());
-    rec.heightNoScroll = (await page.evaluate(() => __cap.page())).scrollHeight;
     rec.msScroll = await scrollThrough(page);
     // late popups (timers / scroll-triggered)
     rec.overlaysAfterScroll = (await page.evaluate(() => __cap.summary())).filter((o) => o.kind !== 'header');
     if (rec.overlaysAfterScroll.length) { rec.popupLog2 = []; await removePopups(page, rec.popupLog2); }
-    rec.imgScrolled = await page.evaluate(() => __cap.images());
     rec.unwrappedInnerScroller = await page.evaluate(() => __cap.unwrapInnerScroller());
     if (rec.unwrappedInnerScroller) await sleep(pause(1000));
     const p2 = await page.evaluate(() => __cap.page());
@@ -648,7 +630,6 @@ const KIND_RULES = {
   promotions: { re: /โปรโมชัน|โปรโมชั่น|ส่วนลด|สิทธิพิเศษ|ข้อเสนอ|แคมเปญ|\b(promotions?|promo|offers?|deals?|campaigns?|privileges?|rewards?)\b/i },
 };
 export const SECONDARY_KINDS = Object.keys(KIND_RULES);
-export const ALL_KINDS = ['home', ...SECONDARY_KINDS];
 export const NEVER_OPEN = /login|log-in|signin|sign-in|register|logout|\.pdf$|#|เข้าสู่ระบบ|ออกจากระบบ/i;
 // Legal pages and listings of one author or tag are not any of the kinds above, even when their words match.
 export const NOT_A_KIND = /cookie|privacy|policy|terms|pdpa|นโยบาย|ข้อกำหนด|เงื่อนไข|คุกกี้|\/(author|tags?)\//i;

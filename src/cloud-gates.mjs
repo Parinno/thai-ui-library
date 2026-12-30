@@ -113,13 +113,6 @@ export function alertDue({ publishedAt, comments, now, afterHours = ALERT_AFTER_
   return !comments.some((comment) => comment.body.includes(marker) && hoursSince(comment.created_at, now) < ALERT_REPEAT_HOURS);
 }
 
-// The collector marks a host as captured before its shots are recorded, and the runner then throws the shots away.
-// A host with a shot that could not be recorded gets its earlier entry back, so a later run takes it again.
-// A shot the library did not record (an error, or the same image as one it already holds) leaves its page untaken, so the
-// page goes back to being a page to try. The pages of the same visit that were recorded stay, with the free allowance they
-// used, and a site that lost no page keeps its state, a closed site included. A page one of whose sizes was recorded stays:
-// the library lists it. A site left with nothing at all is dropped, so it is taken as a new site again.
-// `taken` maps each shot file the run made to the address its shot ended on, which a redirect makes differ from the one asked for.
 // The shot files the library did not take, from ingest's report. With deepening off, as before, only a shot ingest failed on.
 // With it on, a shot ingest left out also counts when its image is already held (same bytes) or its file was missing: the page
 // earned no part of the free 10.
@@ -138,6 +131,13 @@ export function forgetFailedHostsAsBefore(ledger, before, files) {
   return next;
 }
 
+// The collector marks a host as captured before its shots are recorded, and the runner then throws the shots away.
+// A host with a shot that could not be recorded gets its earlier entry back, so a later run takes it again.
+// A shot the library did not record (an error, or the same image as one it already holds) leaves its page untaken, so the
+// page goes back to being a page to try. The pages of the same visit that were recorded stay, with the free allowance they
+// used, and a site that lost no page keeps its state, a closed site included. A page one of whose sizes was recorded stays:
+// the library lists it. A site left with nothing at all is dropped, so it is taken as a new site again.
+// `taken` maps each shot file the run made to the address its shot ended on, which a redirect makes differ from the one asked for.
 export function forgetFailedHosts(ledger, before, files, taken = new Map(files.map((file) => [file, null]))) {
   const next = { ...ledger };
   const lostPages = new Map();

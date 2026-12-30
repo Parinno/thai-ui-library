@@ -27,6 +27,7 @@ import { parseArgs, promisify } from 'node:util';
 import { ALERT_MARKER, STORAGE_WARN_MARKER, TRIAL_ALERT_MARKER, TRIAL_ALLOWANCE_DAYS, TRIAL_ALLOWANCE_KEY, TRIAL_LIMIT_BYTES, FREE_TIER_LIMIT_BYTES, STORAGE_WARN_BYTES, backfillMinutes, hasTrialHeadroom, alertDue, collectorEnv, describeCollectorRun, forgetFailedHosts, forgetFailedHostsAsBefore, unrecordedShots, hoursSince, minutesAreLimited, minutesOfJobs, seedRefreshDue, skipReason, storageWarningDue, minutesSpentToday, bangkokDay, CAPTURE_DAY_KEY, LEGACY_BACKFILL_MINUTES, CAPTURE_MINUTES, MIN_BACKFILL_MINUTES, WATCHDOG_GRACE_MINUTES } from '../src/cloud-gates.mjs';
 import { countDownloads, describeDownloads } from '../src/download-tally.mjs';
 import { downloadKept, keptFits, keptName, newestKept, packKept, rejectedName, unpackKept } from '../src/kept-captures.mjs';
+import { md5Of } from '../src/storage.mjs';
 import { writeUnlistedReport } from '../src/unlisted-names.mjs';
 import { MACHINE, MACHINE_LOCK, SWITCHING, WORKFLOW, assertWriter, setWriter, unclaimedWriter, writerOf } from '../src/writer.mjs';
 import { runScript } from '../src/run-script.mjs';
@@ -408,7 +409,7 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
   const live = liveBytes ? JSON.parse(liveBytes.toString('utf8')) : null;
   // The data service reads the staged library.json before it asks the bucket for the live one. Handing it the bytes just
   // downloaded (when they are the ones the pointer names) keeps the daily download to one copy of the library.
-  const liveStaged = liveBytes && cloud.libraryMd5Of(liveBytes) === libraryMd5;
+  const liveStaged = liveBytes && md5Of(liveBytes) === libraryMd5;
   if (liveStaged) {
     fs.mkdirSync(path.join(work, 'staging'), { recursive: true });
     fs.writeFileSync(path.join(work, 'staging/library.json'), liveBytes);
@@ -474,16 +475,16 @@ async function runIn(work, { cloud, loadDomainList, applySchema, state, publishe
     const databaseFile = path.join(work, 'database.dump');
     await dumpDatabase(databaseFile);
     // the staged file is the live library until the data service writes another over it
-    const publishedHere = fs.existsSync(staged) && cloud.libraryMd5Of(fs.readFileSync(staged)) !== libraryMd5;
+    const publishedHere = fs.existsSync(staged) && md5Of(fs.readFileSync(staged)) !== libraryMd5;
     const next = publishedHere ? JSON.parse(fs.readFileSync(staged, 'utf8')) : null;
     const problem = next && cloud.lossProblem(live, next, loadDomainList([repoFile('data/blocklist.txt')]));
     if (problem) throw refusal(`refusing to publish: ${problem}. Nothing was written.`);
 
     publishedLibrary = next ?? live;
-    if (next) publishedMd5 = cloud.libraryMd5Of(fs.readFileSync(staged));
+    if (next) publishedMd5 = md5Of(fs.readFileSync(staged));
     manifest = cloud.manifestOf({
       id: cloud.setIdOf(new Date(), env.GITHUB_RUN_ID || process.pid),
-      libraryMd5: next ? cloud.libraryMd5Of(fs.readFileSync(staged)) : libraryMd5,
+      libraryMd5: next ? md5Of(fs.readFileSync(staged)) : libraryMd5,
       publishedAt: report?.blur?.done > 0 ? new Date().toISOString() : pointer.publishedAt,
       seedRefreshedAt,
       library: next ?? live,
@@ -679,12 +680,12 @@ async function checkDatabaseRebuilds({ url, live, published, scratch }) {
 async function fetchState(folder) {
   if (!folder) throw new Error('name a folder to download the state into');
   const cloud = await import('../src/cloud-state.mjs');
-  const loaded = await cloud.loadState({ ...await stores(), repair: false });
+  const stored = await stores();
+  const loaded = await cloud.loadState({ ...stored, repair: false });
   if (!loaded) throw new Error('no state is saved in the bucket');
-  const { state } = await stores();
   fs.mkdirSync(folder, { recursive: true });
   for (const file of [cloud.SET_FILES.database, cloud.SET_FILES.files]) {
-    fs.writeFileSync(path.join(folder, file), await state.get(`sets/${loaded.pointer.set}/${file}`));
+    fs.writeFileSync(path.join(folder, file), await stored.state.get(`sets/${loaded.pointer.set}/${file}`));
   }
   log(`downloaded state ${loaded.pointer.set} into ${folder}`);
 }

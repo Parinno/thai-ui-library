@@ -85,10 +85,5 @@ export async function openPublishedRead({ storage, storeDir }) {
 export function iconStorageWithCatalog(storeDir, listed) {
   const local = createLocalFolderStorage(storeDir);
   if (!listed) return local;
-  return {
-    put: (key, bytes, type) => local.put(key, bytes, type),
-    get: (key) => local.get(key),
-    pathOf: (key) => local.pathOf(key),
-    exists: async (key) => listed.has(key) || local.exists(key),
-  };
+  return { ...local, exists: async (key) => listed.has(key) || local.exists(key) };
 }
