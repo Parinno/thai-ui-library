@@ -39,8 +39,9 @@ const KEYWORDS = {
   'Media/News': ['news', 'tv', 'radio', 'media', 'magazine', 'blog', 'ข่าว', 'บทความ', 'นิตยสาร', 'วิทยุ'],
 };
 
-// Thai gambling sites cluster on these TLDs and on names ending in lucky numbers (fox888, heng2525).
-const GAMBLING_DOMAIN = /\.(vip|bet|casino|pub|win|cool)$|^[a-z-]+\d{3,}\.[a-z]+$/;
+// Thai gambling sites cluster on these TLDs and on names ending in lucky numbers (fox888, heng2525), also after a
+// leading number (3kdubai88). Two trailing digits are enough only after a leading number; alone they are too common.
+const GAMBLING_DOMAIN = /\.(vip|bet|casino|pub|win|cool)$|^[a-z-]+\d{3,}\.[a-z]+$|^\d+[a-z]+\d{2,}\.[a-z]+$/;
 
 // Compound junk names (ufabet168, slotxo, bigslot88) have no '.' or '-' to split on, so these fragments match
 // anywhere in the hostname, never in page text. Short ones like ufa (manufacture), bet (alphabet) and
@@ -52,9 +53,12 @@ const GAMBLING_AND_ADULT_HOSTNAME_FRAGMENTS = ['ufabet', 'betflik', 'betflix', '
 // The rules below also run after capture (capture-ingest), where a false match hides a real Product, so each must
 // say what the site itself offers. Meta keywords are left out: news portals stuff them with lottery and film words.
 // Spaces and hyphens are removed before matching, as operators write both แทง-หวย and แทง หวย.
-const EXCLUDED_HEADLINES = ['แทงหวย', 'เว็บหวยออนไลน์', 'เดิมพันออนไลน์', 'เว็บเดิมพัน', 'เว็ปตรง', 'สล็อต', 'บาคาร่า', 'คาสิโน',
-  'แทงบอล', 'ดูบอลฟรี', 'ดูบอลสดฟรี', 'ลิ้งค์ดูบอล', 'ลิงก์ดูบอล', 'คลิปโป๊', 'หนังโป๊', 'เรื่องเสียว', 'สวิงกิ้ง',
-  'แปลไทย18+', 'เกม18+', 'ดูอนิเมะ', 'ดูซีรีส์ออนไลน์', 'ดูซีรีย์ออนไลน์', 'หนังสั้นจีน'];
+// A site that calls itself a place to watch football (ดูบอล) streams or replays matches it has no rights to, and its
+// betting banners are pictures the rule cannot read. Lottery result and tip sites count as gambling even when they
+// take no bets; ตรวจหวย and หวยหุ้น are left out because news portals put them in their own titles.
+const EXCLUDED_HEADLINES = ['แทงหวย', 'เว็บหวยออนไลน์', 'เดิมพันออนไลน์', 'เว็บเดิมพัน', 'เว็ปตรง', 'จ่ายจริง', 'สล็อต', 'บาคาร่า',
+  'คาสิโน', 'แทงบอล', 'ดูบอล', 'ผลหวย', 'เลขเด็ด', 'หวยเด็ด', 'แนวทางหวย', 'ใบ้หวย', 'หวยฮานอย', 'หวยลาว', 'คลิปโป๊',
+  'หนังโป๊', 'เรื่องเสียว', 'สวิงกิ้ง', 'แปลไทย18+', 'เกม18+', 'ดูอนิเมะ', 'ดูซีรีส์ออนไลน์', 'ดูซีรีย์ออนไลน์', 'หนังสั้นจีน'];
 const EXCLUDED_HEADLINE_WORDS = ['bet', 'slot', 'casino', 'baccarat', 'pgslot'];
 
 // One of these alone proves nothing (a bank writes ฝากถอน, a newspaper writes คาสิโน), several together do.

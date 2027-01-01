@@ -194,9 +194,9 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 
 ### Exclusion check
 
-- Before any shot is recorded or cut, ingest judges each site on its domain and home page (`excludedReason` in `src/category-rules.mjs`) and skips every page of an adult, gambling or piracy site, with `excluded: <why>` in the run report. A capture folder without the home page text is judged on domain and title.
+- Before any shot is recorded or cut, ingest judges each site on its domain and home page (`excludedReason` in `src/category-rules.mjs`) and skips every page of an adult, gambling or piracy site, with `excluded: <why>` in the run report. Gambling includes lottery result and tip sites, even those that take no bets; piracy includes football stream and replay sites. A capture folder without the home page text is judged on domain and title.
 - A line in `data/seed/category-overrides.txt` decides instead of the rule: `excluded` drops the site, a category lets it in.
-- The rule reads what the page says about itself. A site whose home page says nothing (a bare sign-in or forum page) is stopped only by `data/blocklist.txt`. The seed list builder applies the same rule to names.
+- The rule reads what the page says about itself. A site whose home page says nothing (a bare sign-in or forum page) is stopped only by `data/blocklist.txt`. A betting banner is a picture the rule cannot read, so a football site is caught when its title or description says it is a place to watch football (ดูบอล). The seed list builder applies the same rule to names.
 
 ### Publish
 
