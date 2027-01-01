@@ -264,6 +264,8 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 | Wrong language | `data/site-editions.tsv` sites are listed only from their Thai address, or not at all |
 | Storage warning | From 8 GB the gate comments on issue #73, once a day |
 | Storage cost | Writers stop at 9 GiB, counting every stored version and, while a trial allowance exists, the full share of `trial/`; a trial stops when `trial/` holds 1 GB, and needs an allowance that found room for it |
+| Merge gate | A pull request merges into `main` only by squash, after the `Checks` status check passes and CodeQL has no alert at error or at high-or-higher security severity. The check is not strict, so a branch need not be up to date with `main`. A docs-only pull request still runs `Checks`, whose steps skip, so it reports success. The repository admin role may bypass the pull-request rules only, for an emergency merge while Actions is down |
+| Security alerts | Dependabot alerts and security updates are on, and private vulnerability reporting is open. `codeql.yml` (advanced setup) scans actions, JavaScript/TypeScript and Python on every pull request, on pushes to `main` and weekly, on the standard runner |
 
 ## Monitoring
 
