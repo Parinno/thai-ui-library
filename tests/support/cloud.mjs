@@ -34,10 +34,10 @@ export function s3(req, res, { objects = {}, sizes = [] } = {}) {
   }
   const key = url.pathname.slice('/b/'.length);
   if (req.method === 'DELETE') { delete objects[key]; res.writeHead(204); return res.end(); }
-  if (req.method === 'PUT') objects[key] = /\{.*\}/.exec(req.body)?.[0] ?? '';
+  if (req.method === 'PUT') objects[key] = req.body.slice(Math.max(req.body.indexOf('{'), 0), req.body.lastIndexOf('}') + 1);
   else if (!(key in objects)) { res.writeHead(404, { 'Content-Type': 'application/xml' }); return res.end('<Error><Code>NoSuchKey</Code></Error>'); }
-  res.writeHead(200, { ETag: '"e"' });
-  res.end(req.method === 'GET' ? objects[key] : '');
+  res.writeHead(200, { ETag: '"e"', 'Content-Type': 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' });
+  res.end(req.method === 'GET' ? Buffer.from(objects[key]) : '');
 }
 
 // The answer to a request: a request to GitHub's /repos/ gets `reply(req)` as JSON, any other request the bucket's answer.
