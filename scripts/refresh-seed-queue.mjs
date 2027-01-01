@@ -10,7 +10,8 @@ import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { parseDomainList, parseSeedEntries } from '../src/seed-list-builder.mjs';
-import { mergeIntoQueue, writeFileAtomically } from '../src/seed-queue-merge.mjs';
+import { mergeIntoQueue } from '../src/seed-queue-merge.mjs';
+import { writeFileAtomically } from '../src/json-file.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DATA_HOME = path.join(os.homedir(), 'thai-ui-library-data');

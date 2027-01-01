@@ -21,6 +21,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadEnvFileFromEnv } from '../src/env-file.mjs';
 import { MACHINE, WORKFLOW, writerOf } from '../src/writer.mjs';
+import { collectorRuns } from '../src/collector-state.mjs';
+import { readJson } from '../src/json-file.mjs';
 
 const DATA = path.join(os.homedir(), 'thai-ui-library-data');
 const STATE_DIR = process.env.COLLECTOR_STATE_DIR || path.join(DATA, 'state');
@@ -69,16 +71,8 @@ if (writer !== MACHINE) {
 const now = Date.now();
 const problems = [];
 
-function readJson(file) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
-}
-
 // Collector runs that started inside the window.
-const runsDir = path.join(STATE_DIR, 'runs');
-const runs = (fs.existsSync(runsDir) ? fs.readdirSync(runsDir) : [])
-  .filter((f) => f.endsWith('.json'))
-  .map((f) => readJson(path.join(runsDir, f)))
-  .filter((r) => r && now - Date.parse(r.startedAt) < WINDOW_MS);
+const runs = collectorRuns(STATE_DIR).filter((r) => now - Date.parse(r.startedAt) < WINDOW_MS);
 
 if (runs.length === 0) problems.push(`no collector run started in the last ${WINDOW_MS / 3600_000} h`);
 
@@ -98,7 +92,7 @@ for (const run of runs) {
 }
 
 // What the after-collector job made of those runs.
-const service = readJson(path.join(SERVICE_DIR, 'after-collector.json'));
+const service = readJson(path.join(SERVICE_DIR, 'after-collector.json'), null);
 if (!service) problems.push('after-collector status file is missing');
 for (const run of runs) {
   if (!run.endedAt || !['success', 'partial'].includes(run.status) || !(run.counts?.captured > 0)) continue;

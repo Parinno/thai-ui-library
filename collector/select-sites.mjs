@@ -1,3 +1,5 @@
+import { isListed, queueEntry } from '../src/domain-name.mjs';
+
 // Which sites a run takes.
 //   new:      queue hosts that are not in the ledger yet, in queue order
 //   backfill: ledger hosts that are not complete: the fewest rounds first, so every site has a round before any has a second;
@@ -6,24 +8,14 @@
 // A host in data/site-editions.tsv that was not yet captured from its address there goes before the queue in `new`, and is
 // never backfilled before that: its ledger entry points at the other pages.
 // Blocklisted, quarantined and already-done-today hosts are skipped in both.
-export function hostOf(u) {
-  try { return new URL(u).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; }
-}
-
 // A site not visited since the sitemap was read for its entry may have any number left.
 const UNKNOWN_LEFT = 1000;
-
-export const inDomainList = (list, host) => [...list].some((b) => host === b || host.endsWith('.' + b));
 
 // The queue by host: { host, url, sourceAddress }, the last only when the seed step found the site at another address (src/seed-queue-merge.mjs).
 function readQueue(lines) {
   const queued = new Map();
-  for (const t of lines) {
-    let url = t;
-    let sourceAddress;
-    try { const j = JSON.parse(t); url = j.url || j.home || j.origin || t; ({ sourceAddress } = j); } catch {}
-    if (!/^https?:\/\//i.test(url)) url = 'https://' + url.replace(/^\/\//, '');
-    const host = hostOf(url);
+  for (const line of lines) {
+    const { host, url, sourceAddress } = queueEntry(line);
     if (host && !queued.has(host)) queued.set(host, { host, url, ...(sourceAddress && { sourceAddress }) });
   }
   return queued;
@@ -39,8 +31,8 @@ export function selectSites(lines, skip, { mode, limit, deepen = true }) {
   const sites = [];
   const consider = (site, counter) => {
     const { host } = site;
-    if (inDomainList(skip.blocklist, host)) { skipped.blocked++; return; }
-    if (inDomainList(skip.quarantine, host)) { skipped.quarantined++; return; }
+    if (isListed(host, skip.blocklist)) { skipped.blocked++; return; }
+    if (isListed(host, skip.quarantine)) { skipped.quarantined++; return; }
     if (counter) { skipped[counter]++; return; }
     if (skip.doneToday.has(host)) { skipped.doneToday++; return; }
     sites.push(site);

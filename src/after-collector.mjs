@@ -3,65 +3,12 @@
 // written atomically, with status, endedAt, counts.captured and config.{out, blocklists, quarantine};
 // <state>/capture-batch.lock exists while a collector run holds the lock.
 // This module only reads the collector's files. Its own state is one status file it replaces atomically.
-import fs from 'node:fs';
 import path from 'node:path';
 
 export const FINISHED_WITH_SHOTS = ['success', 'partial'];
 export const MAX_ATTEMPTS = 8;
 const FIRST_RETRY_MIN = 10;
 const LONGEST_RETRY_MIN = 60;
-
-export function readJson(file, fallback) {
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch (error) {
-    if (error.code === 'ENOENT') return fallback;
-    throw error;
-  }
-}
-
-export function writeJsonAtomically(file, value) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const temp = `${file}.${process.pid}.part`;
-  const fd = fs.openSync(temp, 'w');
-  try {
-    fs.writeSync(fd, `${JSON.stringify(value, null, 1)}\n`);
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
-  }
-  fs.renameSync(temp, file);
-}
-
-function isAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code === 'EPERM';
-  }
-}
-
-// The collector is busy while its lock file names a live process. Read only; never removed here.
-export function collectorBusy(collectorStateDir) {
-  let holder;
-  try {
-    holder = JSON.parse(fs.readFileSync(path.join(collectorStateDir, 'capture-batch.lock'), 'utf8'));
-  } catch (error) {
-    if (error.code === 'ENOENT') return null;
-    return { pid: null, note: 'lock file unreadable' };
-  }
-  return holder && isAlive(holder.pid) ? holder : null;
-}
-
-export function collectorRuns(collectorStateDir) {
-  const dir = path.join(collectorStateDir, 'runs');
-  if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir)
-    .filter((file) => file.endsWith('.json') && !file.includes('.tmp'))
-    .map((file) => readJson(path.join(dir, file), null))
-    .filter((run) => run && run.runId);
-}
 
 // The label stored in capture_id. The collector's default folder is captures/<YYYY-MM-DD>; a folder named "out"
 // (acceptance runs) is labelled by its parent instead.
@@ -171,29 +118,4 @@ export function summarize(report) {
       : null,
     publish: report.publish ? { screens: report.publish.screens, fromDataService: report.publish.fromDataService, keptFromBefore: report.publish.keptFromBefore, sameImageAsExisting: report.publish.sameImageAsExisting } : null,
   };
-}
-
-// One instance at a time, like the collector's lock: O_EXCL file with the pid; a dead holder's file is replaced.
-export function acquireFileLock(file) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const fd = fs.openSync(file, 'wx');
-      fs.writeSync(fd, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }));
-      fs.closeSync(fd);
-      return true;
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      const holder = readJson(file, null);
-      if (holder && isAlive(holder.pid)) return false;
-      fs.rmSync(file, { force: true });
-    }
-  }
-  return false;
-}
-
-export function releaseFileLock(file) {
-  try {
-    if (readJson(file, null)?.pid === process.pid) fs.unlinkSync(file);
-  } catch {}
 }

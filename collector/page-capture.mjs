@@ -6,13 +6,8 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { isBlankMeasure, measureSection } from '../src/blank-section.mjs';
 import { jpegSize, planTiles } from '../src/capture-ingest.mjs';
+import { DESKTOP_UA, DEVICE_VIEWPORTS, isBlocked } from '../src/capture-rules.mjs';
 
-export const DESKTOP_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
-const MOBILE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
-const VIEWPORTS = {
-  desktop: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, userAgent: DESKTOP_UA },
-  mobile: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: MOBILE_UA },
-};
 const THAI = { locale: 'th-TH', timezoneId: 'Asia/Bangkok', extraHTTPHeaders: { 'Accept-Language': 'th-TH,th;q=0.9,en;q=0.8' } };
 // The collector's pauses, in ms, between requests and while a page settles. Production takes them as they are; a test sets
 // COLLECTOR_PAUSE_SCALE below 1 (tests/support/fast-collector.mjs) to take a share of each. No wait for a page's own events
@@ -405,7 +400,7 @@ export async function capture(browser, url, vpName, pageKind, opts = {}) {
   const t0 = Date.now();
   const limit = opts.timeLimitMs ?? PAGE_TIME_LIMIT_MS;
   let ctx;
-  const opening = browser.newContext({ ...VIEWPORTS[vpName], ...THAI });
+  const opening = browser.newContext({ ...DEVICE_VIEWPORTS[vpName], ...THAI });
   // a context that opens after the limit passed is closed, not left behind
   let late = false;
   opening.then((opened) => { ctx = opened; if (late) opened.close().catch(() => {}); else opts.onContext?.(opened); }, () => {});
@@ -600,14 +595,6 @@ function whyNoShot(rec, { seen, layouts }) {
   if (slug(rec.finalUrl) !== slug(rec.url)) return 'off-site';
   if (NEVER_OPEN.test(rec.finalUrl)) return 'sign-in';
   return alikeLayout(rec.layout, layouts) ? 'same-layout' : null;
-}
-
-// A not-found page answers 404 or 410 by design: asked for as one, that status is not a block. A designed empty page may
-// say very little, but it leads somewhere; a server's bare error text has no link.
-export function isBlocked(r) {
-  const designed = r.emptyPage === 'not-found' && [404, 410].includes(r.status);
-  const thin = r.emptyPage ? r.linkCount === 0 : r.textLen !== undefined && r.textLen < 200;
-  return !!(r.error || (r.status >= 400 && !designed) || r.blockText || r.cssFailed || r.loadError || thin);
 }
 
 // The page kinds taken after the home page, most useful first. 'fund' and 'account' keep their old names:

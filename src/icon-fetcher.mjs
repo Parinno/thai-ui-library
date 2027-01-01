@@ -2,7 +2,8 @@
 // are the collector's own), the collector's user agent is used, every request has a timeout, and requests to a site
 // are spaced out. A 401, 403 or 429 on the home page stops the search: the site said no.
 // Returns { png, width, height, source, sourceUrl } or throws IconFetchError with kind 'blocked' | 'none-found' | 'unreachable'.
-import { DESKTOP_UA, loadRobots, robotsAllows } from '../collector/page-capture.mjs';
+import { loadRobots, robotsAllows } from '../collector/page-capture.mjs';
+import { DESKTOP_UA } from './capture-rules.mjs';
 import { faviconCandidate, MIN_GOOD_SIZE, readHeadLinks, readManifestIcons } from './icon-picker.mjs';
 import { IconUnusableError, normalizeIcon } from './icon-normalizer.mjs';
 

@@ -10,7 +10,8 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { inDomainList } from './capture-ingest.mjs';
+import { isListed } from './domain-name.mjs';
+import { writeFileAtomically } from './json-file.mjs';
 import { listingMissesLibrary } from './published-catalog.mjs';
 
 export const PUBLISHED_BY = 'data-service';
@@ -51,7 +52,7 @@ export async function iconsByDomain(db) {
 // icons: Map of domain -> { key, width, height }. Every Product gets iconKey, null when it has no icon file in the store.
 export function buildLibrary(existing, rows, { blocklist = new Set(), storeHas = () => true, now = new Date(), icons = new Map(), blankKeys = new Set(), editions = new Map() } = {}) {
   const base = existing ?? { sample: false, sampleNote: null, products: [], flavors: [], screens: [] };
-  const allowed = (domain) => !inDomainList(blocklist, String(domain).toLowerCase());
+  const allowed = (domain) => !isListed(String(domain).toLowerCase(), blocklist);
 
   const products = base.products.filter((product) => allowed(product.domain ?? product.id));
   const screens = base.screens.filter((screen) => screen.publishedBy !== PUBLISHED_BY && allowed(screen.productId));
@@ -186,18 +187,6 @@ export function buildLibrary(existing, rows, { blocklist = new Set(), storeHas =
   };
 }
 
-function writeAtomically(file, text) {
-  const temp = `${file}.${process.pid}.part`;
-  const fd = fs.openSync(temp, 'w');
-  try {
-    fs.writeSync(fd, text);
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
-  }
-  fs.renameSync(temp, file);
-}
-
 // `remoteKeys` is the one B2 listing (a Map of key -> object), or null when B2 is not configured.
 // `existing`, when the property is passed, is the previous library (local file, or the one GET from B2).
 // Omit it to read library.json from storeDir, which is the staging directory.
@@ -226,7 +215,7 @@ export async function publishLibrary({ db, storeDir, blocklist, editions, remote
     blocklist, editions: hide ? editions : undefined, storeHas, icons: await iconsByDomain(db), blankKeys: new Set(blank.map((row) => row.image_key)),
   });
   fs.mkdirSync(storeDir, { recursive: true });
-  writeAtomically(file, `${JSON.stringify(library)}\n`);
+  writeFileAtomically(file, `${JSON.stringify(library)}\n`);
   const ours = library.screens.filter((screen) => screen.publishedBy === PUBLISHED_BY);
   return {
     store: storeDir,

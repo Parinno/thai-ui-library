@@ -6,6 +6,7 @@ import path from 'node:path';
 import { nameLists } from './name-lists.mjs';
 import { namePages } from './page-names.mjs';
 import { siteNameByRule } from './site-name.mjs';
+import { bangkokDay } from './bangkok-day.mjs';
 
 export const PAGE_CHROME = 'page-chrome';
 // The Flavor the classifier gives a capture that is a site's block or challenge page, not its design.
@@ -67,7 +68,7 @@ export function parsePublishedLibrary(text, { dir = null, label = 'library.json'
 
 // The capture month of a timestamp in Bangkok time (UTC+7, no daylight saving), e.g. "2026-11".
 export function monthOf(capturedAt) {
-  return new Date(new Date(capturedAt).getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 7);
+  return bangkokDay(new Date(capturedAt)).slice(0, 7);
 }
 
 // A Section with no kind is a Website Section.

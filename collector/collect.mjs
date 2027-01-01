@@ -38,7 +38,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DELAY_MS, pause, sleep, robotsAllows, capture, PAGE_TIME_LIMIT_MS, isBlocked, classifyBlock, blockReason, pickPages, addressKey } from './page-capture.mjs';
+import { DELAY_MS, pause, sleep, robotsAllows, capture, PAGE_TIME_LIMIT_MS, classifyBlock, blockReason, pickPages, addressKey } from './page-capture.mjs';
+import { isBlocked } from '../src/capture-rules.mjs';
 import { cartLink, createMenuWords, createPageChooser, pageName, sitemapUrls } from './page-chooser.mjs';
 import { FREE_EXTRA_PAGES, PAGES_PER_SITE, entryAfterCapture, pagesToAdd, migrateLedger, readResultsFile, reopenCappedSites } from './ledger.mjs';
 import { selectSites } from './select-sites.mjs';
@@ -46,6 +47,10 @@ import { ownSideFault } from './own-side-fault.mjs';
 import { findSiteAddress, findThaiAddress, isThaiPage, isThaiSite } from './site-address.mjs';
 import { readReleases, releaseHosts } from './released-hosts.mjs';
 import { loadSiteEditions } from '../src/site-editions.mjs';
+import { bangkokParts } from '../src/bangkok-day.mjs';
+import { readJson, writeFileAtomically, writeJsonAtomically } from '../src/json-file.mjs';
+import { acquireLock as acquireLockFile, releaseLock as releaseLockFile } from '../src/pid-lock.mjs';
+import { loadDomainList } from '../src/domain-name.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_ROOT = path.join(os.homedir(), 'thai-ui-library-data');
@@ -72,12 +77,6 @@ const MIN_AVAILABLE_MIB = Number(process.env.MIN_AVAILABLE_MIB || 1200);
 const NOT_FOUND_PATH = '/this-page-does-not-exist';
 const HEARTBEAT_MS = 30_000;
 const EXIT_CODE = { success: 0, failure: 1, partial: 2, empty: 3, lock_contention: 4 };
-
-function bangkokParts(d = new Date()) {
-  const b = new Date(d.getTime() + 7 * 3600 * 1000);
-  const z = (n) => String(n).padStart(2, '0');
-  return { date: `${b.getUTCFullYear()}-${z(b.getUTCMonth() + 1)}-${z(b.getUTCDate())}`, time: `${z(b.getUTCHours())}${z(b.getUTCMinutes())}${z(b.getUTCSeconds())}` };
-}
 
 const NOW = bangkokParts();
 const TODAY = NOW.date;
@@ -123,23 +122,6 @@ const LOCK_WAIT_MS = Number(process.env.LOCK_WAIT_MIN ?? (MODE === 'backfill' ? 
 const LOCK_POLL_MS = Number(process.env.LOCK_POLL_SEC || 60) * 1000;
 const PLAYWRIGHT_DIR = process.env.PLAYWRIGHT_DIR || path.join(DATA_ROOT, 'tooling');
 
-// ---------- files ----------
-function readJson(file, fallback) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return fallback; throw e; }
-}
-
-// write, fsync, rename: a crash leaves either the old file or the new one, never half of one
-function writeText(file, text) {
-  const tmp = `${file}.${process.pid}.tmp`;
-  const fd = fs.openSync(tmp, 'w');
-  try { fs.writeSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-  fs.renameSync(tmp, file);
-}
-
-function writeJson(file, value) {
-  writeText(file, JSON.stringify(value, null, 1));
-}
-
 function log(...parts) {
   const line = `${new Date().toISOString()} ${parts.map((p) => (typeof p === 'string' ? p : JSON.stringify(p))).join(' ')}`;
   console.log(line);
@@ -170,7 +152,7 @@ const run = {
 
 function saveRun() {
   run.heartbeatAt = new Date().toISOString();
-  writeJson(RUN_FILE, run);
+  writeJsonAtomically(RUN_FILE, run);
 }
 
 // The only way out once the record exists. Idempotent; picks the status from what happened.
@@ -192,8 +174,8 @@ function finish(stopReason, forcedStatus) {
   run.endedAt = new Date().toISOString();
   try { run.disk.endGb = +freeGb(OUT).toFixed(1); } catch {}
   saveRun();
-  writeJson(LAST_RUN_FILE, run);
-  if (status === 'success') writeJson(LAST_SUCCESS_FILE, run);
+  writeJsonAtomically(LAST_RUN_FILE, run);
+  if (status === 'success') writeJsonAtomically(LAST_SUCCESS_FILE, run);
   log(`[collector] end run=${RUN_ID} status=${status} exit=${run.exitCode} reason=${run.stopReason || '-'} counts=${JSON.stringify(c)}`);
   releaseLock();
   process.exitCode = run.exitCode;
@@ -207,30 +189,14 @@ function freeGb(dir) {
   return (s.bavail * s.bsize) / 1024 ** 3;
 }
 
-function isAlive(pid) {
-  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
-}
-
 let holdsLock = false;
 
 function acquireLock() {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const fd = fs.openSync(LOCK_FILE, 'wx');
-      fs.writeSync(fd, JSON.stringify({ pid: process.pid, runId: RUN_ID, startedAt: run.startedAt, out: OUT }));
-      fs.closeSync(fd);
-      holdsLock = true;
-      return { ok: true };
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      let holder = null;
-      try { holder = JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')); } catch {}
-      if (holder && isAlive(holder.pid)) return { ok: false, holder };
-      log('[collector] removing stale lock', holder || '(unreadable)');
-      fs.rmSync(LOCK_FILE, { force: true });
-    }
-  }
-  return { ok: false, holder: null };
+  const lock = acquireLockFile(LOCK_FILE, { runId: RUN_ID, startedAt: run.startedAt, out: OUT }, {
+    onStale: (holder) => log('[collector] removing stale lock', holder || '(unreadable)'),
+  });
+  holdsLock = lock.ok;
+  return lock;
 }
 
 // Takes the lock, waiting for a run that holds it for up to LOCK_WAIT_MS. The run record stays 'running' while it waits.
@@ -247,7 +213,7 @@ async function acquireLockWaiting() {
 
 function releaseLock() {
   if (!holdsLock) return;
-  try { if (JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')).pid === process.pid) fs.unlinkSync(LOCK_FILE); } catch {}
+  releaseLockFile(LOCK_FILE);
   holdsLock = false;
 }
 
@@ -262,7 +228,7 @@ function closeAbandonedRuns() {
     r.exitCode = EXIT_CODE.failure;
     r.stopReason = 'abandoned: process died without finishing (closed by ' + RUN_ID + ')';
     r.endedAt = r.heartbeatAt;
-    writeJson(file, r);
+    writeJsonAtomically(file, r);
     log(`[collector] closed abandoned run ${r.runId} (last heartbeat ${r.heartbeatAt})`);
   }
 }
@@ -287,14 +253,9 @@ async function snapshotQueue(file) {
   throw new Error('queue_unstable: ' + file);
 }
 
-function loadDomainList(file) {
-  if (!fs.existsSync(file)) return new Set();
-  return new Set(fs.readFileSync(file, 'utf8').split(/\r?\n/).map((l) => l.replace(/#.*$/, '').trim().toLowerCase()).filter(Boolean));
-}
-
 function quarantine(host, why) {
   if (closing) return;
-  if (loadDomainList(QUARANTINE_FILE).has(host)) return;
+  if (loadDomainList([QUARANTINE_FILE]).has(host)) return;
   fs.appendFileSync(QUARANTINE_FILE, `${host} # ${TODAY} ${why}\n`);
   run.counts.quarantined++;
   log(`  quarantined ${host}: ${why}`);
@@ -306,10 +267,10 @@ function letReleasedHostsBackIn() {
   const releases = readReleases(fs.readFileSync(RELEASED_FILE, 'utf8'));
   const { text, released } = releaseHosts(fs.readFileSync(QUARANTINE_FILE, 'utf8'), releases);
   if (!released.length) return;
-  writeText(QUARANTINE_FILE, text);
+  writeFileAtomically(QUARANTINE_FILE, text);
   const fails = readJson(FAILS_FILE, {});
   for (const host of released) delete fails[host];
-  writeJson(FAILS_FILE, fails);
+  writeJsonAtomically(FAILS_FILE, fails);
   log(`[collector] let back in: ${released.join(', ')}`);
 }
 
@@ -322,7 +283,7 @@ function recordHardFail(host, kind, reason) {
   entry.count += 1;
   entry.reasons = [...entry.reasons, `${TODAY}: ${kind}: ${reason}`].slice(-HARD_FAILS_BEFORE_QUARANTINE);
   fails[host] = entry;
-  writeJson(FAILS_FILE, fails);
+  writeJsonAtomically(FAILS_FILE, fails);
   if (kind === 'denied') quarantine(host, `denied: ${reason}`);
   else if (entry.count >= HARD_FAILS_BEFORE_QUARANTINE) quarantine(host, `after ${entry.count} hard fails: ${reason}`);
   return entry.count;
@@ -720,24 +681,24 @@ async function main() {
 
   const queue = await snapshotQueue(QUEUE_FILE);
   run.queue = queue.info;
-  const blocklist = new Set(BLOCKLIST_FILES.flatMap((f) => [...loadDomainList(f)]));
+  const blocklist = new Set(BLOCKLIST_FILES.flatMap((f) => [...loadDomainList([f])]));
   const todaysResults = readJson(RESULTS_FILE, { sites: [], results: [] });
   const migration = migrateLedger(readJson(LEDGER_FILE, {}), readResultsFile);
   if (migration.migrated) {
-    writeJson(LEDGER_FILE, migration.ledger);
+    writeJsonAtomically(LEDGER_FILE, migration.ledger);
     log(`[collector] ledger: added page kinds to ${migration.migrated} older entries`);
   }
   if (MODE === 'backfill' && DEEPEN) {
     const { ledger, reopened } = reopenCappedSites(migration.ledger, TODAY);
     if (reopened) {
       migration.ledger = ledger;
-      writeJson(LEDGER_FILE, ledger);
+      writeJsonAtomically(LEDGER_FILE, ledger);
       log(`[collector] ledger: opened ${reopened} sites the limit of 3 backfills had closed`);
     }
   }
   const { sites: SITES, skipped } = selectSites(queue.lines, {
     blocklist,
-    quarantine: loadDomainList(QUARANTINE_FILE),
+    quarantine: loadDomainList([QUARANTINE_FILE]),
     ledger: migration.ledger,
     doneToday: new Set(todaysResults.sites.map((s) => s.site)),
     editions: loadSiteEditions(EDITIONS_FILE),
@@ -808,7 +769,7 @@ async function main() {
   function recordSite(queued, site, outcome, sites, results) {
     if (closing) return;
     sites.push(site);
-    writeJson(RESULTS_FILE, { sites, results });
+    writeJsonAtomically(RESULTS_FILE, { sites, results });
     const ledgerChange = { today: TODAY, out: OUT, runId: RUN_ID, captured: outcome.captured, addresses: outcome.addresses, layouts: outcome.layouts, tried: outcome.tried, complete: outcome.complete, closedBy: outcome.closedBy, moreToTry: outcome.moreToTry, interrupted: outcome.interrupted, backfill, deepen: DEEPEN, edition: queued.edition };
     if (['captured', 'unchanged'].includes(outcome.outcome) || (backfill && outcome.outcome === 'failed')) {
       // a failed backfill still counts as one of the host's tries
@@ -816,7 +777,7 @@ async function main() {
       // a site captured as an edition starts over: the pages the entry had are the ones being replaced
       const previous = queued.edition && !backfill ? undefined : ledger[queued.host];
       ledger[queued.host] = entryAfterCapture(previous, ledgerChange);
-      writeJson(LEDGER_FILE, ledger);
+      writeJsonAtomically(LEDGER_FILE, ledger);
     }
     if (outcome.outcome === 'captured') run.counts.captured++;
     else if (outcome.outcome === 'unchanged') run.counts.unchanged++;
