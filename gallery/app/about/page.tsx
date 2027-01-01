@@ -19,7 +19,7 @@ export default function AboutPage() {
       </p>
       <p>
         Every image comes from a page anyone can open without signing in.
-        Faces are blurred before publishing.
+        Images are published as captured, faces included. Anyone shown in a Screen can ask for it to be removed.
       </p>
 
       <section className="notice" aria-labelledby="notice-title">

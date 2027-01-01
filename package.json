@@ -5,7 +5,6 @@
   "scripts": {
     "db:up": "docker compose up -d --wait && node db/apply-schema.mjs",
     "seed": "node scripts/build-seed.mjs",
-    "publish:sample": ".venv/bin/python -m publisher.publish_sample",
     "test:python": ".venv/bin/python -m pytest",
     "test": "npm run db:up && node --test --test-concurrency=1 tests/*.test.mjs",
     "test:query": "node --test tests/library-query.test.mjs",
