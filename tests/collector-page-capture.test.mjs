@@ -312,6 +312,40 @@ test('a collector run captures a cover site from the page behind it at both size
   } finally { site.closeAllConnections(); site.close(); }
 });
 
+// Intent (issue #146): a link whose address cannot be read stops no run, and a link drawn in SVG is followed like any other.
+// dmc.tv's /temple page draws its map of provinces in SVG, whose links' href is an SVGAnimatedString; a space typed into
+// a host comes back from the browser as an address Node refuses.
+test('a collector run goes on past a link it cannot read, and follows a link drawn in SVG', async () => {
+  const site = http.createServer((req, res) => {
+    const pages = {
+      '/': html(`<header><nav><a href="/temple">วัดทั่วไทย</a></nav></header>${`<p>${WORDS}</p>`.repeat(6)}`),
+      '/temple': html(`<h1>วัดทั่วไทย</h1>${`<p>${WORDS}</p>`.repeat(6)}<a href="http://www.example .co.th/">ลิงก์ที่พิมพ์ผิด</a>`
+        + '<svg width="300" height="80"><a href="/temple/province/10?year=2569"><text x="10" y="40">กรุงเทพมหานคร</text></a></svg>'),
+      '/temple/province/10?year=2569': html(`<header><h1>วัดในกรุงเทพมหานคร</h1></header><ul>${`<li>${WORDS}</li>`.repeat(8)}</ul>`),
+    };
+    if (!pages[req.url]) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(pages[req.url]);
+  });
+  await new Promise((done) => site.listen(0, '127.0.0.1', done));
+  const run = fs.mkdtempSync(path.join(dir, 'svg-run-'));
+  try {
+    fs.writeFileSync(path.join(run, 'queue.jsonl'), `http://127.0.0.1:${site.address().port}/\n`);
+    const past = new Date(Date.now() - 60_000);
+    fs.utimesSync(path.join(run, 'queue.jsonl'), past, past);
+    const exitCode = await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
+      env: { ...process.env, MODE: 'new', QUEUE_FILE: path.join(run, 'queue.jsonl'), CAPTURE_OUT: path.join(run, 'out'),
+        CAPTURE_STATE_DIR: path.join(run, 'state'), PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0', SITE_EDITIONS: '/dev/null' },
+    }).then(() => 0, (error) => error.code);
+    const record = JSON.parse(fs.readFileSync(path.join(run, 'state/last-run.json'), 'utf8'));
+    assert.equal(record.stopReason, null);
+    assert.equal(exitCode, 0);
+    const { results } = JSON.parse(fs.readFileSync(path.join(run, 'out/results.json'), 'utf8'));
+    const opened = results.map((r) => `${r.viewport} ${new URL(r.finalUrl).pathname}`);
+    for (const page of ['desktop /temple', 'mobile /temple', 'desktop /temple/province/10']) assert.ok(opened.includes(page), `${page} not in ${opened.join(', ')}`);
+  } finally { site.closeAllConnections(); site.close(); }
+});
+
 // Intent: a capture ends inside the time its caller gives it, opening and closing its browser context included (THUL-16 review,
 // the 36-minute daily budget). A context that is slow to open or to close must not carry the capture past that time.
 test('a capture whose context opens and closes slowly still ends inside its time limit', async () => {

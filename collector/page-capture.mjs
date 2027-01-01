@@ -341,7 +341,8 @@ async function shot(page, file, cssHeight, maxH) {
   } catch (e) { return 'error: ' + e.message.split('\n')[0]; }
 }
 const PAGE_LINKS = () => [...document.querySelectorAll('a[href]')].map((a) => ({
-  href: a.href,
+  // an SVG link's href is an SVGAnimatedString, which reaches Node as {}: its address is the attribute resolved against the page
+  href: typeof a.href === 'string' ? a.href : URL.parse(a.href.baseVal, a.baseURI)?.href ?? a.href.baseVal,
   text: (a.innerText || a.title || '').trim().slice(0, 60),
   inNav: !!a.closest('header, nav, footer, [role=navigation], [role=banner], [role=contentinfo]'),
 }));
