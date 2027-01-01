@@ -39,3 +39,15 @@ export async function freshTestStore({ schema = true } = {}) {
     },
   };
 }
+
+// Clears the publish settings from a test's environment, so a developer shell that has B2 set cannot list the real bucket.
+export function withoutPublishSettings(env) {
+  for (const name of ['B2_BUCKET', 'B2_ENDPOINT', 'B2_REGION', 'B2_KEY_ID', 'B2_APPLICATION_KEY', 'B2_PREFIX', 'DATA_SERVICE_ENV_FILE']) delete env[name];
+  return env;
+}
+
+// The after-hook of a test file that holds a store and a scratch folder.
+export async function closeScratch(store, scratch) {
+  await store?.close();
+  if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
+}

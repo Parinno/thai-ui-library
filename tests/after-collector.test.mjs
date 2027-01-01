@@ -7,13 +7,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { freshTestStore } from './support/test-store.mjs';
+import { closeScratch, freshTestStore, withoutPublishSettings } from './support/test-store.mjs';
 import { REPO } from './support/repo.mjs';
+import { canPublish } from './support/publisher.mjs';
 import { captureNameOf, classifyOutcome, MAX_ATTEMPTS, planWork, recordOutcome, summarize } from '../src/after-collector.mjs';
 
 const FIXTURE = path.join(REPO, 'tests/fixtures/capture/2026-11-08');
-const PUBLISHER_DIR = process.env.PUBLISHER_DIR || REPO;
-const canBlur = Boolean(process.env.PUBLISHER_PYTHON) && fs.existsSync(path.join(PUBLISHER_DIR, 'publisher'));
 const NOW = new Date('2026-11-08T03:00:00Z');
 
 const runRecord = (runId, out, extra = {}) => ({
@@ -119,13 +118,10 @@ before(async () => {
     COLLECTOR_STATE_DIR: path.join(scratch, 'collector-state'),
     DATA_SERVICE_STATE_DIR: path.join(scratch, 'own-state'),
   };
-  for (const name of ['B2_BUCKET', 'B2_ENDPOINT', 'B2_REGION', 'B2_KEY_ID', 'B2_APPLICATION_KEY', 'B2_PREFIX', 'DATA_SERVICE_ENV_FILE']) delete env[name];
+  withoutPublishSettings(env);
 });
 
-after(async () => {
-  await store?.close();
-  if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
-});
+after(() => closeScratch(store, scratch));
 
 test('while the collector holds its lock, a finished run waits and nothing is written', async () => {
   writeRun('r1');
@@ -165,7 +161,7 @@ test('the collector run\'s own quarantine list is honored: its host is not inges
   assert.equal(await versionCount(), 0);
 });
 
-test('a finished run is ingested, blurred and published once, with no hand-run', { skip: !canBlur && 'set PUBLISHER_PYTHON (pillow) and PUBLISHER_DIR to run the real blur' }, async () => {
+test('a finished run is ingested, blurred and published once, with no hand-run', { skip: !canPublish && 'set PUBLISHER_PYTHON (pillow) and PUBLISHER_DIR to run the real blur' }, async () => {
   writeRun('r3');
   const result = await tick();
   assert.equal(result.code, 0, result.stderr);
@@ -184,7 +180,7 @@ test('a finished run is ingested, blurred and published once, with no hand-run',
   assert.equal(libraryText(), libraryAfter);
 });
 
-test('an unreadable shot keeps the run retrying, while its good shots are already published', { skip: !canBlur && 'needs the real blur (PUBLISHER_PYTHON)' }, async () => {
+test('an unreadable shot keeps the run retrying, while its good shots are already published', { skip: !canPublish && 'needs the real blur (PUBLISHER_PYTHON)' }, async () => {
   const withBroken = path.join(scratch, 'captures/2026-11-09');
   fs.cpSync(FIXTURE, withBroken, { recursive: true });
   writeRun('r4', {}, withBroken);

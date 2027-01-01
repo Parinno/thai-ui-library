@@ -3,13 +3,11 @@
 // backfills had closed it). Runs the real collector in Chromium against a stand-in Thai site.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { pageName } from '../collector/page-chooser.mjs';
-import { REPO } from './support/repo.mjs';
+import { readState, runCollector } from './support/collector.mjs';
 import { startThaiSites } from './support/thai-sites.mjs';
 import './support/fast-collector.mjs';
 
@@ -24,12 +22,8 @@ async function backfill(t, origin, ledger, settings = {}) {
   fs.utimesSync(path.join(dir, 'queue.jsonl'), past, past); // the collector waits out a queue still being written
   fs.mkdirSync(path.join(dir, 'state'));
   fs.writeFileSync(path.join(dir, 'state/captured-hosts.json'), JSON.stringify(ledger));
-  await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
-    env: { ...process.env, DEEPEN: 'on', MODE: 'backfill', LIMIT: '1', QUEUE_FILE: path.join(dir, 'queue.jsonl'), CAPTURE_OUT: path.join(dir, 'out'),
-      CAPTURE_STATE_DIR: path.join(dir, 'state'), SITE_EDITIONS: '/dev/null', PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0', ...settings },
-  }).catch((error) => { if (![1, 3].includes(error.code)) throw error; });
-  const read = (file) => (fs.existsSync(path.join(dir, file)) ? JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) : null);
-  return { ledger: read('state/captured-hosts.json'), run: read('state/last-run.json'), results: read('out/results.json') };
+  await runCollector(dir, { DEEPEN: 'on', MODE: 'backfill', LIMIT: '1', ...settings }, [1, 3]);
+  return readState(dir);
 }
 
 // What the ledger holds after a capture that took the home page, the not-found page and the first `held` pages, closed by the
