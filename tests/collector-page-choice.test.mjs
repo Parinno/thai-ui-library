@@ -150,7 +150,7 @@ test('a visit to a known site takes the page kinds, the empty pages, then new la
   const past = new Date(Date.now() - 60_000);
   fs.utimesSync(path.join(run, 'queue.jsonl'), past, past); // the collector waits out a queue still being written
   await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
-    env: { ...process.env, DEEPEN: 'on', MODE: 'backfill', QUEUE_FILE: path.join(run, 'queue.jsonl'), CAPTURE_OUT: path.join(run, 'out'),
+    env: { ...process.env, COLLECTOR_PAUSE_SCALE: '0', DEEPEN: 'on', MODE: 'backfill', QUEUE_FILE: path.join(run, 'queue.jsonl'), CAPTURE_OUT: path.join(run, 'out'),
       CAPTURE_STATE_DIR: path.join(run, 'state'), PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0' },
   });
   const [entry] = Object.values(JSON.parse(fs.readFileSync(path.join(run, 'state/captured-hosts.json'), 'utf8')));
