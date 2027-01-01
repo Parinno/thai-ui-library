@@ -40,3 +40,5 @@ LLM only for: writing a flow script once, fixing a broken script, tagging (Haiku
 - Web first, or mobile apps first?
 - Run on this Mac, or a server/cloud budget?
 - Pricing for the tagging cost: check current prices before estimating.
+
+Test note for the Checks scope check of the workflow hardening work. Not for merge.
