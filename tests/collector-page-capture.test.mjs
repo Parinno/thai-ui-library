@@ -320,13 +320,9 @@ test('a collector run goes on past a link it cannot read, and follows a link dra
     fs.writeFileSync(path.join(run, 'queue.jsonl'), `http://127.0.0.1:${site.address().port}/\n`);
     const past = new Date(Date.now() - 60_000);
     fs.utimesSync(path.join(run, 'queue.jsonl'), past, past);
-    const exitCode = await promisify(execFile)(process.execPath, [path.join(REPO, 'collector/collect.mjs')], {
-      env: { ...process.env, MODE: 'new', QUEUE_FILE: path.join(run, 'queue.jsonl'), CAPTURE_OUT: path.join(run, 'out'),
-        CAPTURE_STATE_DIR: path.join(run, 'state'), PLAYWRIGHT_DIR: REPO, BLOCKLIST: path.join(REPO, 'data/blocklist.txt'), QUARANTINE: '', MIN_FREE_GB: '0', SITE_EDITIONS: '/dev/null' },
-    }).then(() => 0, (error) => error.code);
+    await runCollector(run, { MODE: 'new' }); // a non-zero exit throws
     const record = JSON.parse(fs.readFileSync(path.join(run, 'state/last-run.json'), 'utf8'));
     assert.equal(record.stopReason, null);
-    assert.equal(exitCode, 0);
     const { results } = JSON.parse(fs.readFileSync(path.join(run, 'out/results.json'), 'utf8'));
     const opened = results.map((r) => `${r.viewport} ${new URL(r.finalUrl).pathname}`);
     for (const page of ['desktop /temple', 'mobile /temple', 'desktop /temple/province/10']) assert.ok(opened.includes(page), `${page} not in ${opened.join(', ')}`);
