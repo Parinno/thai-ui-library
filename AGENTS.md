@@ -14,7 +14,7 @@ Issues live in GitHub Issues on `Parinno/thai-ui-library`. See `docs/agents/issu
 
 ### Triage labels
 
-Default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+Default labels: `needs-triage`, `needs-info`, `agent-queue` (the ready-for-agent role), `ready-for-human`, `wontfix`, plus the factory's `agent`, `agent-running`, `agent-failed`, `front-end` and `factory`. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 

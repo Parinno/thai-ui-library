@@ -12,6 +12,8 @@ In scope: the daily capture run, the data service, the state it keeps in B2, the
 
 Out of scope: tagging and Flavors (ADR 0002), Mobile App capture. The MCP server's read path is in scope here (ADR 0005, ADR 0010); its tool list is not.
 
+Tracker: GitHub Issues is where this work is tracked (ADR 0013). The alerts in the flow below comment on issue #73. The Mac's daily check, its fix after a failed run, and its agent dispatch and pull-request review are not in this flow; they stay in force until the GitHub Actions factory workflows that replace them merge, one at a time (ADR 0013, `docs/agents/runner-agents.md`).
+
 ## Flow
 
 ```mermaid
@@ -62,7 +64,7 @@ flowchart TD
   set --> state
   pointer --> state
   pointer --> alert{"alert step, always:<br/>nothing new for 48 h?"}
-  alert -->|yes| issue["comment on issue #73"]
+  alert -->|yes| issue["comment on GitHub Issues #73"]
 
   merge["push to main<br/>or to a pull request"] --> built{"ignoreCommand:<br/>gallery/, src/, data/names/ or .vercelignore changed<br/>since the last deploy?"}
   built -->|"yes, or cannot<br/>be compared"| gallery
