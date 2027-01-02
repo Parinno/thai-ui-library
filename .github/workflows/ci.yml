@@ -206,7 +206,10 @@ jobs:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           files="$(node scripts/ci-test-groups.mjs "$GROUP")"
-          node --test --test-concurrency=1 $files
+          # An empty list would make node --test run every test under the repository, so stop first.
+          test -n "$files" || exit 1
+          mapfile -t paths <<< "$files"
+          node --test --test-concurrency=1 "${paths[@]}"
 
   # The one check the main ruleset requires. It runs after every needed job, even one that failed, and fails when one
   # of them failed or was cancelled. A skipped job passes: the scope step skipped it on purpose. A failed scope step
