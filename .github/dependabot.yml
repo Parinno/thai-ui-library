@@ -1,0 +1,58 @@
+# Version updates for the dependencies CI and the gallery's Vercel build install.
+# Minor and patch updates come as one pull request per ecosystem; a major update opens its own pull request.
+# Every version is held for a few days after its release, so a bad release is often pulled before it reaches us.
+version: 2
+updates:
+  # The root and gallery/ each install from their package-lock.json, the one lockfile CI and Vercel use.
+  - package-ecosystem: npm
+    directories:
+      - "/"
+      - "/gallery"
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 3
+    groups:
+      npm-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: "chore(deps)"
+
+  # requirements.txt holds ranges (pillow>=11.0, pytest>=8.0), so Dependabot moves a pin only when the range itself changes.
+  # The weekly full CI run on main is what catches a new release that breaks these ranges.
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 3
+    groups:
+      pip-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: "chore(deps)"
+
+  # Updates the SHA pins in .github/workflows and keeps each pin's "# vX.Y.Z" comment in step.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 3
+    groups:
+      actions-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: "chore(deps)"
