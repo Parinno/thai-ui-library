@@ -7,7 +7,7 @@ run-name: 'Agent on issue #${{ github.event.issue.number || inputs.issue }}'
 on:
   issues:
     types: [labeled]
-  issue_comment:
+  issue_comment: # zizmor: ignore[dangerous-triggers] the job's if: and its first step run only for the owner's comment on the owner's issue
     types: [created]
   workflow_dispatch:
     inputs:
@@ -83,17 +83,19 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" --jq '"# " + .title + "\n\n" + (.body // "")'
             gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$ISSUE/comments" --jq '.[] | select(.user.login == "Parinno") | "\n---\nComment by Parinno:\n" + .body'
           } > "$RUNNER_TEMP/issue.md"
-      - uses: actions/checkout@v4
+      # Credentials stay persisted on purpose: the prepare step fetches the issue branch with them, and the publish step pushes
+      # it. claude_args denies the agent's own git push, so the agent does not push with them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
         with:
           fetch-depth: 0 # tests read pinned versions of files from older commits
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: |
             package-lock.json
             gallery/package-lock.json
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
           cache: pip
@@ -106,11 +108,15 @@ jobs:
         run: npx playwright install --with-deps chromium
       # The publisher is the one in this checkout: it has to match scripts/blur_worker.py.
       - name: Point at the publisher
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
-          echo "PUBLISHER_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-          echo "PUBLISHER_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
-          # ci.yml passes this to the test that dumps and restores the database inside the service container.
-          echo "PG_CONTAINER=${{ job.services.postgres.id }}" >> "$GITHUB_ENV"
+          {
+            echo "PUBLISHER_DIR=$GITHUB_WORKSPACE"
+            echo "PUBLISHER_PYTHON=$(command -v python)"
+            # ci.yml passes this to the test that dumps and restores the database inside the service container.
+            echo "PG_CONTAINER=$PG_CONTAINER"
+          } >> "$GITHUB_ENV"
       - name: Apply the schema
         run: node db/apply-schema.mjs
       # The workflow, not the action or the model, decides where the work goes. The branch is claude/issue-N: a retry
@@ -123,14 +129,18 @@ jobs:
           if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
             git fetch origin "$branch"
             git checkout -B "$branch" FETCH_HEAD
-            echo "BASE_BRANCH=$branch" >> "$GITHUB_ENV"
-            echo "BEFORE_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-            echo "START_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+            {
+              echo "BASE_BRANCH=$branch"
+              echo "BEFORE_HEAD=$(git rev-parse HEAD)"
+              echo "START_HEAD=$(git rev-parse HEAD)"
+            } >> "$GITHUB_ENV"
           else
             git checkout -B "$branch" origin/main
-            echo "BASE_BRANCH=main" >> "$GITHUB_ENV"
-            echo "BEFORE_HEAD=none" >> "$GITHUB_ENV"
-            echo "START_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+            {
+              echo "BASE_BRANCH=main"
+              echo "BEFORE_HEAD=none"
+              echo "START_HEAD=$(git rev-parse HEAD)"
+            } >> "$GITHUB_ENV"
           fi
       - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         id: claude

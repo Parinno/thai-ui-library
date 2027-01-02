@@ -20,6 +20,7 @@ flowchart TD
   gate -->|"yes, or visibility or minutes<br/>cannot be read"| alert
   gate -->|no| load["load<br/>pointer, then queue, ledger, lists<br/>and database dump from state/"]
   state[("B2 state/<br/>pointer.json + 14 sets")] --> load
+  keys["B2 key by ref string<br/>refs/heads/main: the live pair, other refs: the trial pair<br/>a missing trial secret gives an empty value, no fallback"] --> state
   load -->|"state does not go with<br/>the live library.json"| alert
   load --> pg[("Postgres<br/>service container")]
   load --> held{"usable captures kept<br/>from this same state?"}
@@ -56,6 +57,7 @@ flowchart TD
   set --> library["upload library.json"]
   library --> pointer["move the pointer,<br/>prune old sets"]
   images --> b2[("B2 published/")]
+  keys --> b2
   library --> b2
   set --> state
   pointer --> state
@@ -219,7 +221,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 
 ### Upload and serve
 
-- Credentials are GitHub Actions secrets: a key limited to this bucket (list, read, write, delete), and for trials a key limited to `trial/`. Vercel uses `thai-ui-library-vercel-ro` (read only, `published/` only). The master key is never used by code and never goes to GitHub.
+- Credentials are GitHub Actions secrets: a key limited to this bucket (list, read, write, delete), and for trials a key limited to `trial/`. The capture job names each key in its own expression, one per branch: main reads `B2_KEY_ID` and `B2_APPLICATION_KEY`, every other branch reads the `B2_TRIAL_*` pair. A missing trial secret stays empty and never falls back to the live key, and the live key is selected only for a ref that matches `refs/heads/main`. The choice reads the ref string alone, and GitHub compares it without regard to letter case; it selects the values in the job's env and is not a permission boundary between branches. The capture workflow's env holds only the B2 secrets it names; `secrets[...]` is not indexed by name, so no other repository secret is set there. The capture and CI checkouts keep no credentials (`persist-credentials: false`); the agent's prepare and publish steps keep them, because they fetch and push the issue branch. Vercel uses `thai-ui-library-vercel-ro` (read only, `published/` only). The master key is never used by code and never goes to GitHub.
 - Only images the bucket does not have are sent. `library.json` goes last, so the gallery never points at an image that is not there yet.
 - Before sending, the upload checks bucket size (every stored version) plus new bytes, the state set included, against 9 GiB (the free tier is 10 GB and the account cap is $0). While `trial/state/allowance.json` exists, ended or not, every measure of the whole bucket (workflow and machine) counts `trial/` as holding its full 1 GB, from the same listing. A write a trial started may land at any later time, so only deleting every version under `trial/`, once no trial run is under way, gives the room back. A trial's key sees only `trial/`, so it checks `trial/` against 1 GB and writes only while an allowance holds: `trial-allowance`, run with the bucket's key, grants three days when the whole bucket has room for twice that. It writes the allowance already ended, then holds the machine's data service lock, refuses while any capture run is unfinished (it needs `GITHUB_TOKEN` and `GITHUB_REPOSITORY`), measures, and only then opens it; a refused first grant removes it. A trial asks its allowance again before every write, the writer marker included. Over the limit, nothing is sent and the error is in the run report.
 - Upload never deletes an image. Pruning deletes old state sets, with every stored version of each file. One data-service run that has B2 configured makes one `ListObjects` of `published/` (one request per 1000 keys; the live store is a few hundred objects, so one request) and the existing whole-bucket version listing that enforces the storage guard. It does not HEAD or GET image objects. It GETs `library.json` (about 11 MB) only when the staging copy is missing. The S3 client uses one attempt, so a cap error is not repeated.
@@ -263,8 +265,9 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 | Artifact cost | Captures are kept only while the repository's artifacts stay under 400 MB, and expire after 3 days |
 | Wrong language | `data/site-editions.tsv` sites are listed only from their Thai address, or not at all |
 | Storage warning | From 8 GB the gate comments on issue #73, once a day |
+| Workflow files | `actionlint` and `zizmor` run on `.github/workflows` in the Checks job on every change, whatever the scope decided; an unpinned action, a dynamic `secrets[...]` index or an unsuppressed finding fails it. `zizmor` runs its default persona (the auditor persona, which shows more, is not the gate); each accepted exception sits inline with its reason |
 | Storage cost | Writers stop at 9 GiB, counting every stored version and, while a trial allowance exists, the full share of `trial/`; a trial stops when `trial/` holds 1 GB, and needs an allowance that found room for it |
-| Merge gate | A pull request merges into `main` only by squash, after the `Checks` status check passes and CodeQL has no alert at error or at high-or-higher security severity. The check is not strict, so a branch need not be up to date with `main`. A docs-only pull request still runs `Checks`, whose steps skip, so it reports success. The repository admin role may bypass the pull-request rules only, for an emergency merge while Actions is down |
+| Merge gate | A pull request merges into `main` only by squash, after the `Checks` status check passes and CodeQL has no alert at error or at high-or-higher security severity. The check is not strict, so a branch need not be up to date with `main`. A docs-only pull request still runs `Checks`: the install, test and build steps skip, and the workflow scanners (actionlint and zizmor) still run and must pass, so it reports success only when they pass. The repository admin role may bypass the pull-request rules only, for an emergency merge while Actions is down |
 | Security alerts | Dependabot alerts and security updates are on, and private vulnerability reporting is open. `codeql.yml` (advanced setup) scans actions, JavaScript/TypeScript and Python on every pull request, on pushes to `main` and weekly, on the standard runner |
 
 ## Monitoring

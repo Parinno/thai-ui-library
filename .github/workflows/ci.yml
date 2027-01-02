@@ -36,10 +36,11 @@ jobs:
           --health-timeout 3s
           --health-retries 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # tests read pinned versions of files from older commits; the scope step reads the diff
-      - uses: actions/setup-node@v4
+          persist-credentials: false # nothing in this job pushes, so no later step needs the checkout's token
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -53,11 +54,11 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           BEFORE_SHA: ${{ github.event.before }}
-      - uses: actions/setup-python@v5
-        if: steps.scope.outputs.install == 'true'
+      # One Python for the whole job: the dependencies below and the workflow scan at the end. The pip cache is kept only for the runs that install dependencies.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-          cache: pip
+          cache: ${{ steps.scope.outputs.install == 'true' && 'pip' || '' }}
       - name: Install dependencies
         if: steps.scope.outputs.install == 'true'
         run: |
@@ -94,3 +95,16 @@ jobs:
       - name: Python tests
         if: ${{ !cancelled() && steps.scope.outputs.node == 'true' }}
         run: python -m pytest
+      # Every change, whatever the scope step decided. The tool versions are pinned: a new release changes what they report, so bump them on purpose.
+      - name: Install the workflow scanners
+        if: ${{ !cancelled() }}
+        run: python -m pip install 'zizmor==1.34.0' 'actionlint-py==1.7.12.25'
+      - name: Run actionlint on the workflows
+        if: ${{ !cancelled() }}
+        run: actionlint
+      # The token goes only to this step: zizmor's online audits call the GitHub API with it. Nothing else in the scan needs it.
+      - name: Run zizmor on the workflows
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor .github/workflows
