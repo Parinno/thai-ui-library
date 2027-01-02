@@ -80,4 +80,4 @@ The repository is public, so Actions logs and artifacts are public, and issues a
 - Rule: when a run of `agent.yml` finishes, wake the first mate with the run id. The rule is saved after the trial, not with the workflow.
 - The first mate maps the run to its issue as above, checks the issue comment, then starts a review crewmate on `claude/issue-<N>`.
 - Do not label or dispatch a fourth issue while three runs are in progress.
-- `agent` is the label name; `ready-for-agent` in `triage-labels.md` is separate and starts nothing.
+- `agent` is the owner's direct start. `agent-queue` (the `ready-for-agent` role in `triage-labels.md`) waits for a free agent; nothing reads it until the factory workflow lands (ADR 0013).
