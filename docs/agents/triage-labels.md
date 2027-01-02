@@ -17,11 +17,11 @@ The `ready-for-agent` label still exists on GitHub for history, but new issues u
 | Label | Who adds it | Meaning |
 | ----- | ----------- | ------- |
 | `agent` | owner | Owner's direct start: run an agent on this issue. Owner-written issues only. Works today, through the Mac orchestrator. |
-| `agent-queue` | owner, or the factory for an issue it opened | Waits for a free agent. Planned: the dispatch starts it only when the issue is open, has no open blocker and no `front-end` label, and is owner-written or labelled `factory`. Until that lands, nothing reads it. |
+| `agent-queue` | owner, or the factory for an issue it opened | Waits for a free agent. Planned: the dispatch starts it only when the issue is open, has no open blocker and no `front-end` label, and its author is the owner, or the factory bot (`github-actions[bot]`) with the `factory` label. Until that lands, nothing reads it. |
 | `agent-running` | factory | Planned: an agent run is working on this issue. |
 | `agent-failed` | factory | Planned: a run ends without a pull request. Waits for the owner; the factory does not retry it. |
 | `front-end` | owner or a triage | Front-end work. Never sent to an agent without the owner's word. |
-| `factory` | factory workflow | Planned: an issue the factory opened, such as a health issue. Dispatch treats it like an owner-written issue once `agent-queue` is added. |
+| `factory` | factory workflow | Planned: an issue the factory opened, such as a health issue. Dispatch counts it as eligible only when the factory bot opened it; the label from anyone else does nothing. |
 
 ## Lifecycle
 
