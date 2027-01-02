@@ -118,7 +118,7 @@ function captureShots({ capturesDir, runs, status, now, knownShotFolders, dryRun
     else if (capturing.some((run) => statusRuns[run.runId]?.state !== 'done')) reason = 'a collector run is not done';
     if (reason) {
       part.folders.push({ folder: name, kept: reason, shots: shots.length });
-      shots.forEach(() => keep(part, reason));
+      shots.forEach(() => { keep(part, reason); });
       continue;
     }
     let freed = 0;

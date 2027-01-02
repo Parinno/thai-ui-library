@@ -217,7 +217,7 @@ test('about 40 Products per category, spare slots going to the biggest categorie
     }
   };
   const small = CATEGORIES.filter((c) => c !== 'Media/News' && c !== 'E-commerce/Marketplace');
-  small.forEach((category, i) => add(category, i === 0 ? 9 : 10, 10000));
+  small.forEach((category, i) => { add(category, i === 0 ? 9 : 10, 10000); });
   add('E-commerce/Marketplace', 250, 5000);
   add('Media/News', 300, 1000);
   const tail = [];
@@ -232,7 +232,7 @@ test('about 40 Products per category, spare slots going to the biggest categorie
   const count = (category) => products.filter((p) => p.category === category).length;
 
   assert.equal(products.length, 500);
-  small.forEach((category, i) => assert.equal(count(category), i === 0 ? 9 : 10, category));
+  small.forEach((category, i) => { assert.equal(count(category), i === 0 ? 9 : 10, category); });
   // 179 quota picks (40 + 40 + 99) leave 321 spare, shared one at a time with the biggest category first.
   assert.equal(count('Media/News'), 201);
   assert.equal(count('E-commerce/Marketplace'), 200);

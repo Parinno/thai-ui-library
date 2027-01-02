@@ -43,7 +43,10 @@ for (const [name, viewport] of [['390', { width: 390, height: 844 }], ['1440', {
       loaded: image.complete && image.naturalWidth > 0,
     })));
     const byKind = {};
-    for (const size of sizes) (byKind[size.where] ??= []).push(size);
+    for (const size of sizes) {
+      byKind[size.where] ??= [];
+      byKind[size.where].push(size);
+    }
     for (const [where, list] of Object.entries(byKind)) {
       const densities = list.map((size) => size.density).sort((a, b) => a - b);
       report.render.push({

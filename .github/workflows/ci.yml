@@ -65,6 +65,15 @@ jobs:
           pip install -r requirements.txt
           npm ci
           (cd gallery && npm ci)
+      # Lint runs before the tests, so a lint error fails the job before the slow steps. Biome is pinned in package.json and Ruff here: bump them on purpose. Formatting is not checked.
+      - name: Lint JavaScript and TypeScript with Biome
+        if: steps.scope.outputs.install == 'true'
+        run: npx biome lint .
+      - name: Lint Python with Ruff
+        if: steps.scope.outputs.install == 'true'
+        run: |
+          python -m pip install 'ruff==0.15.0'
+          python -m ruff check .
       # Only the Node tests drive a browser; the gallery checks read the built pages without one.
       - name: Install the browser
         if: steps.scope.outputs.node == 'true'
