@@ -64,7 +64,7 @@ flowchart TD
   set --> state
   pointer --> state
   pointer --> alert{"alert step, always:<br/>nothing new for 48 h?"}
-  alert -->|yes| issue["comment on issue #73"]
+  alert -->|yes| issue["comment on GitHub Issues #73"]
 
   merge["push to main<br/>or to a pull request"] --> built{"ignoreCommand:<br/>gallery/, src/, data/names/ or .vercelignore changed<br/>since the last deploy?"}
   built -->|"yes, or cannot<br/>be compared"| gallery

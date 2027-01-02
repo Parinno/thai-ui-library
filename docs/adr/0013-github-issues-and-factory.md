@@ -13,8 +13,12 @@ Work on this repository was tracked in a separate desktop app, and its rules ran
 ## Decision (planned, built in parts)
 
 - **Tracker.** GitHub Issues on this repository is the tracker of record, now. Labels carry the lifecycle in `docs/agents/triage-labels.md`.
-- **Who starts an agent.** The owner, and this repository's own workflow (`github-actions[bot]`), which may start an agent only through dispatch, and only for eligible issues: owner-written issues labelled `agent-queue`, and issues the factory opened with the `factory` label. This loosens the rule that only the owner starts an agent, which `docs/agents/runner-agents.md` states today.
-- **Factory.** GitHub Actions will dispatch queued agents, at most three at once; review each agent's pull request; start a fix when a run fails; and report health. Four workflows take these in turn: dispatch, review (which opens the pull request with the workflow's token, then starts CI and CodeQL itself and posts a Claude review), failure, and health (after each capture run, with a 9:30 backstop, keeping a pinned health issue and a status file on a `factory-status` branch).
+- **Who queues and who starts.** The owner or the factory adds `agent-queue`. The factory's workflow may queue only the issues it opened with the `factory` label. The dispatch starts a run only for an issue that is open, labelled `agent-queue`, has no open blocker and no `front-end` label, and is either written by the owner or labelled `factory`. The owner's `agent` label starts a run directly, as today. The workflow uses dispatch only, never a comment. This loosens the owner-only rule that `docs/agents/runner-agents.md` states.
+- **Factory.** GitHub Actions will dispatch queued agents, at most three at once; review each agent's pull request; handle a run that ends without a pull request; and report health. Four workflows take these in turn:
+  - dispatch starts the queued runs;
+  - review opens the pull request with the workflow's token, then starts CI and CodeQL itself and posts a Claude review;
+  - failure handles Capture, CI and CodeQL failures on `main`;
+  - health runs after each capture run, with a 9:30 backstop, and keeps a pinned health issue and a status file on a `factory-status` branch.
 - **The desktop orchestrator** stops dispatching, reviewing and checking this repository. Each rule it has is paused on the day its replacement merges, so no failure gets two fixers.
 - **Merging** stays the owner's click on GitHub. No workflow merges a pull request.
 - **Status page.** A clickable preview of the status page is due after the health workflow. Its approval is separate from this ADR: the owner approves the page before it is built, as front-end work.
