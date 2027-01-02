@@ -64,14 +64,17 @@ xn--82cjb3c6b6fya9d.com
 xn--888-1kl2era1cb6lsb4h0d.com
 xn--q3cpm7dq6h.com
 xonly.cc
-# Score sites whose home page advertises betting, and lottery tip and result sites.
+# Score sites whose home page advertises betting or shows betting odds or tips, and lottery tip and result sites.
 7m-th.net
 7mlaos1.com
+goal7.co
 huaysad.com
 huaysong.net
 ihere.tv
 sianstep.com
+thaiscore88.com
 thscore5.com
+thscore99.com
 xn--t3cmiit.com
 # Adult sites whose Thai home page is at th., found on 2026-12-20; the exclusion rule does not catch them.
 stripchat.com
