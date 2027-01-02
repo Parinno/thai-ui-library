@@ -15,11 +15,148 @@ permissions:
   actions: read
   pull-requests: read
 
+# Layout decision: the Node tests run as parallel jobs, so a
+# pull request waits about 7 minutes instead of about 20. Standard runners are free while the repository is
+# public (ADR 0012). Each job pays its own setup, so if the repository becomes private again the layout costs
+# about four times the setup minutes of one Node job, and the capture gate's 1,600-minute count (SPEC.md,
+# Guards: Minutes) includes them. The Checks job at the end is the one required status check.
 jobs:
-  checks:
-    name: Checks
+  scope:
+    name: Decide the scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      node: ${{ steps.scope.outputs.node }}
+      gallery: ${{ steps.scope.outputs.gallery }}
+      install: ${{ steps.scope.outputs.install }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the scope step reads the diff between the base and the head
+          persist-credentials: false # nothing in this job pushes, so no later step needs the checkout's token
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Decide whether the checks run
+        id: scope
+        run: node scripts/ci-scope.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+
+  # Lint runs on its own job, so a lint error shows without waiting for the tests. Biome is pinned in package.json
+  # and Ruff here: bump them on purpose. Formatting is not checked.
+  lint:
+    name: Lint
+    needs: scope
+    if: needs.scope.outputs.install == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # nothing in this job pushes, so no later step needs the checkout's token
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint JavaScript and TypeScript with Biome
+        run: npx biome lint .
+      - name: Lint Python with Ruff
+        run: |
+          python -m pip install 'ruff==0.15.0'
+          python -m ruff check .
+
+  # Every change, whatever the scope decided. The tool versions are pinned: a new release changes what they report, so bump them on purpose.
+  workflows:
+    name: Workflow files
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # the scanners read the files and push nothing
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install the workflow scanners
+        run: python -m pip install 'zizmor==1.34.0' 'actionlint-py==1.7.12.25'
+      - name: Run actionlint on the workflows
+        run: actionlint
+      # The token goes only to this step: zizmor's online audits call the GitHub API with it. Nothing else in the scan needs it.
+      - name: Run zizmor on the workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor .github/workflows
+
+  gallery:
+    name: Gallery
+    needs: scope
+    if: needs.scope.outputs.gallery == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tests/ci-scope.test.mjs reads the repository's own files as the scope step does
+          persist-credentials: false # nothing in this job pushes, so no later step needs the checkout's token
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: gallery/package-lock.json
+      - name: Install dependencies
+        run: (cd gallery && npm ci)
+      # The gallery checks read the built pages without a browser.
+      - name: Gallery typecheck and build
+        run: (cd gallery && npx tsc --noEmit && npm run build)
+      # After the build: the cold start test runs the built gallery.
+      # tests/ci-scope.test.mjs keeps collector/ out of the gallery, and a gallery-only change skips the Node tests.
+      - name: Gallery tests
+        run: node --test gallery/qa/*.test.mjs tests/ci-scope.test.mjs
+
+  python:
+    name: Python tests
+    needs: scope
+    if: needs.scope.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # nothing in this job pushes, so no later step needs the checkout's token
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      # The publisher is the one in this checkout: it has to match scripts/blur_worker.py.
+      - name: Point at the publisher
+        run: |
+          echo "PUBLISHER_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          echo "PUBLISHER_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+      - name: Python tests
+        run: python -m pytest
+
+  # One job per group in scripts/ci-test-groups.mjs. Each group gets its own Postgres container, so the groups run side by side.
+  node-tests:
+    name: Node tests (${{ matrix.group }})
+    needs: scope
+    if: needs.scope.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [kept-captures, collector-page-choice, collector-concurrency, everything-else]
     # The tests create and drop their own databases in a throwaway Postgres container; no secrets, no B2.
     services:
       postgres:
@@ -38,82 +175,66 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # tests read pinned versions of files from older commits; the scope step reads the diff
+          fetch-depth: 0 # tests read pinned versions of files from older commits
           persist-credentials: false # nothing in this job pushes, so no later step needs the checkout's token
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            gallery/package-lock.json
-      - name: Decide whether the checks run
-        id: scope
-        run: node scripts/ci-scope.mjs
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          BEFORE_SHA: ${{ github.event.before }}
-      # One Python for the whole job: the dependencies below and the workflow scan at the end. The pip cache is kept only for the runs that install dependencies.
+          cache-dependency-path: package-lock.json
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-          cache: ${{ steps.scope.outputs.install == 'true' && 'pip' || '' }}
+          cache: pip
       - name: Install dependencies
-        if: steps.scope.outputs.install == 'true'
         run: |
           pip install -r requirements.txt
           npm ci
-          (cd gallery && npm ci)
-      # Lint runs before the tests, so a lint error fails the job before the slow steps. Biome is pinned in package.json and Ruff here: bump them on purpose. Formatting is not checked.
-      - name: Lint JavaScript and TypeScript with Biome
-        if: steps.scope.outputs.install == 'true'
-        run: npx biome lint .
-      - name: Lint Python with Ruff
-        if: steps.scope.outputs.install == 'true'
-        run: |
-          python -m pip install 'ruff==0.15.0'
-          python -m ruff check .
-      # Only the Node tests drive a browser; the gallery checks read the built pages without one.
-      - name: Install the browser
-        if: steps.scope.outputs.node == 'true'
-        run: npx playwright install --with-deps chromium
       # The publisher is the one in this checkout: it has to match scripts/blur_worker.py.
       - name: Point at the publisher
-        if: steps.scope.outputs.install == 'true'
         run: |
           echo "PUBLISHER_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
           echo "PUBLISHER_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
       - name: Apply the schema
-        if: steps.scope.outputs.node == 'true'
         run: node db/apply-schema.mjs
       - name: Node tests
-        if: steps.scope.outputs.node == 'true'
         env:
+          GROUP: ${{ matrix.group }}
           # The test that runs the capture twice moves the database between runs with pg_dump and pg_restore in this container.
           PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: node --test --test-concurrency=1 tests/*.test.mjs
-      # The steps below run after a failed step above, so every check reports its own result.
-      - name: Gallery typecheck, tests and build
-        if: ${{ !cancelled() && steps.scope.outputs.gallery == 'true' }}
         run: |
-          (cd gallery && npx tsc --noEmit && npm run build)
-          # After the build: the cold start test runs the built gallery.
-          # tests/ci-scope.test.mjs runs here too: it keeps collector/ out of the gallery, and a gallery-only change skips the Node tests.
-          node --test gallery/qa/*.test.mjs tests/ci-scope.test.mjs
-      - name: Python tests
-        if: ${{ !cancelled() && steps.scope.outputs.node == 'true' }}
-        run: python -m pytest
-      # Every change, whatever the scope step decided. The tool versions are pinned: a new release changes what they report, so bump them on purpose.
-      - name: Install the workflow scanners
-        if: ${{ !cancelled() }}
-        run: python -m pip install 'zizmor==1.34.0' 'actionlint-py==1.7.12.25'
-      - name: Run actionlint on the workflows
-        if: ${{ !cancelled() }}
-        run: actionlint
-      # The token goes only to this step: zizmor's online audits call the GitHub API with it. Nothing else in the scan needs it.
-      - name: Run zizmor on the workflows
-        if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: zizmor .github/workflows
+          files="$(node scripts/ci-test-groups.mjs "$GROUP")"
+          # An empty list would make node --test run every test under the repository, so stop first.
+          test -n "$files" || exit 1
+          mapfile -t paths <<< "$files"
+          node --test --test-concurrency=1 "${paths[@]}"
+
+  # The one check the main ruleset requires. It runs after every needed job, even one that failed, and fails when one
+  # of them failed or was cancelled. A skipped job passes: the scope step skipped it on purpose. A failed scope step
+  # fails this check too, so a broken scope cannot pass by skipping everything.
+  checks:
+    name: Checks
+    if: always()
+    needs: [scope, lint, workflows, gallery, python, node-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SCOPE: ${{ needs.scope.result }}
+      LINT: ${{ needs.lint.result }}
+      WORKFLOWS: ${{ needs.workflows.result }}
+      GALLERY: ${{ needs.gallery.result }}
+      PYTHON: ${{ needs.python.result }}
+      NODE_TESTS: ${{ needs.node-tests.result }}
+    steps:
+      - name: Fail when a needed job failed or was cancelled
+        run: |
+          status=0
+          for result in "$SCOPE" "$LINT" "$WORKFLOWS" "$GALLERY" "$PYTHON" "$NODE_TESTS"; do
+            case "$result" in
+              failure | cancelled) status=1 ;;
+            esac
+          done
+          echo "scope=$SCOPE lint=$LINT workflows=$WORKFLOWS gallery=$GALLERY python=$PYTHON node-tests=$NODE_TESTS"
+          exit "$status"
