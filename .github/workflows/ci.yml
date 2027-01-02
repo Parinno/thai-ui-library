@@ -15,7 +15,7 @@ permissions:
   actions: read
   pull-requests: read
 
-# Layout decision (THUL-96 part 5, reversing THUL-57's single job): the Node tests run as parallel jobs, so a
+# Layout decision: the Node tests run as parallel jobs, so a
 # pull request waits about 7 minutes instead of about 20. Standard runners are free while the repository is
 # public (ADR 0012). Each job pays its own setup, so if the repository becomes private again the layout costs
 # about four times the setup minutes of one Node job, and the capture gate's 1,600-minute count (SPEC.md,

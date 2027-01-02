@@ -1,5 +1,5 @@
 // Intent: every Node test file runs in exactly one CI test job, and a test file added later lands in
-// 'everything-else' (THUL-96 part 5: the three slow files get their own jobs, the rest share one).
+// 'everything-else' (the three slow files get their own jobs, the rest share one).
 // Fixture: the real tests/ listing, plus one new file name.
 
 import { test } from 'node:test';
