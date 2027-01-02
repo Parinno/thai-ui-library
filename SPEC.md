@@ -12,6 +12,8 @@ In scope: the daily capture run, the data service, the state it keeps in B2, the
 
 Out of scope: tagging and Flavors (ADR 0002), Mobile App capture. The MCP server's read path is in scope here (ADR 0005, ADR 0010); its tool list is not.
 
+Tracker: GitHub Issues is where this work is tracked (ADR 0013). The alerts in the flow below comment on issue #73. The Mac's daily check, its fix after a failed run, and its agent dispatch and pull-request review are not in this flow; they stay in force until the GitHub Actions factory workflows that replace them merge, one at a time (ADR 0013, `docs/agents/runner-agents.md`).
+
 ## Flow
 
 ```mermaid

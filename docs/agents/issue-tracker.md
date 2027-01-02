@@ -4,11 +4,9 @@ Issues and specs for this repo live as GitHub issues. GitHub Issues is the track
 
 ## Lifecycle
 
-Labels move an issue through these states; `triage-labels.md` lists each label.
+Labels move an issue through these states; `triage-labels.md` lists each label. The target flow is `needs-triage` → `agent-queue` → `agent-running` → pull request → the owner's merge closes the issue. Today the Mac orchestrator still runs agents and opens their pull requests (`runner-agents.md`); the queue and the factory steps are planned (ADR 0013).
 
-`needs-triage` → `agent-queue` → `agent-running` → pull request → the owner's merge closes the issue.
-
-`agent-failed` and `front-end` wait for the owner. An issue for an agent is never started by anyone but the owner or the factory's own dispatch.
+`agent-failed` and `front-end` wait for the owner. Once the factory lands, an issue for an agent is started only by the owner or by the factory's dispatch, and only when it is eligible (ADR 0013).
 
 ## Conventions
 
@@ -20,7 +18,8 @@ Labels move an issue through these states; `triage-labels.md` lists each label.
 - **Count open blockers**: `gh api repos/<owner>/<repo>/issues/<n> --jq .issue_dependencies_summary.blocked_by` (open blockers only; 0 means startable). `gh issue view <n> --json blockedBy` also lists closed blockers, so filter it: `--jq '[.blockedBy.nodes[] | select(.state == "OPEN")] | length'`.
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
-- **Close**: an issue for agent work closes when the owner merges its pull request, through a `Closes #<number>` line. For any other issue, post the explanation with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
+- **Close, when the work is merged**: a pull request whose body says `Closes #<number>` closes its issue when the owner merges it into the default branch.
+- **Close, when the work is not merged**: an issue built or superseded outside a pull request, or a wayfinding child resolved as decided, is closed only after a comment names what built or replaced it. Post it with `gh issue comment <number> --body "..."`, then `gh issue close <number>`. On an already-closed issue, `gh issue close --comment` drops the comment and still exits 0.
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
