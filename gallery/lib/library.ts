@@ -22,7 +22,9 @@ export const LIBRARY_REVALIDATE_MS = LIBRARY_REVALIDATE_SECONDS * 1000;
 type Loaded = { library: PublishedLibrary; query: LibraryQuery; loadedAt: number };
 type Holder = { source?: StoreSource; loaded?: Loaded; loading?: Promise<void> };
 // On globalThis, so the pages and the image route, which are bundled separately, share one copy.
-const holder: Holder = ((globalThis as { __galleryStore?: Holder }).__galleryStore ??= {});
+const shared = globalThis as { __galleryStore?: Holder };
+shared.__galleryStore ??= {};
+const holder: Holder = shared.__galleryStore;
 
 export function storeSource() {
   holder.source ??= readStoreSource();

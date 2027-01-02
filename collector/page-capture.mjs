@@ -436,7 +436,11 @@ async function capturePage(ctx, url, vpName, pageKind, opts, rec) {
     if (r.request().resourceType() !== 'stylesheet' || rec.cssFailed) return;
     const seen = { url: r.url(), status: r.status(), contentType: r.headers()['content-type'] };
     const missing = stylesheetMissing(url, seen);
-    if (missing) { (rec.cssMissing ??= []).includes(missing) || rec.cssMissing.push(missing); return; }
+    if (missing) {
+      rec.cssMissing ??= [];
+      if (!rec.cssMissing.includes(missing)) rec.cssMissing.push(missing);
+      return;
+    }
     rec.cssFailed = stylesheetFailure(url, seen);
     if (!rec.cssFailed && isOwnStylesheet(url, seen.url)) loadedCss.add(rec);
   });
