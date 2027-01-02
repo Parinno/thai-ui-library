@@ -4,6 +4,10 @@ on:
   pull_request:
   push:
     branches: [main]
+  # A full run every Monday at 03:00 UTC (10:00 in Bangkok), with no diff, so ci-scope runs everything. It catches drift in the
+  # unpinned Python ranges, the Chromium build and the pgvector image, which no pull request changes.
+  schedule:
+    - cron: '0 3 * * 1'
 
 concurrency:
   group: ci-${{ github.ref }}

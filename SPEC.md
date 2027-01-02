@@ -217,6 +217,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 
 - Vercel's CDN cache is separate for each deployment, so after a deploy every image is read from B2 again on its first request. A browser keeps the images it already has.
 - `ignoreCommand` in `gallery/vercel.json` cancels the build when nothing under `gallery/`, `src/`, `data/names/` or `.vercelignore` (all that a build can see) changed since the last successful deployment of that branch. `.vercelignore` keeps `.git`, because Vercel applies that file before it runs the command. It builds on a branch's first deployment, on a redeploy of the same commit, and when the last deployed commit cannot be compared, such as one outside Vercel's 10-commit clone.
+- Vercel installs with `npm ci` in `gallery/` (`installCommand` in `gallery/vercel.json`), from `gallery/package-lock.json`. The repository has no other lockfile for the gallery, so what Vercel builds is what CI and Dependabot update.
 - A change made only in the Vercel project (an environment variable, say) is picked up by a redeploy with "Use project's Ignore Build Step" unchecked, or by the next commit that deploys.
 
 ### Upload and serve
@@ -270,6 +271,7 @@ To return to the workflow afterwards, stop the jobs and run the handover again w
 | Workflow files | `actionlint` and `zizmor` run on `.github/workflows` in the Workflow files job on every change, whatever the scope decided; an unpinned action, a dynamic `secrets[...]` index or an unsuppressed finding fails it. `zizmor` runs its default persona (the auditor persona, which shows more, is not the gate); each accepted exception sits inline with its reason |
 | Storage cost | Writers stop at 9 GiB, counting every stored version and, while a trial allowance exists, the full share of `trial/`; a trial stops when `trial/` holds 1 GB, and needs an allowance that found room for it |
 | Merge gate | A pull request merges into `main` only by squash, after the `Checks` status check passes and CodeQL has no alert at error or at high-or-higher security severity. The check is not strict, so a branch need not be up to date with `main`. A docs-only pull request still runs `Checks`: the install, lint, test and build steps skip, and the workflow scanners (actionlint and zizmor) still run and must pass, so it reports success only when they pass. The repository admin role may bypass the pull-request rules only, for an emergency merge while Actions is down |
+| Drift check | `ci.yml` runs in full on `main` every Monday at 03:00 UTC, with no diff, so the unpinned Python ranges, Chromium and the pgvector image are tested without a change to the repository. Nothing alerts on a failure; it shows in the Actions runs of `main` |
 | Security alerts | Dependabot alerts and security updates are on, and private vulnerability reporting is open. `codeql.yml` (advanced setup) scans actions, JavaScript/TypeScript and Python on every pull request, on pushes to `main` and weekly, on the standard runner |
 
 ## Monitoring
