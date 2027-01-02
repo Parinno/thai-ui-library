@@ -23,7 +23,7 @@ function scratch(t) {
 }
 
 test('every listed adult, gambling and piracy home page is excluded', () => {
-  assert.equal(readings.excluded.length, 53);
+  assert.equal(readings.excluded.length, 60);
   assert.deepEqual(readings.excluded.filter((entry) => !excludedReason(entry)).map((entry) => entry.domain), []);
 });
 
